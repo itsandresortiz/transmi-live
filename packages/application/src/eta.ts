@@ -131,3 +131,20 @@ export function displayNextIndex(state: TransitState, v: Vehicle, shape: RouteSh
   for (let n = 0; n < MAX_SKIP && j < last && rawArrival(state, v, shape, lastIndex, j, nowMs).eta < now - 5; n++) j++;
   return j;
 }
+
+/** Las horas de llegada de un bus a las paradas que le quedan, para la línea de paradas de la ficha de su ruta.
+ *  - Empieza en la parada a la que va **ahora** (`displayNextIndex`): las que ya debió pasar se marcan como pasadas en vez de decir
+ *    «10 s» (el reporte llega con ~1 min de atraso y antes varias paradas ya pasadas salían «llegando» y luego desaparecían de golpe).
+ *  - Una parada más lejos nunca dice menos tiempo que la anterior (con la cuenta detenida de una y no de otra, la 3.ª podía decir 5 s y
+ *    la 2.ª 20 s). Medido el 2026-11-28 con 34 lotes reales: ver tools/etatimeline.ts. */
+export function busStopTimes(state: TransitState, v: Vehicle, shape: RouteShape, lastIndex: number, nowMs = Date.now(), max = 80): { nextIndex: number; at: Map<number, number> } {
+  const nextIndex = displayNextIndex(state, v, shape, lastIndex, nowMs), at = new Map<number, number>();
+  let prev = 0;
+  for (let i = nextIndex; i < shape.stopIds.length && i < nextIndex + max; i++) {
+    const t = Math.max(shownArrival(state, v, shape, lastIndex, i, nowMs), prev ? prev + MIN_GAP_S : 0);
+    at.set(i, t); prev = t;
+  }
+  return { nextIndex, at };
+}
+/** Lo mínimo que se muestra entre una parada y la siguiente del mismo bus. */
+const MIN_GAP_S = 15;

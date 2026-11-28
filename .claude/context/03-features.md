@@ -5,7 +5,7 @@ Una sola página con mapa a pantalla completa y una hoja deslizable (`ui/Sheet.t
 | Vista / función | Archivos | Notas |
 | --- | --- | --- |
 | Mapa de buses en vivo | `map/MapController.ts`, `BusRenderer.ts`, `BusCanvas.ts`, `busTop.ts` | Buses vistos desde arriba, giran con su rumbo; color por sistema o por puntualidad; aro ámbar en el «último servicio» |
-| Rutas, buses, paradas, avisos | `ui/views.tsx` (`RoutesView`, `BusesView`, `StopsView`, `AlertsView`, `RouteDetailView`) | La ficha de un bus muestra «Por dónde va este bus» con hora estimada a cada parada (usa `sequenceForDisplay`) |
+| Rutas, buses, paradas, avisos | `ui/views.tsx` (`RoutesView`, `BusesView`, `StopsView`, `AlertsView`, `RouteDetailView`) | La ficha de un bus muestra «Por dónde va este bus» con hora estimada a cada parada (usa `sequenceForDisplay` y `busStopTimes`: empieza en la parada a la que va ahora y nunca baja de una parada a la siguiente) |
 | Parada / estación / ruta en una parada | `ui/stopViews.tsx` | Rutas que vienen, de dónde viene el próximo, «luego», último/primer servicio, vagones hermanos, horario programado si no hay buses |
 | Favoritos y «cerca de ti» | `ui/mine.tsx`, `ui/favorites.ts` (`tm.favorites.v1`) | Paradas y rutas guardadas |
 | Cómo llegar | `ui/planner.tsx`, `plannerStore.ts` (`tm.recents.v1`), `packages/application/src/planner.ts` | Itinerarios con caminata + buses en vivo + horarios; casa/trabajo en `places.ts` (`tm.places.v1`) |

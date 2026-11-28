@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import {
-  arrivalAtIndex, shownArrival, upcomingAtStop, kpis, listVehicles, normalize, routeDetail, routesAtStop, searchAlerts, searchRoutes, searchStopGroups, siblingStops,
+  arrivalAtIndex, busStopTimes, upcomingAtStop, kpis, listVehicles, normalize, routeDetail, routesAtStop, searchAlerts, searchRoutes, searchStopGroups, siblingStops,
   pickDirection, routeDirections,
 } from "@transmi/application";
 import { useRide } from "./ride";
@@ -320,7 +320,10 @@ export function RouteDetailView({ id, th, act }: { id: string } & Props) {
   const sel = pickDirection(dirs, { routeId: id, direction });
   const cur = busShape ?? sel?.shape;
   const curDir = cur ? dirs.find((x) => x.shapes.includes(cur)) : undefined;
-  const k = busSeq && cur === busSeq.shape ? busSeq.index : -1;      // última parada a la que llegó; la que sigue es k + 1
+  const k = busSeq && cur === busSeq.shape ? busSeq.index : -1;      // última parada que informó TransMilenio
+  // la parada a la que va ahora (el reporte llega con ~1 min de atraso: las que ya debió pasar salen como pasadas) y sus horas
+  const times = bus && cur && k >= 0 ? busStopTimes(transit, bus, cur, k, nowSec * 1000) : null;
+  const next = times?.nextIndex ?? -1;
   useEffect(() => {
     const el = nextRef.current, box = el?.closest(".view") as HTMLElement | null;
     if (!el || !box) return;
@@ -329,7 +332,7 @@ export function RouteDetailView({ id, th, act }: { id: string } & Props) {
     const visible = box.clientHeight - hidden;
     const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - visible * 0.3;
     box.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
-  }, [k, cur?.direction]);
+  }, [next, cur?.direction]);
   if (!d) return <Empty title="Ruta no encontrada" text="Ya no aparece en el servicio." />;
   const route: Route = d.route;
   const color = routeBadgeColor(th, route);
@@ -360,15 +363,14 @@ export function RouteDetailView({ id, th, act }: { id: string } & Props) {
           <ul className="tl" style={{ ["--rc" as string]: color }}>
             {cur.stopIds.map((sid, i) => {
               const s = transit.stopById(sid);
-              const isNext = !!bus && k >= 0 && i === k + 1, passed = !!bus && k >= 0 && i <= k;
-              const tag = !bus || k < 0 || i <= k ? null
-                : `${isNext ? "Próxima parada · " : "aprox. "}${etaText(shownArrival(transit, bus, cur, k, i, nowMs()), nowSec)}`;
+              const isNext = next >= 0 && i === next, passed = next >= 0 && i < next, at = times?.at.get(i);
+              const tag = at == null ? null : `${isNext ? "Próxima parada · " : "aprox. "}${etaText(at, nowSec)}`;
               // vista general de la ruta: buses que van hacia esta parada (es la siguiente de cada uno)
               const heading = !bus ? vehicles.filter((v) => { const q = transit.sequenceOf(v); return q?.shape === cur && q.index + 1 === i; }) : [];
               return (
                 <li key={sid} ref={isNext ? nextRef : undefined} className={`${isNext ? "next" : ""}${passed ? " passed" : ""}${heading.length ? " here" : ""}`} onClick={() => act.openStop(sid)}>
                   {stopText(s, sid)}{tag && <span className={`bx${isNext ? "" : " soft"}`}>{tag}</span>}
-                  {bus && k >= 0 && i > k && <button className="tlink getoff" onClick={(e) => { e.stopPropagation(); haptic(); useRide.getState().start(bus.id, sid); }}>Bajo aquí</button>}
+                  {bus && next >= 0 && i >= next && <button className="tlink getoff" onClick={(e) => { e.stopPropagation(); haptic(); useRide.getState().start(bus.id, sid); }}>Bajo aquí</button>}
                   {heading.length > 0 && <span className="bx">{heading.length === 1 ? "1 bus va hacia aquí" : `${heading.length} buses van hacia aquí`}</span>}
                 </li>
               );

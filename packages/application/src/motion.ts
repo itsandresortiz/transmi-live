@@ -33,6 +33,9 @@ export interface MotionParams {
    *  2026-11-28 con 34 lotes reales (118.128 comparaciones, `tools/precision.ts`): error mediano 115,6 → 113,3 m y, del tiempo que el bus
    *  dibujado está detenido, en una parada 40 → 54 % (×1,5: 60 %, mismo error). */
   dwellScale: number;
+  /** Si va adelantado, rodar hasta su propia próxima parada (a ≤ `holdRollMeters`, sin quedar más de `holdRollAheadMeters` delante del
+   *  real) y esperar ahí, en vez de detenerse en plena calle. */
+  holdAtOwnStop: boolean; holdRollMeters: number; holdRollAheadMeters: number;
   /** Peso (0–1) de los tiempos reales por tramo (`state.hopProfile`) en el adelanto entre reportes, frente a la velocidad medida del bus.
    *  0 = solo la velocidad medida (como antes). Solo se usa en buses con parada conocida y con datos del tramo en que van. */
   hopWeight: number;
@@ -49,7 +52,7 @@ export interface MotionParams {
 export const HOP_WEIGHT = 1, HOP_GAIN = 1, HOP_WEIGHT_STILL = 0.25;
 export const DEFAULT_MOTION: MotionParams = {
   rateGain: 1, catchUp: 0.18, speedSmoothing: 1.5, maxRush: 3, rushMarginMps: 3,
-  snapMeters: 800, glideSeconds: 1.8, creep: 0.5, lockMeters: 60, stopClamp: false, stopSlackMeters: 12, dwellScale: 1,
+  snapMeters: 800, glideSeconds: 1.8, creep: 0.5, lockMeters: 60, stopClamp: false, stopSlackMeters: 12, dwellScale: 1, holdAtOwnStop: true, holdRollMeters: 120, holdRollAheadMeters: 250,
   hopWeight: HOP_WEIGHT, hopGain: HOP_GAIN, hopWeightStill: HOP_WEIGHT_STILL,
 };
 
@@ -99,6 +102,7 @@ const STILL_MPS = 0.5;
 const MAX_STEP = 0.25;
 /** Cuánto puede ir el bus dibujado por delante del real esperando a que lo alcance (m). Más que esto es un dato malo u otro trazado. */
 const HOLD_MAX_M = 1500;
+
 
 /** Calcula, cuadro a cuadro, dónde dibujar cada bus: sigue el trazado de su ruta, nunca retrocede y
  *  corrige los errores acelerando o frenando poco a poco en vez de dar saltos. */
@@ -201,7 +205,13 @@ export class MotionEngine {
         // va al día o atrás: nunca baja de una fracción de su ritmo (no se ve congelado). Va ADELANTADO: frena, y si la diferencia es
         // grande se detiene del todo hasta que el bus real lo alcance (antes seguía avanzando a medio ritmo y se iba alejando de la realidad)
         const floor = e >= 0 && rate > 1 && !(t.sStop !== Infinity && t.s >= t.sStop) ? rate * p.creep : 0;
-        const want = Math.min(umax, Math.max(floor, rate + p.catchUp * e));
+        let want = Math.min(umax, Math.max(floor, rate + p.catchUp * e));
+        // ADELANTADO y con una parada SUYA cerca (de su recorrido: un expreso no se detiene en las estaciones que se salta): en vez de
+        // quedarse quieto en plena calle, rueda despacio hasta esa parada y espera ahí, como un bus de verdad
+        if (e < 0 && p.holdAtOwnStop) {
+          const d = this.ownStopAhead(t);
+          if (d <= p.holdRollMeters && -e + d <= p.holdRollAheadMeters) want = Math.max(want, Math.min(6, d * 0.35));
+        }
         t.u += (want - t.u) * (1 - Math.exp(-dt / p.speedSmoothing));
         t.s = Math.min(t.lock.path.length, t.s + t.u * dt);
       }
@@ -264,6 +274,17 @@ export class MotionEngine {
   }
 
   /** Distancia de la próxima parada del bus sobre su trazado; `Infinity` si no se conoce o queda atrás. */
+  /** Metros hasta la próxima parada del recorrido del bus (las de su ruta) delante de donde está dibujado; Infinity si no se sabe. */
+  private ownStopAhead(t: Track): number {
+    const shape = t.lock ? this.shapeOf.get(t.lock.path) : undefined;
+    const info = shape ? shapeStops(this.state, shape) : null;
+    if (!info) return Infinity;
+    const S = info.s;
+    let lo = 0, hi = S.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (S[mid]! < t.s - 1) lo = mid + 1; else hi = mid; }
+    return lo < S.length ? Math.max(0, S[lo]! - t.s) : Infinity;
+  }
+
   private stopS(v: Vehicle, lock: RouteLock | null): number {
     if (!lock || !v.lastStopId) return Infinity;
     const stop = this.state.nextStopOf(v, Date.now(), false)?.stop;

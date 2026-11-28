@@ -134,11 +134,14 @@ async function main() {
     console.log(`${label.padEnd(48)} error ${f(r.err.model)} | quietos: ${f(r.err.still)} | sesgo ${pct(r.err.signed.map((x) => x), 0.5).toFixed(1)} m | detenido ${(100 * stillAll / Math.max(1, tot)).toFixed(0)} % del tiempo, de eso en parada ${(100 * q.atStop / Math.max(1, stillAll)).toFixed(0)} %`);
   };
   // vigente: ganancia 0,4 / 150 s + tramos peso 1 (quieto 0,25)
-  row("vigente (tramos, espera repartida)", evaluate(0.4, { hopWeight: 1, hopWeightStill: 0.25 }, 150));
-  for (const d of [0.5, 1, 1.5]) row(`vigente + espera en parada ×${d}`, evaluate(0.4, { hopWeight: 1, hopWeightStill: 0.25, dwellScale: d }, 150));
+  if (process.env.TODO) row("antes (tramos, espera repartida)", evaluate(0.4, { hopWeight: 1, hopWeightStill: 0.25, dwellScale: 0, holdAtOwnStop: false }, 150));
+  row("tramos + espera, sin rodar a su parada", evaluate(0.4, { hopWeight: 1, hopWeightStill: 0.25, dwellScale: 1, holdAtOwnStop: false }, 150));
+  for (const [r, a] of [[150, 350], [80, 200], [60, 150], [120, 250]] as const) row(`+ adelantado espera en SU parada (${r} m / ${a} m)`, evaluate(0.4, { hopWeight: 1, hopWeightStill: 0.25, dwellScale: 1, holdAtOwnStop: true, holdRollMeters: r, holdRollAheadMeters: a }, 150));
   // como lo hace el otro proyecto: sigue con la velocidad medida 30 s tras el reporte y frena en 15 s (≈ 37,5 s de avance), sin tramos
-  row("velocidad medida 30 s + frenar 15 s (sin tramos)", evaluate(1, { hopWeight: 0, hopWeightStill: 0 }, 37.5));
-  row("quieto en el último reporte", evaluate(0, { hopWeight: 0, hopWeightStill: 0, creep: 0 }, 0));
+  if (process.env.TODO) {
+    row("velocidad medida 30 s + frenar 15 s (sin tramos)", evaluate(1, { hopWeight: 0, hopWeightStill: 0, holdAtOwnStop: false, dwellScale: 0 }, 37.5));
+    row("quieto en el último reporte", evaluate(0, { hopWeight: 0, hopWeightStill: 0, creep: 0, holdAtOwnStop: false }, 0));
+  }
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
