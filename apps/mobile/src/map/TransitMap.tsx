@@ -9,7 +9,7 @@ import { nowMs } from "@/clock";
 import { useTransitVersion } from "@/hooks";
 import { useColors } from "@/ui/theme";
 import { useAccessibility } from "@/accessibility";
-import { BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, STATION_3D_MIN_ZOOM, busVolumes, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
+import { BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, STATION_3D_MIN_ZOOM, busVolumes, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
 import { TRUNK_LINES } from "@transmi/domain";
 import { useSemaforos } from "./semaforos";
 import { useTestsMode } from "@/tests";
@@ -231,6 +231,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   }, [geo]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const signalsJson = useSemaforos(showSignals);
+  const armsRef = useRef<{ net: unknown; map: globalThis.Map<string, SignalArm | null> }>({ net: null, map: new globalThis.Map() });
   // vista 3D de cerca: los semáforos de la pantalla como poste y caja, sin luces de color (el color en vivo no se muestra al público)
   const signalPts = useMemo(() => {
     if (!view3d) return null;
@@ -238,8 +239,14 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   }, [view3d, signalsJson]);
   const signals3dJson = useMemo(() => {
     const pts = signalPts && view && view.zoom >= SIGNAL_3D_MIN_ZOOM - 0.3 ? signalPts.filter((p) => p.lon > view.west && p.lon < view.east && p.lat > view.south && p.lat < view.north).slice(0, 400) : [];
-    return JSON.stringify(signalVolumes(pts));
-  }, [signalPts, view]);
+    // poste en «L» con el brazo sobre la calle más cercana (se calcula una vez por semáforo, todos los nuevos de una vez)
+    const net = transit.network;
+    if (armsRef.current.net !== net) armsRef.current = { net, map: new globalThis.Map() };
+    const arms = armsRef.current.map;
+    const miss = pts.filter((p) => !arms.has(`${p.lon},${p.lat}`));
+    signalArms(net, miss).forEach((a, i) => arms.set(`${miss[i]!.lon},${miss[i]!.lat}`, a));
+    return JSON.stringify(signalVolumes(pts.map((p) => ({ ...p, arm: arms.get(`${p.lon},${p.lat}`) ?? null }))));
+  }, [signalPts, view, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
   /** Vista 3D de cerca: árboles con volumen en los parques (y los de verdad, si ya están publicados). */
   // vista 3D: la estación plana se vuelve invisible desde el zoom de la de volumen (las capas planas se pintaban encima de los edificios y
   // árboles); sigue ahí para poder tocarla

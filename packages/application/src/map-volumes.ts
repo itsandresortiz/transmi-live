@@ -149,17 +149,39 @@ function boxFeature(id: string, lon: number, lat: number, kx: number, ky: number
 
 /** Desde este zoom se ven los semáforos con volumen (hay muchos: más lejos sigue el ícono plano). */
 export const SIGNAL_3D_MIN_ZOOM = 16;
-export interface SignalVolumeInput { lon: number; lat: number; /** Solo en el modo de pruebas: el color estimado de ahora (la tapa de la caja). Al público, nunca. */ color?: string | null }
+export interface SignalVolumeInput {
+  lon: number; lat: number;
+  /** Solo en el modo de pruebas: el color estimado de ahora (la tapa de la caja). Al público, nunca. */ color?: string | null;
+  /** Poste en «L» (ver signal-arms.ts): pie del poste y brazo sobre la calle. Sin él, el poste recto con la caja arriba. */
+  arm?: { lon: number; lat: number; fe: number; fn: number; len: number } | null;
+}
 const POLE = "#3a3f47", HEAD = "#1e2127", SIGNAL_TOP = 5.3;
+/** Poste en «L»: alto del poste, del brazo y de cada cara (tres luces, una encima de otra, colgando del brazo). */
+const L_POLE_TOP = 6.4, ARM_LOW = 6.0, ARM_HIGH = 6.25, FACE_TOP = 6.0, FACE_LOW = 4.85;
 
-/** Semáforos en 3D: un poste delgado oscuro y arriba la caja negra, sin luces de color (decisión del proyecto: el color en vivo no se
- *  muestra al público). En el modo de pruebas la tapa de la caja puede llevar el color estimado. */
+/** Semáforos en 3D, sin luces de color (decisión del proyecto: el color en vivo no se muestra al público). Casi todos los de Bogotá son
+ *  de poste en «L»: poste gris oscuro en el andén, brazo sobre los carriles y una o dos caras negras colgando (una en la punta y otra a
+ *  media vía si el brazo es largo). Si no se sabe hacia dónde va la calle, poste recto con la caja arriba. En el modo de pruebas la
+ *  tapa de las caras puede llevar el color estimado. */
 export function signalVolumes(points: readonly SignalVolumeInput[]): FeatureCollection<Polygon, BusVolumeProps> {
   const features: Feature<Polygon, BusVolumeProps>[] = [];
   for (const p of points) {
     if (!Number.isFinite(p.lon) || !Number.isFinite(p.lat)) continue;
+    const a = p.arm;
+    if (a && Number.isFinite(a.lon) && Number.isFinite(a.lat) && Number.isFinite(a.fe) && Number.isFinite(a.fn) && a.len > 0) {
+      const kx = 1 / (111_320 * Math.cos((a.lat * Math.PI) / 180)), ky = 1 / 110_540;
+      // algo más grueso que uno real para que se vea desde el aire
+      features.push(boxFeature("", a.lon, a.lat, kx, ky, a.fe, a.fn, 0, 0, 0.5, 0.5, 0, POLE, 0, L_POLE_TOP));
+      features.push(boxFeature("", a.lon, a.lat, kx, ky, a.fe, a.fn, a.len / 2, 0, a.len, 0.3, 0, POLE, ARM_LOW, ARM_HIGH));
+      const faces = a.len >= 4.5 ? [a.len - 0.35, a.len * 0.5] : [a.len - 0.35];
+      for (const at of faces) {
+        // cara de frente a los carros: angosta a lo largo del brazo, más ancha de lado a lado
+        features.push(boxFeature("", a.lon, a.lat, kx, ky, a.fe, a.fn, at, 0, 0.5, 0.55, 0, HEAD, FACE_LOW, p.color ? FACE_TOP - 0.15 : FACE_TOP));
+        if (p.color) features.push(boxFeature("", a.lon, a.lat, kx, ky, a.fe, a.fn, at, 0, 0.5, 0.55, 0, p.color, FACE_TOP - 0.15, FACE_TOP));
+      }
+      continue;
+    }
     const kx = 1 / (111_320 * Math.cos((p.lat * Math.PI) / 180)), ky = 1 / 110_540;
-    // algo más grueso que uno real (~0,2 m) para que se vea desde el aire
     features.push(boxFeature("", p.lon, p.lat, kx, ky, 0, 1, 0, 0, 0.45, 0.45, 0, POLE, 0, SIGNAL_TOP - 0.2));
     features.push(boxFeature("", p.lon, p.lat, kx, ky, 0, 1, 0, 0, 0.9, 0.9, 0, HEAD, 3.6, p.color ? SIGNAL_TOP - 0.2 : SIGNAL_TOP));
     if (p.color) features.push(boxFeature("", p.lon, p.lat, kx, ky, 0, 1, 0, 0, 0.9, 0.9, 0, p.color, SIGNAL_TOP - 0.2, SIGNAL_TOP));

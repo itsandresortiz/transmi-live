@@ -20,6 +20,7 @@ export * from "./traffic";
 export * from "./planner";
 export * from "./station-geometry";
 export * from "./map-volumes";
+export * from "./signal-arms";
 export * from "./trees";
 export * from "./buildings";
 export * from "./places";

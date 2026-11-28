@@ -4,7 +4,7 @@ import baseDark from "./base-dark.json";
 import maplibregl, { type ExpressionSpecification, type GeoJSONSource, type Map as MLMap, type Popup } from "maplibre-gl";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
 import type { GeoPoint, RouteShape, SystemType, TransitNetwork } from "@transmi/domain";
-import { type SignalRow, BUILDINGS_3D_FILTER, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, STATION_3D_MIN_ZOOM, stationVolumes, plazaTrees, upcomingCablesGeo, flowDash, signalPoints, signalVolumes, trafficBand } from "@transmi/application";
+import { type SignalRow, BUILDINGS_3D_FILTER, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, STATION_3D_MIN_ZOOM, stationVolumes, plazaTrees, upcomingCablesGeo, flowDash, type SignalArm, signalArms, signalPoints, signalVolumes, trafficBand } from "@transmi/application";
 import * as geo from "./geodata";
 import { busSprite } from "./sprites";
 import type { StationGeometry } from "./stations";
@@ -621,8 +621,16 @@ export class MapController {
     const key = near.length + "|" + (near[0] ? `${near[0].lon},${near[0].lat}` : "") + "|" + (near[near.length - 1] ? `${near[near.length - 1]!.lon},${near[near.length - 1]!.lat}` : "");
     if (key === this.signals3dKey) return;
     this.signals3dKey = key;
-    src.setData(signalVolumes(near) as FeatureCollection);
+    // poste en «L» con el brazo sobre la calle más cercana (se calcula una vez por semáforo, todos los nuevos de una vez)
+    const net = this.armNet;
+    if (net) {
+      const miss = near.filter((p) => !this.arms.has(`${p.lon},${p.lat}`));
+      signalArms(net, miss).forEach((a, i) => this.arms.set(`${miss[i]!.lon},${miss[i]!.lat}`, a));
+    }
+    src.setData(signalVolumes(near.map((p) => ({ ...p, arm: this.arms.get(`${p.lon},${p.lat}`) ?? null }))) as FeatureCollection);
   }
+  private armNet: TransitNetwork | null = null;
+  private arms = new Map<string, SignalArm | null>();
   private signalsOn = true;
   private busesOn = true;
   private stopsOn = true;
@@ -823,6 +831,7 @@ export class MapController {
 
   /** Dibuja la red de rutas y las paradas del GTFS. */
   setNetwork(net: TransitNetwork) {
+    if (this.armNet !== net) { this.armNet = net; this.arms.clear(); this.signals3dKey = ""; }
     const t = this.theme;
     const lines: Feature<LineString>[] = [];
     for (const [rid, shapes] of net.shapes) {
