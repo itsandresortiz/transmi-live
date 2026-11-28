@@ -115,7 +115,7 @@ export class MapController {
     });
     this.map.on("rotate", () => { if (this.meHeading != null) this.me?.getElement().style.setProperty("--h", `${this.meHeading - this.map.getBearing()}deg`); });
     this.map.touchZoomRotate.enableRotation();      // dos dedos giran el mapa (clic derecho + arrastrar en el computador)
-    this.map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: "© OpenStreetMap · TransMilenio · Bogotá · Construcciones: Catastro Bogotá (IDECA) · Arbolado: Jardín Botánico de Bogotá" }), "bottom-right");
+    this.map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: "© OpenStreetMap · TransMilenio · Bogotá · Construcciones y lugares: Catastro Bogotá (IDECA) · Arbolado: Jardín Botánico de Bogotá" }), "bottom-right");
     this.map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     this.ready = new Promise((res) => this.map.once("load", () => { this.addLayers(); this.bindEvents(); void this.loadStatic(); res(); }));
   }

@@ -106,4 +106,6 @@ Teselas de elevación «Terrain Tiles» (Mapzen) del Registro de Datos Abiertos 
 - **Workflow** «Árboles y edificios para el mapa 3D» (`arboles.yml`): mensual y a mano; publica las ramas `arboles` y `edificios`.
 - **Desde el contenedor**: el host está permitido en el entorno; Node necesita `NODE_USE_ENV_PROXY=1`.
 - **Atribución obligatoria** en el mapa: «Construcciones: Catastro Bogotá (IDECA) · Arbolado: Jardín Botánico de Bogotá».
+- **Lugares** (desde 2026-11-28): `https://serviciosgis.catastrobogota.gov.co/arcgis/rest/services/Mapa_Referencia/Mapa_Referencia/MapServer/2` («Nombre geográfico», ~14.000; de a 500 por `objectIds`). Rama `lugares`, `tools/lugares.ts`.
+- **Direcciones**: `https://catalogopmb.catastrobogota.gov.co/PMBWeb/web/geocodificador2?cmd=geocodificar&query=CALLE 72 10 34` (lo llaman en vivo la web y la app). Ambos hosts están permitidos en el entorno.
 

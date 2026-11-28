@@ -4,6 +4,14 @@ Más nuevo arriba. Cada línea: `commit` · área · qué cambió. Se generó de
 Áreas: **app** (apps/mobile), **web** (apps/web), **núcleo** (packages/*: dominio, aplicación, infraestructura), **datos/ops** (workflows, scripts, tools, supabase), **tests**, **docs**.
 
 ## Sin commit (pendiente de decisión del dueño)
+- 2026-11-28 · **Buscar destinos por lugar y por dirección oficial** (web y app, «Cómo llegar»). Se revisó cómo lo hace otro proyecto de Bogotá: busca solo rutas y paraderos con una API privada de pago; buscar lugares lo tienen como plan. Aquí:
+  - (1) **Lugares oficiales**: los 14.071 de Catastro, publicados en la rama `lugares` (`lugares.json`, 0,8 MB); se buscan en el teléfono, al instante y sin señal (en la app quedan guardados una semana). Son 2.360 de educación, 346 de salud, 1.160 de cultura, 5.365 parques y escenarios, 2.048 entidades públicas, comercio y turismo… Salen de `tools/lugares.ts` (servicio «Nombre geográfico» de Mapa_Referencia, capa 2).
+    - El buscador (`PlaceIndex` en `places.ts`) no distingue tildes ni mayúsculas y entiende abreviaturas («CC», «U», «Hosp»…).
+    - Pesa más el nombre sin la palabra de tipo y lo que queda cerca.
+    - Cada lugar dice su tipo y la estación de TransMilenio más cercana («Comercio y turismo · a 780 m de Héroes»).
+  - (2) **Direcciones** («Calle 72 # 10-34»): se piden al buscador oficial de Catastro (`catalogopmb…/geocodificador2`, permite llamarlo desde cualquier sitio), con el punto exacto del predio, la UPZ y la localidad. OpenStreetMap (Photon) sigue de complemento, sin repetir lo que ya salió.
+  - Probado: Plaza de Bolívar, CC Andino, Movistar Arena, U Nacional, Hospital San Ignacio, Museo del Oro, El Campín, Titán Plaza y Unicentro salen primeros, en 1–9 ms. Capturas en la web. Workflow: nuevo trabajo `lugares` en `arboles.yml`.
+- 2026-11-28 · App: en Más ya no sale «compilación …» junto a la versión (pedido del dueño).
 - 2026-11-28 · **Carga de los edificios 3D optimizada**. Primera publicación: 1.660.592 edificios en 834 celdas (75–120 KB comprimidas cada una); árboles: censo 1.338.463 + OpenStreetMap 57.204, publicados 566.330 (juntando los que quedan a <9 m).
   - Ya no se rearma ni se manda al mapa en cada movimiento: solo si el centro se corre ~150 m, llegan celdas o cambia la apariencia (`snapCenter`, `buildingsRefreshKey`).
   - Coordenadas a 6 decimales y sin color ni id por edificio (el color sale de `buildingColorExpression` según la altura).

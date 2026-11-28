@@ -6,7 +6,8 @@ import { router, useIsFocused } from "expo-router";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { SymbolView } from "@/ui/Symbol";
 import * as Haptics from "expo-haptics";
-import { TRAVEL_MODES, type Itinerary, type PlanPlace, type PlanSort, type TransferPoint, searchPlanPlaces, transfersOf } from "@transmi/application";
+import { TRAVEL_MODES, type Itinerary, type PlanPlace, type PlanSort, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf } from "@transmi/application";
+import { usePlaceIndex } from "@/lugaresOficiales";
 import { SYSTEM_LABEL } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { geocode } from "@/geocode";
@@ -41,6 +42,11 @@ export default function Viaje() {
   useEffect(() => { if (tabFocused) void tipOnce("plan", 600); }, [tabFocused]);
 
   const local = useMemo(() => (text.trim().length >= 2 ? searchPlanPlaces(transit, text.trim(), 6) : []), [text]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // lugares oficiales de Bogotá (Catastro), buscados en el teléfono al instante y sin señal: centros comerciales, colegios, hospitales…
+  const placeIx = usePlaceIndex();
+  const [near, setNear] = useState<{ lat: number; lon: number } | null>(null);
+  useEffect(() => { if (editing) void locateMe().then((m) => setNear(m ?? null)).catch(() => undefined); }, [editing]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const official = useMemo(() => (placeIx && text.trim().length >= 2 ? placeIx.search(text.trim(), near, 5).map((pl) => placeToPlan(transit, pl)) : []), [placeIx, text, near]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // direcciones y lugares (Photon / OpenStreetMap): cuando la persona deja de escribir un momento
   useEffect(() => {
@@ -111,10 +117,11 @@ export default function Viaje() {
           <View style={styles.pad}>
             {editing === "origin" ? <Row symbol="location.fill" title="Mi ubicación" sub="Usar donde estoy ahora" onPress={useMe} /> : null}
             {local.map((r) => <Row key={`l${r.name}${r.position.lat}`} symbol={r.kind === "Portal" ? "building.2.fill" : r.kind === "Estación" ? "tram.fill" : "signpost.right.fill"} tint={r.kind === "Paradero" ? SYSTEM_COLOR.zonal : SYSTEM_COLOR.troncal} title={r.name} sub={r.detail} onPress={() => choose(r)} />)}
-            {remote.map((r) => <Row key={`r${r.name}${r.position.lat}`} symbol="mappin.circle.fill" title={r.name.split(" · ")[0]!} sub={`Dirección o lugar · ${r.name.split(" · ").slice(1).join(" · ") || "Bogotá"}`} onPress={() => choose(r)} />)}
+            {official.map((r) => <Row key={`o${r.name}${r.position.lat}`} symbol="mappin.circle.fill" tint={c.accent} title={r.name} sub={r.detail} onPress={() => choose(r)} />)}
+            {remote.filter((r) => !official.some((o) => sameName(o.name, r.name))).map((r) => <Row key={`r${r.name}${r.position.lat}`} symbol="mappin.circle.fill" title={r.name.split(" · ")[0]!} sub={r.detail ?? `Dirección o lugar · ${r.name.split(" · ").slice(1).join(" · ") || "Bogotá"}`} onPress={() => choose(r)} />)}
             {busy ? <ActivityIndicator style={{ marginTop: space[3] }} /> : null}
             {text.trim().length >= 3 && !busy && !remote.length && downText().offline ? <Text style={[type.caption, { color: c.muted, padding: space[3] }]}>Sin conexión: ahora solo se pueden buscar paradas y estaciones, no direcciones.</Text> : null}
-            {text.trim().length >= 3 && !busy && !local.length && !remote.length ? <Text style={[type.body, { color: c.muted, padding: space[3] }]}>No encontramos «{text.trim()}». Prueba con una estación, una calle con número o un lugar conocido.</Text> : null}
+            {text.trim().length >= 3 && !busy && !local.length && !official.length && !remote.length ? <Text style={[type.body, { color: c.muted, padding: space[3] }]}>No encontramos «{text.trim()}». Prueba con una estación, una calle con número o un lugar conocido.</Text> : null}
           </View>
         ) : p.dest ? (
           <>
@@ -365,3 +372,9 @@ const styles = StyleSheet.create({
   tpLine: { flexDirection: "row", alignItems: "center", gap: space[2], marginTop: space[1] },
   tpRow: { flexDirection: "row", alignItems: "flex-start", gap: space[3], padding: space[3], borderRadius: radius.md, borderCurve: "continuous" },
 });
+
+/** ¿Es el mismo lugar por el nombre? (OpenStreetMap suele traer el mismo centro comercial que Catastro: se muestra una vez). */
+function sameName(a: string, b: string): boolean {
+  const x = normalizePlace(a), y = normalizePlace(b.split(" · ")[0]!);
+  return x === y || x.endsWith(y) || y.endsWith(x);
+}

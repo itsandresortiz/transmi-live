@@ -20,6 +20,11 @@ export const CONFIG = {
   /** Edificios de Catastro de Bogotá para la vista 3D, por celdas (los publica el workflow «Árboles y edificios para el mapa 3D», ver
    *  tools/edificios.ts). Si la rama aún no existe, siguen los edificios del mapa base. */
   buildingsBase: "https://raw.githubusercontent.com/itsandresortiz/transmi-live/edificios/",
+  /** Lugares oficiales de Bogotá para buscar destinos (Catastro; los publica el workflow «Árboles y edificios para el mapa 3D», ver
+   *  tools/lugares.ts). Sin él, el buscador sigue con estaciones, paradas y OpenStreetMap. */
+  placesUrl: "https://raw.githubusercontent.com/itsandresortiz/transmi-live/lugares/lugares.json",
+  /** Buscador oficial de direcciones de Catastro Bogotá («Calle 72 # 10-34» → el predio exacto). */
+  catastroGeocoder: "https://catalogopmb.catastrobogota.gov.co/PMBWeb/web/geocodificador2?cmd=geocodificar&query=",
   /** Función de Supabase «viajes» (avisos del viaje que se corrigen con la app cerrada y posiciones compartidas). `null` = APAGADO:
    *  los avisos son solo del teléfono, como siempre. Se enciende cuando el dueño la despliegue (ver supabase/LEEME-avisos.md); los avisos
    *  remotos además necesitan compilar con TM_PUSH=1. Ejemplo: "https://<proyecto>.supabase.co/functions/v1/viajes". */

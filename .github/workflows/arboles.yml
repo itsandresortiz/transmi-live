@@ -1,5 +1,6 @@
 name: Árboles y edificios para el mapa 3D
-# A mano (y una vez al mes): baja de los datos abiertos del mapa 3D de Bogotá (IDECA) el censo del arbolado urbano (Jardín Botánico) y las
+# A mano (y una vez al mes): baja de los datos abiertos de Bogotá (IDECA y Catastro) los lugares con nombre (para buscar destinos), el
+# censo del arbolado urbano (Jardín Botánico) y las
 # construcciones de Catastro con sus pisos, más los árboles de OpenStreetMap, y los publica por celdas en las ramas `arboles` y
 # `edificios` (ver tools/arboles.ts y tools/edificios.ts). La web y la app los piden solo con la vista 3D encendida y de cerca; sin estas
 # ramas siembran árboles en los parques y usan los edificios del mapa base.
@@ -41,3 +42,17 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BRANCH: edificios
         run: bash scripts/publish.sh dist-edificios
+  lugares:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npx --yes tsx tools/lugares.ts dist-lugares
+      - name: Publicar
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: lugares
+        run: bash scripts/publish.sh dist-lugares

@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
-import { type Itinerary, type Leg, type PlanPlace, type RideLeg, type WalkLeg, diagnosePlan, searchPlanPlaces, transfersOf, TRAVEL_MODES } from "@transmi/application";
+import { type Itinerary, type Leg, type PlanPlace, type RideLeg, type WalkLeg, diagnosePlan, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf, TRAVEL_MODES } from "@transmi/application";
+import { usePlaceIndex } from "./lugaresOficiales";
 import { SYSTEM_LABEL } from "@transmi/domain";
 import { transit } from "../composition-root";
 import { routeBadgeColor, type MapTheme } from "../map/theme";
@@ -158,6 +159,9 @@ function Suggestions({ field }: { field: Field }) {
   const saved = usePlaces();
   const q = useDeferredValue(text[field].trim());
   const local = useMemo(() => (q.length >= 2 ? searchPlanPlaces(transit, q, 6) : []), [q]);
+  // lugares oficiales de Bogotá (Catastro), buscados aquí mismo y al instante: centros comerciales, colegios, hospitales, parques…
+  const placeIx = usePlaceIndex();
+  const official = useMemo(() => (placeIx && q.length >= 2 ? placeIx.search(q, me, 5).map((p) => placeToPlan(transit, p)) : []), [placeIx, q, me]);
   const [remote, setRemote] = useState<PlanPlace[]>([]);
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
@@ -190,10 +194,12 @@ function Suggestions({ field }: { field: Field }) {
       {!q && favs.map((r) => <Row key={r.name + r.position.lat} title={r.name} icon={<Pin />} onClick={() => pick(r)} />)}
       {local.length > 0 && <div className="sec">Estaciones y paradas</div>}
       {local.map((r) => <Row key={r.name + r.position.lat} title={r.name} sub={r.detail} icon={<Directions />} onClick={() => pick(r)} />)}
-      {(remote.length > 0 || busy) && <div className="sec">Direcciones y lugares</div>}
-      {remote.map((r) => <Row key={r.name + r.position.lat} title={r.name.split(" · ")[0]!} sub={`Dirección o lugar · ${r.name.split(" · ").slice(1).join(" · ") || "Bogotá"}`} icon={<Pin />} onClick={() => pick(r)} />)}
+      {official.length > 0 && <div className="sec">Lugares</div>}
+      {official.map((r) => <Row key={"o" + r.name + r.position.lat} title={r.name} sub={r.detail} icon={<Pin />} onClick={() => pick(r)} />)}
+      {(remote.length > 0 || busy) && <div className="sec">Direcciones y más lugares</div>}
+      {remote.filter((r) => !official.some((o) => sameName(o.name, r.name))).map((r) => <Row key={r.name + r.position.lat} title={r.name.split(" · ")[0]!} sub={r.detail ?? `Dirección o lugar · ${r.name.split(" · ").slice(1).join(" · ") || "Bogotá"}`} icon={<Pin />} onClick={() => pick(r)} />)}
       {busy && remote.length === 0 && <p className="hint" style={{ padding: "6px 4px" }}>Buscando lugares…</p>}
-      {q.length >= 3 && !busy && !local.length && !remote.length && <p className="hint" style={{ padding: "10px 4px" }}>No encontramos «{q}». Prueba con el nombre de una estación, una calle con número («Cra 7 # 72») o un lugar conocido.</p>}
+      {q.length >= 3 && !busy && !local.length && !official.length && !remote.length && <p className="hint" style={{ padding: "10px 4px" }}>No encontramos «{q}». Prueba con el nombre de una estación, una calle con número («Cra 7 # 72») o un lugar conocido.</p>}
       <button className="btn" style={{ margin: "10px 0 4px" }} onClick={() => setEditing(null)}>Listo</button>
     </div>
   );
@@ -381,4 +387,10 @@ function Steps({ it, th, act, nowS }: { it: Itinerary; th: MapTheme; act: Action
       </div></li>
     </ol>
   );
+}
+
+/** ¿Es el mismo lugar por el nombre? (OpenStreetMap suele traer el mismo centro comercial que Catastro: se muestra una vez). */
+function sameName(a: string, b: string): boolean {
+  const x = normalizePlace(a), y = normalizePlace(b.split(" · ")[0]!);
+  return x === y || x.endsWith(y) || y.endsWith(x);
 }
