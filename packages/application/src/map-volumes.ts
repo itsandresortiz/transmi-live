@@ -38,8 +38,8 @@ const WHEEL_OUT = 0.1, WHEEL_W = 0.4, WHEEL_R = 0.5, HUB = "#9aa1ab";
 const chord = (y: number) => 2 * Math.sqrt(Math.max(0, WHEEL_R * WHEEL_R - (y - WHEEL_R) ** 2));
 const WHEEL_SLICES_FULL: [number, number][] = [[0, 0.08], [0.08, 0.2], [0.2, 0.36], [0.36, 0.64], [0.64, 0.8], [0.8, 0.92], [0.92, 1]];
 const WHEEL_SLICES_LITE: [number, number][] = [[0, 0.18], [0.18, 0.82], [0.82, 1]];
-/** Desde este zoom tiene sentido la vista 3D (medio nivel antes de que salgan los edificios): más lejos no se ve volumen y el botón «3D»
- *  no se ofrece. */
+/** Desde este zoom se ofrece el botón «3D»: el mismo en que los buses ya se ven con volumen (más lejos, todo en 3D con buses planos no
+ *  se veía bien). */
 export const VIEW_3D_MIN_ZOOM = BUS_3D_MIN_ZOOM;      // desde donde los buses ya se ven con volumen (antes 14,5: todo en 3D con buses planos)
 const WHEEL = "#1b1f27", BELLOWS = "#1b1f27";
 
