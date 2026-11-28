@@ -4,6 +4,11 @@ Más nuevo arriba. Cada línea: `commit` · área · qué cambió. Se generó de
 Áreas: **app** (apps/mobile), **web** (apps/web), **núcleo** (packages/*: dominio, aplicación, infraestructura), **datos/ops** (workflows, scripts, tools, supabase), **tests**, **docs**.
 
 ## Sin commit (pendiente de decisión del dueño)
+- 2026-11-28 · **3D: las líneas ya no se pintan encima de árboles y edificios** (captura del dueño). Las capas planas de TransMi LIVE (red, rutas, tráfico, viaje, avisos, cable) iban encima de todo lo que tiene volumen.
+  - Web: al encender el 3D se bajan justo debajo de edificios y árboles (`layFlatUnder3D`) y al apagarlo vuelven a su orden.
+  - App: orden fijo con `beforeId="edificios-3d"` (en la app no se mueven capas en caliente). Desde ahora, también en 2D los nombres de calles del mapa base quedan sobre las líneas.
+
+  Captura en la web: La Campiña con la línea tapada por un edificio y los árboles.
 - 2026-11-28 · **Buscar destinos por lugar y por dirección oficial** (web y app, «Cómo llegar»). Se revisó cómo lo hace otro proyecto de Bogotá: busca solo rutas y paraderos con una API privada de pago; buscar lugares lo tienen como plan. Aquí:
   - (1) **Lugares oficiales**: los 14.071 de Catastro, publicados en la rama `lugares` (`lugares.json`, 0,8 MB); se buscan en el teléfono, al instante y sin señal (en la app quedan guardados una semana). Son 2.360 de educación, 346 de salud, 1.160 de cultura, 5.365 parques y escenarios, 2.048 entidades públicas, comercio y turismo… Salen de `tools/lugares.ts` (servicio «Nombre geográfico» de Mapa_Referencia, capa 2).
     - El buscador (`PlaceIndex` en `places.ts`) no distingue tildes ni mayúsculas y entiende abreviaturas («CC», «U», «Hosp»…).

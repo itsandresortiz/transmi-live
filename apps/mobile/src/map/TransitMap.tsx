@@ -325,7 +325,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
       <UserLocation />
 
       <GeoJSONSource id="network" data={networkJson}>
-        <Layer id="network-line" type="line" {...sp({ lineColor: lineColor(c.dark ? "#ff5a5e" : "#e30613") as never, lineOpacity: showTraffic ? 0.25 : 0.7, lineWidth: ["interpolate", ["linear"], ["zoom"], 10, 1.2, 14, 3, 17, 6], lineCap: "round", lineJoin: "round" })} />
+        <Layer id="network-line" type="line" beforeId={UNDER_3D} {...sp({ lineColor: lineColor(c.dark ? "#ff5a5e" : "#e30613") as never, lineOpacity: showTraffic ? 0.25 : 0.7, lineWidth: ["interpolate", ["linear"], ["zoom"], 10, 1.2, 14, 3, 17, 6], lineCap: "round", lineJoin: "round" })} />
       </GeoJSONSource>
       <TrafficLayer json={trafficJson} show={showTraffic} moving={showTraffic && active && !calm && (view?.zoom ?? 0) >= 12.5} dark={c.dark} />
       <GeoJSONSource id="stations" data={stationsJson} onPress={(e) => { const id = e.nativeEvent.features[0]?.properties?.stop as string | undefined; if (id) onStop?.(id); }}>
@@ -338,11 +338,11 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
       </GeoJSONSource>
       {/* TransMiCable: siempre montado (agregar capas en caliente cierra la app) */}
       <GeoJSONSource id="cable-line" data={cable.lines}>
-        <Layer id="cable-line" type="line" {...sp({ lineColor: c.dark ? "#e8e8ed" : "#1c1c1e", lineOpacity: 0.9, lineWidth: ["interpolate", ["linear"], ["zoom"], 10, 1.5, 14, 3, 17, 5], lineDasharray: [2, 1.2], lineCap: "butt", lineJoin: "round" })} />
+        <Layer id="cable-line" type="line" beforeId={UNDER_3D} {...sp({ lineColor: c.dark ? "#e8e8ed" : "#1c1c1e", lineOpacity: 0.9, lineWidth: ["interpolate", ["linear"], ["zoom"], 10, 1.5, 14, 3, 17, 5], lineDasharray: [2, 1.2], lineCap: "butt", lineJoin: "round" })} />
       </GeoJSONSource>
       {/* TransMiCable en obra (San Cristóbal): tenue, punteado y con «Próximamente»; siempre montado */}
       <GeoJSONSource id="cable-upcoming-line" data={UPCOMING.lines as never}>
-        <Layer id="cable-upcoming-line" type="line" {...sp({ lineColor: c.dark ? "#e8e8ed" : "#1c1c1e", lineOpacity: 0.35, lineWidth: ["interpolate", ["linear"], ["zoom"], 10, 1.2, 14, 2.6, 17, 4], lineDasharray: [1, 1.6], lineCap: "butt", lineJoin: "round" })} />
+        <Layer id="cable-upcoming-line" type="line" beforeId={UNDER_3D} {...sp({ lineColor: c.dark ? "#e8e8ed" : "#1c1c1e", lineOpacity: 0.35, lineWidth: ["interpolate", ["linear"], ["zoom"], 10, 1.2, 14, 2.6, 17, 4], lineDasharray: [1, 1.6], lineCap: "butt", lineJoin: "round" })} />
       </GeoJSONSource>
       <GeoJSONSource id="cable-upcoming-stations" data={UPCOMING.stations as never} onPress={(e) => { const p = e.nativeEvent.features[0]?.properties; if (p?.name) Alert.alert(`${String(p.line)}: ${String(p.name)}`, `${String(p.note)}. Todavía no presta servicio: cuando TransMilenio lo abra, aparecerá aquí con su horario.`); }}>
         <Layer id="cable-upcoming-station" type="symbol" minzoom={11} {...sp({ iconImage: "cabina", iconSize: ["interpolate", ["linear"], ["zoom"], 11, 0.18, 15, 0.3], iconRotate: ["get", "rot"], iconRotationAlignment: "map", iconAllowOverlap: true, iconIgnorePlacement: true, iconOpacity: 0.35, textField: ["step", ["zoom"], "", 12.5, ["concat", ["get", "name"], "\nPróximamente"]], textFont: ["Noto Sans Regular"], textSize: 11.5, textOffset: [0, 1.6], textAnchor: "top", textOptional: true, textColor: c.dark ? "#b4b4bb" : "#6c6c70", textHaloColor: nameHalo, textHaloWidth: 2 })} />
@@ -355,14 +355,14 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
       </GeoJSONSource>
       {(
         <GeoJSONSource id="route-line" data={lineJson}>
-          <Layer id="route-line-casing" type="line" {...sp({ lineColor: "#ffffff", lineWidth: 9, lineCap: "round", lineJoin: "round" })} />
-          <Layer id="route-line-fill" type="line" {...sp({ lineColor: "#e11d2e", lineWidth: 5, lineCap: "round", lineJoin: "round" })} />
+          <Layer id="route-line-casing" type="line" beforeId={UNDER_3D} {...sp({ lineColor: "#ffffff", lineWidth: 9, lineCap: "round", lineJoin: "round" })} />
+          <Layer id="route-line-fill" type="line" beforeId={UNDER_3D} {...sp({ lineColor: "#e11d2e", lineWidth: 5, lineCap: "round", lineJoin: "round" })} />
         </GeoJSONSource>
       )}
       {/* siempre montada (agregar capas en caliente cierra la app): vacía si la ruta no tiene avisos */}
       <GeoJSONSource id="alert-lines" data={alertLinesJson}>
-        <Layer id="alert-line-casing" type="line" {...sp({ lineColor: "#ffffff", lineWidth: 10, lineCap: "round", lineJoin: "round" })} />
-        <Layer id="alert-line" type="line" {...sp({ lineColor: "#f59e0b", lineWidth: 6, lineDasharray: [1.4, 1], lineCap: "butt", lineJoin: "round" })} />
+        <Layer id="alert-line-casing" type="line" beforeId={UNDER_3D} {...sp({ lineColor: "#ffffff", lineWidth: 10, lineCap: "round", lineJoin: "round" })} />
+        <Layer id="alert-line" type="line" beforeId={UNDER_3D} {...sp({ lineColor: "#f59e0b", lineWidth: 6, lineDasharray: [1.4, 1], lineCap: "butt", lineJoin: "round" })} />
         <Layer id="alert-line-label" type="symbol" minzoom={12} {...sp({ symbolPlacement: "line", textField: ["get", "tag"], textFont: ["Noto Sans Bold"], textSize: 12, textColor: "#92400e", textHaloColor: "#ffffff", textHaloWidth: 2, textOffset: [0, -1.1] })} />
       </GeoJSONSource>
 
@@ -421,9 +421,9 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
       </GeoJSONSource>
 
       <GeoJSONSource id="trip-lines" data={tripLines}>
-        <Layer id="trip-casing" type="line" filter={["==", ["get", "kind"], "ride"] as never} {...sp({ lineColor: c.dark ? "#0b0b0d" : "#ffffff", lineWidth: 9, lineCap: "round", lineJoin: "round" })} />
-        <Layer id="trip-ride" type="line" filter={["==", ["get", "kind"], "ride"] as never} {...sp({ lineColor: ["get", "color"], lineWidth: 5.5, lineCap: "round", lineJoin: "round" })} />
-        <Layer id="trip-walk" type="line" filter={["==", ["get", "kind"], "walk"] as never} {...sp({ lineColor: c.dark ? "#c3c8d2" : "#4a4e57", lineWidth: 3.5, lineDasharray: [0.2, 1.8], lineCap: "round", lineJoin: "round" })} />
+        <Layer id="trip-casing" type="line" beforeId={UNDER_3D} filter={["==", ["get", "kind"], "ride"] as never} {...sp({ lineColor: c.dark ? "#0b0b0d" : "#ffffff", lineWidth: 9, lineCap: "round", lineJoin: "round" })} />
+        <Layer id="trip-ride" type="line" beforeId={UNDER_3D} filter={["==", ["get", "kind"], "ride"] as never} {...sp({ lineColor: ["get", "color"], lineWidth: 5.5, lineCap: "round", lineJoin: "round" })} />
+        <Layer id="trip-walk" type="line" beforeId={UNDER_3D} filter={["==", ["get", "kind"], "walk"] as never} {...sp({ lineColor: c.dark ? "#c3c8d2" : "#4a4e57", lineWidth: 3.5, lineDasharray: [0.2, 1.8], lineCap: "round", lineJoin: "round" })} />
       </GeoJSONSource>
       <GeoJSONSource id="trip-points" data={tripPoints}>
         <Layer id="trip-dot" type="circle" {...sp({ circleRadius: ["match", ["get", "kind"], "dest", 8, "origin", 6, 6.5], circleColor: ["match", ["get", "kind"], "dest", "#e11d2e", "origin", "#3b82f6", "#ffffff"], circleStrokeColor: ["match", ["get", "kind"], "dest", "#ffffff", "origin", "#ffffff", "#1c1c1e"], circleStrokeWidth: 2.5 })} />
@@ -435,6 +435,10 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   );
 });
 
+/** Las líneas planas (red, cable, ruta, avisos, viaje, tráfico) van justo debajo de los edificios: en 3D los edificios, árboles y estaciones
+ *  las tapan (antes se pintaban encima de los árboles) y los nombres de calles quedan arriba. Orden fijo: en la app no se mueven capas
+ *  con el mapa abierto (puede cerrarla). */
+const UNDER_3D = "edificios-3d";
 const EMPTY_FC = JSON.stringify({ type: "FeatureCollection", features: [] });
 /** Los buses, aparte del resto del mapa: se recalculan muchas veces por segundo y así solo se repinta esta capa (no las estaciones, la red ni los semáforos).
  *  Los estilos de las capas se crean una sola vez: en cada tanda lo único que cambia son los datos. */
@@ -520,8 +524,8 @@ const TrafficLayer = memo(function TrafficLayer({ json, show, moving, dark }: { 
   }), [vis, dark]);
   return (
     <GeoJSONSource id="trafico" data={json}>
-      <Layer id="trafico-casing" type="line" minzoom={11.5} {...base.casing} />
-      <Layer id="trafico-lines" type="line" minzoom={11.5} {...base.lines} />
+      <Layer id="trafico-casing" type="line" beforeId={UNDER_3D} minzoom={11.5} {...base.casing} />
+      <Layer id="trafico-lines" type="line" beforeId={UNDER_3D} minzoom={11.5} {...base.lines} />
       {BANDS.map((b) => (
         <Layer key={b} id={`trafico-flow-${b}`} type="line" minzoom={12.5} filter={base.filters[b]}
           {...sp({ visibility: vis, lineColor: "#ffffff", lineOpacity: b === 0 ? 0.65 : 0.88, lineWidth: ["interpolate", ["linear"], ["zoom"], 12.5, 0.9, 16, 2.6, 18.5, 4.6], lineDasharray: flowDashAt(b, t), lineCap: "butt", lineJoin: "round" })} />

@@ -544,6 +544,27 @@ export class MapController {
   /** Para medir (modo de pruebas y capturas): cuántos árboles hay y cuánto tardó armarlos. */
   get treeStats() { return this.trees3d?.stats ?? null; }
   /** Muestra los edificios y la sombra del relieve del juego de la apariencia actual (o nada, en 2D). */
+  /** En 3D las líneas planas de TransMi LIVE (rutas, tráfico, viaje, avisos, red) van debajo de lo que tiene volumen (edificios,
+   *  árboles, estaciones): antes iban encima y se pintaban sobre los árboles. Los nombres del mapa quedan arriba. Al volver a 2D vuelven
+   *  a su sitio. `flatOrder` guarda, de cada una, la capa que tenía encima. */
+  private flatOrder: [string, string | undefined][] | null = null;
+  private layFlatUnder3D(on: boolean) {
+    const m = this.map;
+    const ids = m.getStyle().layers.map((l) => l.id);
+    if (on) {
+      if (this.flatOrder) return;      // ya están abajo
+      const occluders = ["edificios-3d-claro", "edificios-3d-oscuro", "edificios-bogota", "arboles-3d"].filter((id) => m.getLayer(id));
+      if (!occluders.length) return;
+      const lowest = occluders.map((id) => [id, ids.indexOf(id)] as const).sort((a, b) => a[1] - b[1])[0]![0];
+      const flat = m.getStyle().layers.filter((l, i) => i > ids.indexOf(lowest) && !l.id.startsWith("bl-") && !l.id.startsWith("bd-") && (l.type === "line" || l.type === "fill"));
+      this.flatOrder = flat.map((l) => [l.id, ids[ids.indexOf(l.id) + 1]]);
+      for (const l of flat) m.moveLayer(l.id, lowest);
+    } else if (this.flatOrder) {
+      // de la última a la primera: cada una vuelve justo debajo de la que tenía encima
+      for (const [id, before] of [...this.flatOrder].reverse()) if (m.getLayer(id)) m.moveLayer(id, before && m.getLayer(before) ? before : undefined);
+      this.flatOrder = null;
+    }
+  }
   private paint3D() {
     const m = this.map, dark = this.scheme === "dark";
     const vis = (id: string, v: boolean) => { if (m.getLayer(id)) m.setLayoutProperty(id, "visibility", v ? "visible" : "none"); };
@@ -551,6 +572,7 @@ export class MapController {
     const ideca = this.buildings3d?.ready ?? false;
     vis("edificios-3d-claro", this.on3D && !dark && !ideca); vis("edificios-3d-oscuro", this.on3D && dark && !ideca);
     this.syncBuildings();
+    this.layFlatUnder3D(this.on3D);
     vis("relieve-sombra-claro", this.on3D && !dark); vis("relieve-sombra-oscuro", this.on3D && dark);
     // con los buses modelados listos, los volúmenes simples quedan de respaldo (ocultos)
     vis("buses-3d", this.on3D && this.busesOn && this.busModelsState !== "ready");
