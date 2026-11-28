@@ -4,6 +4,7 @@ Más nuevo arriba. Cada línea: `commit` · área · qué cambió. Se generó de
 Áreas: **app** (apps/mobile), **web** (apps/web), **núcleo** (packages/*: dominio, aplicación, infraestructura), **datos/ops** (workflows, scripts, tools, supabase), **tests**, **docs**.
 
 ## Sin commit (pendiente de decisión del dueño)
+- 2026-11-28 · El botón «3D» aparece desde el zoom en que los buses son 3D (`VIEW_3D_MIN_ZOOM` = `BUS_3D_MIN_ZOOM` = 16,5; antes 14,5), en web y app (dueño: no se veía bien todo en 3D con los buses planos). Si está encendido se queda para poder apagarlo.
 - 2026-11-28 · App: **seguir un bus con la cámara suave** (dueño: se movía a bloques). Ahora son pasos de 0,4 s que empalman, a velocidad pareja (`easing: "linear"`), apuntando a donde estará el bus al final del paso (con tope de ~25 m/s); antes era un paso por segundo que aceleraba y frenaba. Hallazgo: en Android, `easeTo` sin `easing` **salta** (la librería usa `moveCamera`); se puso `easing` también en «Norte arriba» y en inclinar/enderezar el 3D. Sin ver en teléfono.
 - 2026-11-28 · **3D: las líneas ya no se pintan encima de árboles y edificios** (captura del dueño). Las capas planas de TransMi LIVE (red, rutas, tráfico, viaje, avisos, cable) iban encima de todo lo que tiene volumen.
   - Web: al encender el 3D se bajan justo debajo de edificios y árboles (`layFlatUnder3D`) y al apagarlo vuelven a su orden.

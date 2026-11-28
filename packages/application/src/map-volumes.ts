@@ -40,7 +40,7 @@ const WHEEL_SLICES_FULL: [number, number][] = [[0, 0.08], [0.08, 0.2], [0.2, 0.3
 const WHEEL_SLICES_LITE: [number, number][] = [[0, 0.18], [0.18, 0.82], [0.82, 1]];
 /** Desde este zoom tiene sentido la vista 3D (medio nivel antes de que salgan los edificios): más lejos no se ve volumen y el botón «3D»
  *  no se ofrece. */
-export const VIEW_3D_MIN_ZOOM = 14.5;
+export const VIEW_3D_MIN_ZOOM = BUS_3D_MIN_ZOOM;      // desde donde los buses ya se ven con volumen (antes 14,5: todo en 3D con buses planos)
 const WHEEL = "#1b1f27", BELLOWS = "#1b1f27";
 
 /** Mezcla dos colores #rrggbb (t = 0 da `a`, t = 1 da `b`). */
