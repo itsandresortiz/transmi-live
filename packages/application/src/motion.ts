@@ -28,6 +28,11 @@ export interface MotionParams {
   stopClamp: boolean;
   /** Cuánto se deja pasar la parada (m): el bus se detiene antes y después del punto exacto. */
   stopSlackMeters: number;
+  /** Espera en cada parada dentro del tiempo aprendido del tramo (`DWELL_S` por sistema × esto): el bus llega, espera y sale, en vez de
+   *  repartir la espera a lo largo de la calle (así casi nunca se le veía detenido en una estación). 0 = repartido como antes. Medido el
+   *  2026-11-28 con 34 lotes reales (118.128 comparaciones, `tools/precision.ts`): error mediano 115,6 → 113,3 m y, del tiempo que el bus
+   *  dibujado está detenido, en una parada 40 → 54 % (×1,5: 60 %, mismo error). */
+  dwellScale: number;
   /** Peso (0–1) de los tiempos reales por tramo (`state.hopProfile`) en el adelanto entre reportes, frente a la velocidad medida del bus.
    *  0 = solo la velocidad medida (como antes). Solo se usa en buses con parada conocida y con datos del tramo en que van. */
   hopWeight: number;
@@ -44,7 +49,7 @@ export interface MotionParams {
 export const HOP_WEIGHT = 1, HOP_GAIN = 1, HOP_WEIGHT_STILL = 0.25;
 export const DEFAULT_MOTION: MotionParams = {
   rateGain: 1, catchUp: 0.18, speedSmoothing: 1.5, maxRush: 3, rushMarginMps: 3,
-  snapMeters: 800, glideSeconds: 1.8, creep: 0.5, lockMeters: 60, stopClamp: false, stopSlackMeters: 12,
+  snapMeters: 800, glideSeconds: 1.8, creep: 0.5, lockMeters: 60, stopClamp: false, stopSlackMeters: 12, dwellScale: 1,
   hopWeight: HOP_WEIGHT, hopGain: HOP_GAIN, hopWeightStill: HOP_WEIGHT_STILL,
 };
 
@@ -82,6 +87,9 @@ function planAt(p: HopPlan, t: number): { s: number; rate: number } {
   for (let i = 1; i < n; i++) if (t <= ts[i]!) { const r = (ss[i]! - ss[i - 1]!) / (ts[i]! - ts[i - 1]!); return { s: ss[i - 1]! + r * (t - ts[i - 1]!), rate: r }; }
   return { s: ss[n - 1]!, rate: 0 };      // fin del recorrido (o del horizonte): ahí se queda
 }
+
+/** Espera típica en una parada (s) por sistema: subir y bajar gente. Dentro del tiempo del tramo, nunca más de la mitad. */
+export const DWELL_S: Record<string, number> = { troncal: 20, dual: 20, alimentador: 12, zonal: 12, otro: 10 };
 
 /** Velocidad típica entre paradas (m/s) cuando no hay nada mejor. */
 const TYPICAL_SPEED_MPS: Record<string, number> = { troncal: 6, dual: 5, alimentador: 4, zonal: 4, otro: 4 };
@@ -307,11 +315,14 @@ export class MotionEngine {
       const len = S[k + 1]! - S[k]!;
       if (len <= 0) continue;
       const sec = prof.seconds(shape, k, nowMs, estimateTravelSeconds(this.state, v, shape.stopIds, k, k + 1, nowMs));
-      const rate = len / Math.max(1, sec);
+      // el tiempo del tramo = ir hasta la parada + esperar en ella (no se reparte la espera por la calle)
+      const dwell = p.dwellScale > 0 ? Math.min((DWELL_S[v.system] ?? 10) * p.dwellScale, 0.5 * sec) : 0;
+      const rate = len / Math.max(1, sec - dwell);
       const dt = (S[k + 1]! - s) / rate;
       if (dt <= 0) continue;
       t += dt; s = S[k + 1]!;
       ts.push(t); ss.push(s);
+      if (dwell > 0 && k + 1 < last) { t += dwell; ts.push(t); ss.push(s); }
     }
     return ts.length > 1 ? { ts, ss } : null;
   }

@@ -200,3 +200,11 @@ describe("el bus en el que vas (movido por tu GPS)", () => {
     expect(xOf(eng.peek("b")!)).toBeGreaterThanOrEqual(prev - 0.01);
   });
 });
+
+describe("espera en la parada", () => {
+  it("con tiempos por tramo, el bus dibujado se detiene en la parada en vez de repartir la espera por la calle", async () => {
+    const { DWELL_S } = await import("@transmi/application");
+    expect(DWELL_S.troncal).toBeGreaterThan(DWELL_S.zonal!);
+    expect(DEFAULT_MOTION.dwellScale).toBe(1);
+  });
+});

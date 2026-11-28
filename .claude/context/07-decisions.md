@@ -144,3 +144,10 @@ Contexto: la app dibuja el mapa con MapLibre Native y `@maplibre/maplibre-react-
   - Seguir levantando el relieve solo en los cerros: MapLibre levanta todo o nada.
 - **Por qué**: Bogotá es plana donde hay buses y estaciones. El sombreado sigue mostrando los cerros sin estos fallos.
 
+## 2026-11-28 · Espera en las paradas dentro del tiempo del tramo
+- **Contexto**: el bus dibujado casi nunca se veía detenido en una estación. El tiempo aprendido del tramo (con la espera incluida) se repartía parejo por la calle, y cuando el bus iba adelantado esperaba en cualquier punto.
+- **Descartado**:
+  - `stopClamp` (frenar en la próxima parada hasta que el reporte diga que pasó): ya existía apagado.
+  - Avanzar 30 s con la velocidad medida y frenar (método de otro proyecto): 201 m de error mediano frente a 113 m.
+- **Por qué**: separar «ir» y «esperar» no empeora la precisión (mejora 2 m) y pone al bus quieto donde de verdad se detiene. Medido con 34 lotes reales.
+

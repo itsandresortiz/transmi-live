@@ -54,6 +54,15 @@ async function main() {
     profile = JSON.parse(gunzipSync(new Uint8Array(await h.arrayBuffer())).toString());
   } catch (e) { console.log("sin perfil de tramos:", e instanceof Error ? e.message : e); }
   let ms = 0;
+  // paradas en una cuadrícula de ~110 m para saber rápido si un punto queda a menos de 35 m de una
+  const stopGrid = new Map<string, { x: number; y: number }[]>();
+  const gk = (w: { x: number; y: number }) => `${Math.floor(w.x * 360000)},${Math.floor(w.y * 360000)}`;
+  for (const sp of net.stops.values()) { const w = toWorld(sp.position), k = gk(w); (stopGrid.get(k) ?? stopGrid.set(k, []).get(k)!).push(w); }
+  const nearStop = (w: { x: number; y: number }) => {
+    const [cx, cy] = gk(w).split(",").map(Number) as [number, number];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const q of stopGrid.get(`${cx + dx},${cy + dy}`) ?? []) if (distanceMeters(q, w) < 35) return true;
+    return false;
+  };
   const evaluate = (gain: number, extra: Partial<MotionParams> = {}, maxSeconds = 90) => {
     (DEFAULT_PREDICTION as { gain: number }).gain = gain;
     (DEFAULT_PREDICTION as { maxSeconds: number }).maxSeconds = maxSeconds;
@@ -70,6 +79,9 @@ async function main() {
     const HIST_S = 240;
     const hist = new Map<string, { t: number; x: number; y: number }[]>();
     const gap: number[] = [], lagAll: number[] = [];
+    // ¿dónde se queda quieto el bus dibujado? (cerca de una parada o en plena calle); muestras de 1 s de buses con dato
+    const last = new Map<string, { x: number; y: number }>();
+    let stillAtStop = 0, stillElsewhere = 0, movingS = 0;
     for (let k = 0; k < batches.length; k++) {
       const b = batches[k]!;
       if (k > 0) {
@@ -99,11 +111,15 @@ async function main() {
         if (tick % 4) continue;                    // el motor avanza 4 veces por segundo, como en la app; se guarda una muestra por segundo
         const l = hist.get(v.id) ?? hist.set(v.id, []).get(v.id)!;
         l.push({ t, x: w.x, y: w.y });
+        const pv = last.get(v.id); last.set(v.id, { x: w.x, y: w.y });
+        if (pv && t - v.reportedAt < 150) {
+          if (distanceMeters(pv, w) < 0.4) { if (nearStop(w)) stillAtStop++; else stillElsewhere++; } else movingS++;
+        }
         while (l.length && l[0]!.t < t - HIST_S) l.shift();
       }
     }
     ms = (performance.now() - t0) / Math.max(1, batches.length - 1);
-    return { err, lag, gap, lagAll };
+    return { err, lag, gap, lagAll, still: { atStop: stillAtStop, elsewhere: stillElsewhere, moving: movingS } };
   };
   const base = evaluate(0.5, { hopWeight: 0, hopWeightStill: 0 });
   console.log("\n=== PRECISIÓN (buses que se movieron más de 15 m entre reportes; " + base.err.model.length + " muestras) ===");
@@ -113,11 +129,16 @@ async function main() {
   console.log(`Cada cuánto cambia el reporte de un mismo bus (s): mediana ${pct(base.gap, 0.5).toFixed(0)}, p10 ${pct(base.gap, 0.1).toFixed(0)}, p90 ${pct(base.gap, 0.9).toFixed(0)} (n=${base.gap.length})`);
   console.log(`Edad del GPS al llegar el lote, todos los reportes nuevos (s): mediana ${pct(base.lagAll, 0.5).toFixed(0)}, p10 ${pct(base.lagAll, 0.1).toFixed(0)}, p90 ${pct(base.lagAll, 0.9).toFixed(0)}`);
   console.log("--- políticas (ganancia = fracción de la velocidad medida que realmente avanza) ---");
-  const row = (label: string, r: ReturnType<typeof evaluate>) => console.log(`${label.padEnd(48)} error ${f(r.err.model)} | todos: ${f([...r.err.model, ...r.err.still])} | quietos: ${f(r.err.still)} | a lo largo: sesgo mediano ${pct(r.err.signed.map((x) => x), 0.5).toFixed(1)} m (neg = se queda corto) | ${ms.toFixed(0)} ms por lote (motor 4 Hz)`);
-  // la política vigente es ganancia 0,4 con tope de 150 s (DEFAULT_PREDICTION); se compara sin y con los tiempos por tramo
-  row("vigente sin tramos (0,4 / 150 s)", evaluate(0.4, { hopWeight: 0, hopWeightStill: 0 }, 150));
-  for (const [w, g, q] of [[0.75, 1, 0.75], [1, 1, 1], [1, 1, 0.5], [1, 1, 0.25], [1, 1, 0], [0.75, 1, 0.25], [1, 1.1, 0.25]] as const) row(`0,4 / 150 s + tramos peso ${w} (quieto ${q}), ritmo ${g}`, evaluate(0.4, { hopWeight: w, hopGain: g, hopWeightStill: q }, 150));
-  for (const g of [0.3, 0.5, 0.6]) row(`ganancia ${g}, tope 150 s, sin tramos`, evaluate(g, { hopWeight: 0, hopWeightStill: 0 }, 150));
+  const row = (label: string, r: ReturnType<typeof evaluate>) => {
+    const q = r.still, stillAll = q.atStop + q.elsewhere, tot = stillAll + q.moving;
+    console.log(`${label.padEnd(48)} error ${f(r.err.model)} | quietos: ${f(r.err.still)} | sesgo ${pct(r.err.signed.map((x) => x), 0.5).toFixed(1)} m | detenido ${(100 * stillAll / Math.max(1, tot)).toFixed(0)} % del tiempo, de eso en parada ${(100 * q.atStop / Math.max(1, stillAll)).toFixed(0)} %`);
+  };
+  // vigente: ganancia 0,4 / 150 s + tramos peso 1 (quieto 0,25)
+  row("vigente (tramos, espera repartida)", evaluate(0.4, { hopWeight: 1, hopWeightStill: 0.25 }, 150));
+  for (const d of [0.5, 1, 1.5]) row(`vigente + espera en parada ×${d}`, evaluate(0.4, { hopWeight: 1, hopWeightStill: 0.25, dwellScale: d }, 150));
+  // como lo hace el otro proyecto: sigue con la velocidad medida 30 s tras el reporte y frena en 15 s (≈ 37,5 s de avance), sin tramos
+  row("velocidad medida 30 s + frenar 15 s (sin tramos)", evaluate(1, { hopWeight: 0, hopWeightStill: 0 }, 37.5));
+  row("quieto en el último reporte", evaluate(0, { hopWeight: 0, hopWeightStill: 0, creep: 0 }, 0));
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
