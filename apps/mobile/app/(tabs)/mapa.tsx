@@ -61,6 +61,10 @@ export default function Mapa() {
     if (!focused || !focus.followBusId) return;
     // la cámara va a donde se DIBUJA el bus: si vas en él, donde va tu teléfono (el dato de TransMilenio llega ~1 min tarde y la cámara se
     // quedaba atrás de tu bus); si es un viaje con GPS (bus que no sale en los datos), solo existe esa posición
+    // pasos cortos y a velocidad pareja que empalman unos con otros (antes un paso por segundo que aceleraba y frenaba: se veía a
+    // bloques), apuntando a donde estará el bus al terminar el paso (si no, la cámara siempre llega tarde y da tirones)
+    const STEP_MS = 400;
+    let last: { lat: number; lon: number; at: number } | null = null;
     const t = setInterval(() => {
       const id = focus.followBusId!, mine = snappedPosition(id, nowMs());
       const v = mine ? null : rideVehicle(id);
@@ -71,8 +75,17 @@ export default function Mapa() {
       // borde: se veía plano). Si acercaste más con los dedos, se respeta (antes la cámara te devolvía al 16,5 cada 1,5 s)
       const near = useMapLayers.getState().view3d ? 17.4 : 16.5;
       // deslizar (no «volar»: flyTo aleja y acerca la cámara en cada salto y el bus parecía parpadear), justo lo que dura cada paso
-      map.current?.glideTo(g.lat, g.lon, Math.min(19, Math.max(near, zoomNow.current)), 1000);
-    }, 1000);
+      const now = Date.now();
+      let lat = g.lat, lon = g.lon;
+      if (last && now > last.at) {
+        const k = STEP_MS / (now - last.at), dLat = (g.lat - last.lat) * k, dLon = (g.lon - last.lon) * k;
+        // como mucho ~25 m/s (un salto del dato no lanza la cámara lejos)
+        const m = Math.hypot(dLat * 110_540, dLon * 111_000);
+        if (m < 25 * (STEP_MS / 1000) + 0.5) { lat += dLat; lon += dLon; }
+      }
+      last = { lat: g.lat, lon: g.lon, at: now };
+      map.current?.glideTo(lat, lon, Math.min(19, Math.max(near, zoomNow.current)), STEP_MS + 60);
+    }, STEP_MS);
     return () => clearInterval(t);
   }, [focused, focus.followBusId]);
   const [system, setSystem] = useState<SystemType | null>(null);

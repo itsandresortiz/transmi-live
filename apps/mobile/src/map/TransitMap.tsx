@@ -87,9 +87,10 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   useTransitVersion();
 
   useImperativeHandle(ref, () => ({
-    resetNorth: () => camera.current?.easeTo({ center: lastCenter.current, bearing: 0, duration: 350 }),
+    resetNorth: () => camera.current?.easeTo({ center: lastCenter.current, bearing: 0, duration: 350, easing: "ease" }),      // sin «easing», Android salta en vez de girar
     flyTo: (lat, lon, zoom = 15.5) => { if (Number.isFinite(lat) && Number.isFinite(lon)) camera.current?.flyTo({ center: [lon, lat], zoom, duration: 900 }); },
-    glideTo: (lat, lon, zoom, ms) => { if (Number.isFinite(lat) && Number.isFinite(lon)) camera.current?.easeTo({ center: [lon, lat], zoom, duration: ms }); },
+    // a velocidad pareja (sin acelerar ni frenar en cada paso): pasos seguidos se ven como un solo movimiento
+    glideTo: (lat, lon, zoom, ms) => { if (Number.isFinite(lat) && Number.isFinite(lon)) camera.current?.easeTo({ center: [lon, lat], zoom, duration: ms, easing: "linear" }); },
     fit: (pts, padding = 60, bottomExtra = 220) => {
       const ok = pts.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
       if (!ok.length) return;
@@ -296,7 +297,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   useEffect(() => {
     if (was3d.current === view3d) return;
     was3d.current = view3d;
-    camera.current?.easeTo({ center: lastCenter.current, pitch: view3d ? PITCH_3D : 0, duration: reduceMotion ? 0 : 650 });
+    camera.current?.easeTo({ center: lastCenter.current, pitch: view3d ? PITCH_3D : 0, duration: reduceMotion ? 0 : 650, easing: "ease" });      // sin «easing», Android salta
   }, [view3d]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

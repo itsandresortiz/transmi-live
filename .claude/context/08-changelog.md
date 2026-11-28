@@ -4,6 +4,7 @@ Más nuevo arriba. Cada línea: `commit` · área · qué cambió. Se generó de
 Áreas: **app** (apps/mobile), **web** (apps/web), **núcleo** (packages/*: dominio, aplicación, infraestructura), **datos/ops** (workflows, scripts, tools, supabase), **tests**, **docs**.
 
 ## Sin commit (pendiente de decisión del dueño)
+- 2026-11-28 · App: **seguir un bus con la cámara suave** (dueño: se movía a bloques). Ahora son pasos de 0,4 s que empalman, a velocidad pareja (`easing: "linear"`), apuntando a donde estará el bus al final del paso (con tope de ~25 m/s); antes era un paso por segundo que aceleraba y frenaba. Hallazgo: en Android, `easeTo` sin `easing` **salta** (la librería usa `moveCamera`); se puso `easing` también en «Norte arriba» y en inclinar/enderezar el 3D. Sin ver en teléfono.
 - 2026-11-28 · **3D: las líneas ya no se pintan encima de árboles y edificios** (captura del dueño). Las capas planas de TransMi LIVE (red, rutas, tráfico, viaje, avisos, cable) iban encima de todo lo que tiene volumen.
   - Web: al encender el 3D se bajan justo debajo de edificios y árboles (`layFlatUnder3D`) y al apagarlo vuelven a su orden.
   - App: orden fijo con `beforeId="edificios-3d"` (en la app no se mueven capas en caliente). Desde ahora, también en 2D los nombres de calles del mapa base quedan sobre las líneas.
