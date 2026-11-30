@@ -9,7 +9,7 @@ import { nowMs } from "@/clock";
 import { useTransitVersion } from "@/hooks";
 import { useColors } from "@/ui/theme";
 import { useAccessibility } from "@/accessibility";
-import { BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, STATION_3D_MIN_ZOOM, busVolumes, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
+import { BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, STATION_3D_MIN_ZOOM, busVolumes, platformTag, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
 import { TRUNK_LINES } from "@transmi/domain";
 import { useSemaforos } from "./semaforos";
 import { useTestsMode } from "@/tests";
@@ -110,7 +110,9 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
         const { lat, lon } = s.position;
         if (lon < view.west || lon > view.east || lat < view.south || lat > view.north) continue;
         if (!transit.isServed(s.id)) continue;      // registros «de la estación» sin rutas (uno en medio de cada estación o portal): no son paradas reales
-        features.push({ type: "Feature", id: s.id, geometry: { type: "Point", coordinates: [lon, lat] }, properties: { id: s.id } });
+        // plataformas de portal: punto más grande y su número con las rutas que salen de ahí («T4 · F19»)
+        const tag = platformTag(transit, s.id);
+        features.push({ type: "Feature", id: s.id, geometry: { type: "Point", coordinates: [lon, lat] }, properties: tag ? { id: s.id, tag, p: 1 } : { id: s.id, p: 0 } });
         if (features.length >= 700) break;
       }
     }
@@ -423,9 +425,10 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
         <Layer id="focus-stop-halo" type="circle" {...sp({ circleRadius: 20, circleColor: "#e11d2e", circleOpacity: 0.18 })} />
         <Layer id="focus-stop-dot" type="circle" {...sp({ circleRadius: 8, circleColor: "#e11d2e", circleStrokeColor: "#ffffff", circleStrokeWidth: 3 })} />
       </GeoJSONSource>
-      <GeoJSONSource id="stops" data={stopsJson} onPress={(e) => { const id = e.nativeEvent.features[0]?.properties?.id as string | undefined; if (id) onStop?.(id); }}>
-        <Layer id="stops-hit" type="circle" {...sp({ circleRadius: 16, circleColor: "#000000", circleOpacity: 0.01 })} />
-        <Layer id="stops-dot" type="circle" {...sp({ circleRadius: 5.5, circleColor: "#ffffff", circleStrokeColor: c.dark ? "#d4d4d8" : "#3f3f46", circleStrokeWidth: 2 })} />
+      <GeoJSONSource id="stops" data={stopsJson} onPress={(e) => { const id = nearestPressed(e.nativeEvent); if (id) onStop?.(id); }}>
+        <Layer id="stops-hit" type="circle" {...sp({ circleRadius: ["match", ["get", "p"], 1, 22, 16], circleColor: "#000000", circleOpacity: 0.01 })} />
+        <Layer id="stops-dot" type="circle" {...sp({ circleRadius: ["match", ["get", "p"], 1, 7.5, 5.5], circleColor: "#ffffff", circleStrokeColor: c.dark ? "#d4d4d8" : "#3f3f46", circleStrokeWidth: ["match", ["get", "p"], 1, 3, 2] })} />
+        <Layer id="stops-tag" type="symbol" filter={["==", ["get", "p"], 1] as never} {...sp({ textField: ["get", "tag"], textFont: ["Noto Sans Bold"], textSize: 12, textVariableAnchor: ["left", "right", "top", "bottom"], textRadialOffset: 1.1, textJustify: "auto", textMaxWidth: 12, textColor: nameColor, textHaloColor: nameHalo, textHaloWidth: 2 })} />
       </GeoJSONSource>
 
       <GeoJSONSource id="trip-lines" data={tripLines}>
@@ -442,6 +445,21 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     </Map>
   );
 });
+
+/** De lo que quedó bajo el dedo, la parada más cercana al toque (no la primera de la lista: en un portal hay varias plataformas juntas y
+ *  se abría cualquiera de ellas). */
+function nearestPressed(ev: { features: { geometry: unknown; properties?: Record<string, unknown> | null }[]; lngLat?: readonly number[] }): string | undefined {
+  const [lon, lat] = ev.lngLat ?? [];
+  let best: string | undefined, bd = Infinity;
+  for (const f of ev.features) {
+    const id = f.properties?.id;
+    if (typeof id !== "string") continue;
+    const c = (f.geometry as { type?: string; coordinates?: number[] } | null)?.coordinates;
+    const d = c && lon != null && lat != null ? Math.hypot((c[0]! - lon) * Math.cos((lat * Math.PI) / 180), c[1]! - lat) : Infinity;
+    if (best === undefined || d < bd) { best = id; bd = d; }
+  }
+  return best;
+}
 
 /** Las líneas planas (red, cable, ruta, avisos, viaje, tráfico) van justo debajo de los edificios: en 3D los edificios, árboles y estaciones
  *  las tapan (antes se pintaban encima de los árboles) y los nombres de calles quedan arriba. Orden fijo: en la app no se mueven capas

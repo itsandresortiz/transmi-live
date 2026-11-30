@@ -21,6 +21,9 @@ export class TransitNetwork {
   readonly shapes = new Map<RouteId, RouteShape[]>();
   /** Avisos que trae la red misma (cierres temporales de vagones anunciados por TransMilenio que no vienen en sus avisos en vivo). */
   notices: ServiceAlert[] = [];
+  /** Plataformas que se corrigieron de sitio (ver `STOP_POSITIONS`): parada → dónde la tenía el GTFS. Los buses que esperan en ellas
+   *  reportan ese punto viejo (TransMilenio los pone justo en la parada), así que se dibujan en el nuevo. */
+  readonly movedStops = new Map<StopId, GeoPoint>();
 
   get isLoaded(): boolean { return this.routes.size > 0 && !this.hasOnlyProvisional(); }
   private hasOnlyProvisional(): boolean {

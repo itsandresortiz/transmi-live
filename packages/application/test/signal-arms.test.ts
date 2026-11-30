@@ -31,3 +31,19 @@ describe("semáforos en «L»", () => {
     expect(Math.max(...f.map((x) => x.properties.h))).toBeLessThan(7);
   });
 });
+
+import { TransitState, platformTag } from "../src";
+describe("letrero de las plataformas de portal", () => {
+  it("dice el número y las rutas que salen de ahí, no la que termina", () => {
+    const n = new TransitNetwork();
+    n.routes.set("f", { id: "f", shortName: "F19", longName: "", system: "troncal" });
+    n.routes.set("c", { id: "c", shortName: "C19", longName: "", system: "troncal" });
+    n.stops.set("p", { id: "p", code: "", name: "Portal Suba T4.", position: { lat: 4.7, lon: -74.09 } });
+    n.stops.set("x", { id: "x", code: "", name: "Calle 100 A - 1", position: { lat: 4.68, lon: -74.05 } });
+    n.shapes.set("f", [{ routeId: "f", direction: "0", headsign: "", points: [], stopIds: ["p", "x"] }]);
+    n.shapes.set("c", [{ routeId: "c", direction: "1", headsign: "", points: [], stopIds: ["x", "p"] }]);
+    const s = new TransitState(); s.setNetwork(n);
+    expect(platformTag(s, "p")).toBe("T4 · F19");
+    expect(platformTag(s, "x")).toBeNull();
+  });
+});

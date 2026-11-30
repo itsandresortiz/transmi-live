@@ -31,9 +31,75 @@ export const STOP_NAMES: Readonly<Record<string, string>> = {
   cable_paraiso: "Mirador del Paraíso",
 };
 
+/** Plataformas de portal que el GTFS pone donde no son (lo que se vio en el sitio). Se mueve el punto a donde se sube la gente y se ajustan
+ *  los trazados: las rutas que **salen** de ahí empiezan en el punto nuevo, y las que **llegan** (en los portales la misma plataforma la
+ *  usan la ruta que llega y la que sale: C19 llega a la T4 y el mismo bus sale como F19) siguen por la vuelta del portal hasta él, para
+ *  que sus tiempos de llegada sigan saliendo bien. Solo se aplica si la parada sigue donde la tenía el GTFS (`from`, a ≤ 25 m): cuando
+ *  TransMilenio la corrija, esto deja de hacer algo solo. */
+export interface StopPosition { why: string; stop: string; lat: number; lon: number; from: { lat: number; lon: number } }
+
+// Portal Suba: los buses llegan por el costado oriental, dan la vuelta por el norte y salen por el occidental. El GTFS pone las 8
+// plataformas sobre el carril de llegada (T1–T4 a 3 m una de otra, casi encima de la T5); se sube por el borde occidental de la isla
+// occidental. El dueño lo comprobó en el sitio el 2026-11-30 (la F19, T4, sale por ahí y no por el otro lado). El orden T1 (norte) → T8
+// (sur) es el del GTFS en el costado oriental y cuadra con la foto del dueño (la H15, T1, al norte de la F19; la H17, T6, al sur); los
+// puestos exactos de cada una a lo largo de la isla están por confirmar (?).
+const SUBA_WHY = "Portal Suba: se sube por la isla occidental (comprobado en el sitio con la F19, 2026-11-30)";
+const SUBA: [string, string, number, number][] = [
+  // [plataforma, parada, lat y lon que trae hoy el GTFS]
+  ["T1", "74453", 4.748145, -74.094263], ["T2", "74452", 4.748117, -74.094255], ["T3", "74451", 4.74809, -74.09425], ["T4", "74450", 4.748051, -74.094247],
+  ["T5", "61433", 4.748006, -74.094267], ["T6", "61432", 4.747541, -74.094149], ["T7", "61431", 4.746956, -74.093962], ["T8", "61430", 4.746277, -74.093837],
+];
+/** Borde de la isla occidental de Portal Suba (carril de salida, de norte a sur, corrido ~3,5 m hacia la isla). */
+const SUBA_N = { lat: 4.74760, lon: -74.094807 }, SUBA_S = { lat: 4.74600, lon: -74.094426 };
+export const STOP_POSITIONS: readonly StopPosition[] = SUBA.map(([, stop, lat, lon], i) => {
+  const f = i / (SUBA.length - 1);
+  return { why: SUBA_WHY, stop, lat: +(SUBA_N.lat + (SUBA_S.lat - SUBA_N.lat) * f).toFixed(6), lon: +(SUBA_N.lon + (SUBA_S.lon - SUBA_N.lon) * f).toFixed(6), from: { lat, lon } };
+});
+
+const metersBetween = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
+  Math.hypot((a.lat - b.lat) * 110_540, (a.lon - b.lon) * 111_320 * Math.cos((a.lat * Math.PI) / 180));
+
+/** Mueve las plataformas de `STOP_POSITIONS` y ajusta los trazados que salen de ellas o llegan a ellas. */
+export function applyStopPositions(dto: NetworkDto, fixes: readonly StopPosition[] = STOP_POSITIONS): void {
+  const byId = new Map(dto.stops.map((s) => [s.id, s]));
+  for (const fx of fixes) {
+    const st = byId.get(fx.stop);
+    if (!st || metersBetween(st, fx.from) > 25) continue;
+    st.lat = fx.lat; st.lon = fx.lon;
+    const to = { lat: fx.lat, lon: fx.lon };
+    // el punto del trazado más cercano a la plataforma nueva (sobre los tramos: los puntos pueden quedar a >100 m uno de otro)
+    const nearest = (pts: number[], until: number) => {
+      const ky = 110_540, kx = 111_320 * Math.cos((to.lat * Math.PI) / 180);
+      let best = { i: -1, d: Infinity, lat: 0, lon: 0 };
+      for (let i = 0; i + 3 < Math.min(pts.length, until); i += 2) {
+        const ax = (pts[i + 1]! - to.lon) * kx, ay = (pts[i]! - to.lat) * ky, ex = (pts[i + 3]! - pts[i + 1]!) * kx, ey = (pts[i + 2]! - pts[i]!) * ky;
+        const L2 = ex * ex + ey * ey, t = L2 > 0 ? Math.max(0, Math.min(1, -(ax * ex + ay * ey) / L2)) : 0;
+        const d = Math.hypot(ax + t * ex, ay + t * ey);
+        if (d < best.d) best = { i, d, lat: pts[i]! + t * (pts[i + 2]! - pts[i]!), lon: pts[i + 1]! + t * (pts[i + 3]! - pts[i + 1]!) };
+      }
+      return best;
+    };
+    // la vuelta del portal: un trazado que sale de esta plataforma, desde su inicio hasta el punto del carril frente a la plataforma nueva
+    let loop: number[] | null = null;
+    for (const sh of dto.shapes) {
+      if (sh.stopIds[0] !== fx.stop || sh.pts.length < 4) continue;
+      const n = nearest(sh.pts, 400);                                   // solo los primeros puntos (la salida del portal)
+      if (n.i < 0 || n.d > 40) continue;
+      if (!loop) loop = [...sh.pts.slice(0, n.i + 2), n.lat, n.lon];
+      sh.pts = [n.lat, n.lon, ...sh.pts.slice(n.i + 2)];               // sale de la plataforma (del carril, frente a ella)
+    }
+    if (!loop) continue;
+    for (const sh of dto.shapes) {
+      if (sh.stopIds[sh.stopIds.length - 1] !== fx.stop || sh.stopIds[0] === fx.stop) continue;
+      sh.pts = [...sh.pts, ...loop.slice(2)];                          // llega: sigue la vuelta hasta frente a la plataforma
+    }
+  }
+}
+
 /** Aplica las correcciones a los recorridos leídos del GTFS (no toca nada si la parada ya está o no existe). */
 export function applyStopPatches(dto: NetworkDto, patches: readonly StopPatch[] = STOP_PATCHES): void {
   for (const s of dto.stops) { const n = STOP_NAMES[s.id]; if (n) s.name = n; }
+  applyStopPositions(dto);
   const known = new Set(dto.stops.map((s) => s.id));
   for (const p of patches) {
     if (!known.has(p.add)) continue;

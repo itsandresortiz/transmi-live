@@ -242,6 +242,12 @@ export class TransitState {
   }
 
   applyPositions(reports: readonly VehicleReport[], nowMs: number): void {
+    // un bus que espera en una plataforma corregida de sitio llega con el punto viejo del GTFS: se pone en la plataforma de verdad
+    const moved = this.network.movedStops;
+    if (moved.size) reports = reports.map((r) => {
+      const old = r.lastStopId ? moved.get(r.lastStopId) : undefined, st = old ? this.network.stops.get(r.lastStopId!) : undefined;
+      return st && old && Math.abs(r.position.lat - old.lat) < 1.5e-4 && Math.abs(r.position.lon - old.lon) < 1.5e-4 ? { ...r, position: st.position } : r;
+    });
     this.fleet.ingest(reports.filter((r) => r.reportedAt >= nowMs / 1000 - MAX_REPORT_AGE_S), nowMs);
     this.reconcileLastStops();
     let latest = this.lastBatchAt ?? 0;

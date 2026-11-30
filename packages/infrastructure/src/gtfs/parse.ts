@@ -1,4 +1,4 @@
-import { applyStopPatches, applyTempStopChanges, tempNoticeAlerts } from "./patches";
+import { STOP_POSITIONS, applyStopPatches, applyTempStopChanges, tempNoticeAlerts } from "./patches";
 import JSZip from "jszip";
 import { type GeoPoint, TransitNetwork, classifyRoute } from "@transmi/domain";
 import { csvRows } from "./csv";
@@ -100,6 +100,11 @@ export function buildNetwork(dto: NetworkDto): TransitNetwork {
     });
   }
   for (const s of dto.stops) net.stops.set(s.id, { id: s.id, code: s.code, name: s.name, position: { lat: s.lat, lon: s.lon } });
+  // plataformas ya movidas (aquí o al publicar la red compacta): se recuerda dónde las tenía el GTFS
+  for (const fx of STOP_POSITIONS) {
+    const p = net.stops.get(fx.stop)?.position;
+    if (p && Math.abs(p.lat - fx.lat) < 1e-5 && Math.abs(p.lon - fx.lon) < 1e-5) net.movedStops.set(fx.stop, fx.from);
+  }
   for (const [rid, hs] of Object.entries(dto.headsigns)) net.headsigns.set(rid, hs);
   for (const sh of dto.shapes) {
     const points: GeoPoint[] = [];

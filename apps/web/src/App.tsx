@@ -165,7 +165,7 @@ export function App() {
       if (stopped) return;
       transit.setNetwork(n);
       prepareNetworkInSlices(transit, (next) => { setTimeout(next, 0); }, 8);      // de a poco: así el primer lote de buses no congela la página
-      void Promise.all([m.ready, loadTroncales()]).then(([, lines]) => { m.setStations(buildStationGeometry(transit, trunkStations(transit), lines)); m.setNetwork(n); setNet((x) => x + 1); });
+      void Promise.all([m.ready, loadTroncales()]).then(([, lines]) => { m.setStations(buildStationGeometry(transit, trunkStations(transit), lines)); m.setNetwork(n, transit); setNet((x) => x + 1); });
     }).catch(() => uiRef.current.showToast("No pudimos cargar las rutas; los buses siguen en vivo"));
 
     const mq = matchMedia("(prefers-color-scheme: dark)");

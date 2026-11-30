@@ -51,3 +51,5 @@ Se registraría aquí: tablas, relaciones, RLS, migraciones y funciones. Hoy no 
 - `mensajes.json` (raíz, rama `main`): mensajes temporales del dueño. Lo edita el dueño a mano en GitHub; lo leen web y app por `raw.githubusercontent.com` (unos 5 min de caché).
 
 - `tools/data/semaforos-manuales.json` (2026-11-18): semáforos que el dueño vio en la calle y que no tiene ninguna fuente; posición, tipo (carros/TM) y rumbo. Se publican en `semaforos.json` con la web.
+
+- **Correcciones de sitio de plataformas** (2026-11-30): `STOP_POSITIONS` en `packages/infrastructure/src/gtfs/patches.ts` (parada, punto nuevo y dónde la tenía el GTFS). Se aplican al armar la red (workflow «GTFS diario» y cada apertura); `TransitNetwork.movedStops` guarda el punto viejo para corregir a los buses que esperan.
