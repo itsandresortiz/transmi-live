@@ -472,18 +472,28 @@ const BusLayer = memo(function BusLayer({ view, system, routeId, routeIds = null
   const { reduceMotion } = useAccessibility();
   const buses = useBusFeatures(view, { system, routeId, routeIds, enabled: active, everyMs: calm ? 2000 : reduceMotion ? 250 : 0, keepIds: highlightIds });
   const json = useMemo(() => JSON.stringify(buses), [buses]);
+  const rideBusId = useRide((r) => r.busId);
   // vista 3D de cerca: cada bus con volumen (carrocería, vidrios, techo; la troncal con fuelle), armado con la misma cuenta que la web.
   // Solo los de la pantalla y solo desde un poco antes del zoom en que se ven; la capa está siempre montada.
   const solid = view3d && !!view && view.zoom >= BUS_3D_MIN_ZOOM - 0.5;
   const volumesJson = useMemo(() => {
-    if (!solid || !view) return EMPTY_FC;
+    if (!view3d || !view) return EMPTY_FC;
+    // el bus en el que vas o que sigues siempre lleva su volumen: con la cámara siguiéndolo, `view` (que llega cuando el mapa termina de
+    // moverse) se queda atrás y a veces decía un zoom más lejano que el real; el bus plano ya se había ocultado y el de volumen no salía
+    const keep = new Set(highlightIds);
+    if (rideBusId) keep.add(rideBusId);      // también sin parada de bajada marcada
     const px = (view.east - view.west) * 0.15, py = (view.north - view.south) * 0.15;      // margen: buses que entran a la pantalla entre un movimiento y otro
-    const inView = buses.features.filter((f) => { const [lon, lat] = f.geometry.coordinates as [number, number]; return lon > view.west - px && lon < view.east + px && lat > view.south - py && lat < view.north + py; });
+    const inView = buses.features.filter((f) => {
+      if (keep.has(String(f.properties?.id))) return true;
+      if (!solid) return false;
+      const [lon, lat] = f.geometry.coordinates as [number, number]; return lon > view.west - px && lon < view.east + px && lat > view.south - py && lat < view.north + py;
+    });
+    if (!inView.length) return EMPTY_FC;
     return JSON.stringify(busVolumes(inView.map((f) => {
       const p = f.properties ?? {}, [lon, lat] = f.geometry.coordinates as [number, number];
       return { id: String(p.id), lon, lat, heading: typeof p.rot === "number" ? p.rot : null, color: String(p.color), long: String(p.sprite).endsWith("-l"), stale: typeof p.o === "number" && p.o < 1 };
     }), { dark, detail: inView.length <= BUS_3D_DETAIL_MAX }));
-  }, [solid, buses, dark]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [solid, view3d, buses, dark, highlightIds.join(","), rideBusId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const ringKey = highlightIds.join(",");
   const st = useMemo(() => ({
     // el bus que sigues o en el que vas: un halo de su propio color en el piso (resplandor suave + aro con filo blanco), no un círculo

@@ -194,7 +194,7 @@ export default function Mapa() {
                   <View style={styles.followTop}>
                     {followRoute ? <RouteBadge route={followRoute} /> : null}
                     <View style={{ flex: 1 }}>
-                      <Text style={[type.caption, { color: om.sub }]} numberOfLines={1}>{riding ? "Vas en este bus" : "Siguiendo"} · {followV.plate || followV.label || followV.id}</Text>
+                      <Text style={[type.caption, { color: om.sub }]} numberOfLines={1}>{riding ? "Vas en este bus" : "Siguiendo"}{isVirtualRide(followV.id) ? " · con tu ubicación" : ` · ${followV.plate || followV.label || followV.id}`}</Text>
                       <Text style={[type.eyebrow, { color: om.sub, marginTop: 2 }]}>PRÓXIMA PARADA</Text>
                     </View>
                     <RoundButton symbol="xmark" label={riding ? "Terminar el viaje y dejar de seguir este bus" : "Dejar de seguir este bus"} onPress={stopFollowing} size={32} light />
