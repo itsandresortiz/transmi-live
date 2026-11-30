@@ -38,23 +38,20 @@ export const STOP_NAMES: Readonly<Record<string, string>> = {
  *  TransMilenio la corrija, esto deja de hacer algo solo. */
 export interface StopPosition { why: string; stop: string; lat: number; lon: number; from: { lat: number; lon: number } }
 
-// Portal Suba: los buses llegan por el costado oriental, dan la vuelta por el norte y salen por el occidental. El GTFS pone las 8
-// plataformas sobre el carril de llegada (T1–T4 a 3 m una de otra, casi encima de la T5); se sube por el borde occidental de la isla
-// occidental. El dueño lo comprobó en el sitio el 2026-11-30 (la F19, T4, sale por ahí y no por el otro lado). El orden T1 (norte) → T8
-// (sur) es el del GTFS en el costado oriental y cuadra con la foto del dueño (la H15, T1, al norte de la F19; la H17, T6, al sur); los
-// puestos exactos de cada una a lo largo de la isla están por confirmar (?).
-const SUBA_WHY = "Portal Suba: se sube por la isla occidental (comprobado en el sitio con la F19, 2026-11-30)";
-const SUBA: [string, string, number, number][] = [
-  // [plataforma, parada, lat y lon que trae hoy el GTFS]
-  ["T1", "74453", 4.748145, -74.094263], ["T2", "74452", 4.748117, -74.094255], ["T3", "74451", 4.74809, -74.09425], ["T4", "74450", 4.748051, -74.094247],
-  ["T5", "61433", 4.748006, -74.094267], ["T6", "61432", 4.747541, -74.094149], ["T7", "61431", 4.746956, -74.093962], ["T8", "61430", 4.746277, -74.093837],
+// Portal Suba: dos islas. El GTFS trae T5–T8 cada una en su sitio sobre la isla oriental (a 50–75 m una de otra: G30, H17, L25, B50
+// salen de ahí, y el dueño confirmó que de ese lado también salen rutas), pero T1–T4 amontonadas en un mismo punto (a 3 m una de otra,
+// casi encima de la T5): un dato de relleno. Esas cuatro están en la isla occidental: el dueño comprobó en el sitio el 2026-11-30 que la
+// F19 (T4) sale de ahí y no del otro lado. Orden T1 (norte) → T4 (sur), como en el GTFS y como en la foto del dueño (la H15, T1, al
+// norte de la F19). Los puestos exactos de T1–T3 a lo largo de la isla están por confirmar (?).
+const SUBA_WHY = "Portal Suba: T1–T4 están en la isla occidental (comprobado en el sitio con la F19, 2026-11-30)";
+const SUBA: [string, number, number, number, number][] = [
+  // [parada, lat y lon nuevos (borde occidental de la isla occidental, frente al carril de salida), lat y lon que trae hoy el GTFS]
+  ["74453", 4.7476, -74.094807, 4.748145, -74.094263],      // T1 · H15
+  ["74452", 4.747371, -74.094753, 4.748117, -74.094255],    // T2 · 7
+  ["74451", 4.747143, -74.094698, 4.74809, -74.09425],      // T3 · J73
+  ["74450", 4.746914, -74.094644, 4.748051, -74.094247],    // T4 · F19
 ];
-/** Borde de la isla occidental de Portal Suba (carril de salida, de norte a sur, corrido ~3,5 m hacia la isla). */
-const SUBA_N = { lat: 4.74760, lon: -74.094807 }, SUBA_S = { lat: 4.74600, lon: -74.094426 };
-export const STOP_POSITIONS: readonly StopPosition[] = SUBA.map(([, stop, lat, lon], i) => {
-  const f = i / (SUBA.length - 1);
-  return { why: SUBA_WHY, stop, lat: +(SUBA_N.lat + (SUBA_S.lat - SUBA_N.lat) * f).toFixed(6), lon: +(SUBA_N.lon + (SUBA_S.lon - SUBA_N.lon) * f).toFixed(6), from: { lat, lon } };
-});
+export const STOP_POSITIONS: readonly StopPosition[] = SUBA.map(([stop, lat, lon, fLat, fLon]) => ({ why: SUBA_WHY, stop, lat, lon, from: { lat: fLat, lon: fLon } }));
 
 const metersBetween = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
   Math.hypot((a.lat - b.lat) * 110_540, (a.lon - b.lon) * 111_320 * Math.cos((a.lat * Math.PI) / 180));
