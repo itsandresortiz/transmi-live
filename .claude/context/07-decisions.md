@@ -154,3 +154,8 @@ Contexto: la app dibuja el mapa con MapLibre Native y `@maplibre/maplibre-react-
   - Avanzar 30 s con la velocidad medida y frenar (método de otro proyecto): 201 m de error mediano frente a 113 m.
 - **Por qué**: separar «ir» y «esperar» no empeora la precisión (mejora 2 m) y pone al bus quieto donde de verdad se detiene. Medido con 34 lotes reales.
 
+
+## 2026-12-03 · Zonales amarillos por código de ruta
+- **Contexto**: en la calle, los buses de las rutas C (Suba/Bilbao: C138, C144…) van pintados de amarillo; el dueño quiere verlos así. El GTFS no trae la pintura (todas las zonales vienen en azul `0000ff`, mismo grupo de operador).
+- **Decisión**: regla por código: zonal con alguna mitad del nombre `C` + 3 cifras → amarillo. Se aplica solo al dibujo del bus; la línea de la ruta, la insignia y el filtro siguen siendo «Zonal».
+- **Descartado**: un sistema nuevo («zonal amarillo») — rompería filtros, leyendas y conteos por sistema; una lista fija de rutas — habría que mantenerla a mano. Se dejaron fuera C1, C15, C25 (códigos cortos de otra clase) **(?)**; C201, C404, C701, C913, C101 entran pero no son de Suba **(?)**: confirmar con el dueño.

@@ -51,7 +51,8 @@ export function Settings({ th }: { th: MapTheme }) {
           {(transit.hasDelays() || u.colorMode === "delay") && <Seg value={u.colorMode} set={u.setColorMode} opts={[["system", "Por sistema"], ["delay", "Por puntualidad"]]} />}
           <div className="legend">
             {u.colorMode === "system"
-              ? SYSTEMS.map((s) => <span key={s} style={{ ["--c" as string]: th.system[s] }}><i />{SYSTEM_LABEL[s]}</span>)
+              ? [...SYSTEMS.map((s) => <span key={s} style={{ ["--c" as string]: th.system[s] }}><i />{SYSTEM_LABEL[s]}</span>),
+                <span key="amarillo" style={{ ["--c" as string]: th.yellowBus }}><i />Zonal rutas C</span>]
               : ([["ok", "A tiempo"], ["warn", "Algo tarde"], ["bad", "Muy tarde"], ["early", "Adelantado"], ["none", "Sin dato"]] as const).map(([k, l]) => <span key={k} style={{ ["--c" as string]: th.delay[k] }}><i />{l}</span>)}
           </div>
         </div>

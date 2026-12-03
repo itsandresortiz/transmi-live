@@ -27,7 +27,7 @@ import { Eta } from "@/ui/Eta";
 import { RouteBadge } from "@/ui/RouteBadge";
 import { SceneHeader, laneColorOf } from "@/ui/Illustrations";
 import { tipOnce } from "@/tips";
-import { SYSTEM_COLOR, radius, space, type, useColors } from "@/ui/theme";
+import { SYSTEM_COLOR, busColorOf, radius, space, type, useColors } from "@/ui/theme";
 
 /** Hoja de una parada: lo mismo que la web. Rutas que vienen, hora de cada una, de dónde viene el bus y los horarios si no hay datos en vivo. */
 export default function StopSheet() {
@@ -84,7 +84,8 @@ export default function StopSheet() {
     for (const r of here) { const l = laneColorOf(r.shortName, r.system, c.dark); if (l !== SYSTEM_COLOR[r.system]) counts.set(l, (counts.get(l) ?? 0) + 1); }
     const lane = [...counts].sort((x, y) => y[1] - x[1])[0]?.[0];
     const sys = trunk?.system ?? here[0]?.system ?? "zonal", kind = cable ? "cable" as const : stopKind(stop) === "Parada" ? "stop" as const : "station" as const;
-    return { kind, bus: SYSTEM_COLOR[sys], lane: lane ?? SYSTEM_COLOR[sys], long: sys === "troncal" };
+    const first = trunk ?? here[0];
+    return { kind, bus: first ? busColorOf(first) : SYSTEM_COLOR[sys], lane: lane ?? SYSTEM_COLOR[sys], long: sys === "troncal" };
   })();
   const alerts = alertsFor(transit, new Set(here.map((r) => r.id)), new Set([id])).slice(0, 2);
 

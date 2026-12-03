@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { Image, Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
-import type { SystemType } from "@transmi/domain";
+import type { BusLook } from "@transmi/domain";
 import { useAccessibility } from "@/accessibility";
 
 import { useColors } from "./theme";
@@ -18,6 +18,7 @@ const REAR: Record<string, number> = {
   "dual-s": require("../../assets/sprites-rear/rear-dual-s.png"), "dual-l": require("../../assets/sprites-rear/rear-dual-l.png"),
   "alimentador-s": require("../../assets/sprites-rear/rear-alimentador-s.png"), "alimentador-l": require("../../assets/sprites-rear/rear-alimentador-l.png"),
   "zonal-s": require("../../assets/sprites-rear/rear-zonal-s.png"), "zonal-l": require("../../assets/sprites-rear/rear-zonal-l.png"),
+  "amarillo-s": require("../../assets/sprites-rear/rear-amarillo-s.png"), "amarillo-l": require("../../assets/sprites-rear/rear-amarillo-l.png"),
   "otro-s": require("../../assets/sprites-rear/rear-otro-s.png"), "otro-l": require("../../assets/sprites-rear/rear-otro-l.png"),
 };
 
@@ -50,7 +51,8 @@ function useSides() {
   }, []);
 }
 
-export function RideScene({ system, color, moving = true, width }: { system: SystemType; color: string; moving?: boolean; width: number }) {
+/** `look`: cómo se ve el bus (su sistema, o «amarillo» para los zonales pintados así). `long`: articulado (troncal). */
+export function RideScene({ look, long = false, color, moving = true, width }: { look: BusLook; long?: boolean; color: string; moving?: boolean; width: number }) {
   const c = useColors();
   const { reduceMotion } = useAccessibility();
   const sides = useSides();
@@ -67,7 +69,7 @@ export function RideScene({ system, color, moving = true, width }: { system: Sys
 
   const road = c.dark ? "#2b2e36" : "#dfe3ea", curb = c.dark ? "#4a4e58" : "#ffffff", block = c.dark ? "#1d2026" : "#e9ecf1", tree = c.dark ? "#20382a" : "#cfe6d6", dash = c.dark ? "#666a74" : "#ffffff";
   const roadX = (GROUND_W - ROAD_W) / 2, rows = Math.ceil(GROUND_H / PERIOD) + 1;
-  const long = system === "troncal", sprite = REAR[`${system}-${long ? "l" : "s"}`];
+  const sprite = REAR[`${look}-${long ? "l" : "s"}`];
   // el bus es una imagen ya proyectada con esta misma cámara: se pone donde dice META y calza con la vía
   const m = META[long ? "l" : "s"], busTop = GROUND_H - m.nose;
   const ground = useMemo(() => groundStyles(width), [width]);

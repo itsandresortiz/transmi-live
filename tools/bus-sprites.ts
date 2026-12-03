@@ -13,7 +13,7 @@ const { chromium } = createRequire(import.meta.url)("playwright") as typeof impo
 const SRC = readFileSync("apps/web/src/map/busTop.ts", "utf8");
 const js = transformSync(SRC, { loader: "ts", format: "iife", globalName: "BT" }).code;
 const OUT = "apps/mobile/assets/sprites-top";
-const COLORS: Record<string, string> = { troncal: "#e11d2e", dual: "#8a45d6", alimentador: "#12945f", zonal: "#1f6fd1", otro: "#8e8e93" };
+const COLORS: Record<string, string> = { troncal: "#e11d2e", dual: "#8a45d6", alimentador: "#12945f", zonal: "#1f6fd1", amarillo: "#f2b200", otro: "#8e8e93" };
 const RATIO = 6;
 
 async function main() {

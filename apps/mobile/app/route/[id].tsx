@@ -20,7 +20,7 @@ import { GlassSegments } from "@/ui/GlassSegments";
 import { CloseToolbar } from "@/ui/CloseToolbar";
 import { RouteAlerts } from "@/ui/RouteAlerts";
 import { RouteBadge } from "@/ui/RouteBadge";
-import { SYSTEM_COLOR, radius, space, type, useColors } from "@/ui/theme";
+import { SYSTEM_COLOR, busColorOf, radius, space, type, useColors } from "@/ui/theme";
 import { Eta } from "@/ui/Eta";
 import { SceneHeader, laneColorOf } from "@/ui/Illustrations";
 
@@ -89,8 +89,8 @@ export default function RouteScreen() {
       </View>
 
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + space[10] * 2 }]} showsVerticalScrollIndicator={false}>
-        {/* cabecera ilustrada: el bus de la ruta, del color de su sistema, por el carril del color de su línea; anda si hay buses en la calle */}
-        <SceneHeader kind={route.system === "cable" ? "cable" : "city"} busColor={color} laneColor={laneColorOf(route.shortName, route.system, c.dark)} long={route.system === "troncal"} sign={route.shortName} moving={onStreet > 0} height={130} />
+        {/* cabecera ilustrada: el bus de la ruta, del color con que se ve en la calle (su sistema, o amarillo en las rutas C), por el carril del color de su línea; anda si hay buses en la calle */}
+        <SceneHeader kind={route.system === "cable" ? "cable" : "city"} busColor={busColorOf(route)} laneColor={laneColorOf(route.shortName, route.system, c.dark)} long={route.system === "troncal"} sign={route.shortName} moving={onStreet > 0} height={130} />
         <View style={styles.head}>
           <RouteBadge route={route} />
           <View style={{ flex: 1 }}>

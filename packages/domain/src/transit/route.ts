@@ -7,6 +7,8 @@ export interface Route {
   readonly shortName: string;
   readonly longName: string;
   readonly system: SystemType;
+  /** El bus de esta ruta va pintado de amarillo en la calle (ver `isYellowZonal`). */
+  readonly yellow?: boolean;
   /** Ruta creada solo a partir de los reportes de buses, mientras no se conoce su nombre. */
   readonly provisional?: boolean;
 }

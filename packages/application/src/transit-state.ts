@@ -297,7 +297,7 @@ export class TransitState {
     const votes = new Map<string, Map<SystemType, number>>();
     for (const v of this.fleet.values()) {
       const route = this.network.routes.get(v.routeId);
-      if (route) { v.system = route.system; continue; }
+      if (route) { v.system = route.system; v.yellow = !!route.yellow; continue; }
       const sys = inferSystemFromReport({ tripId: v.tripId, label: v.label, id: v.id });
       const m = votes.get(v.routeId) ?? votes.set(v.routeId, new Map()).get(v.routeId)!;
       m.set(sys, (m.get(sys) ?? 0) + 1);
@@ -307,7 +307,7 @@ export class TransitState {
       this.provisional.set(routeId, { id: routeId, shortName: routeId, longName: "", system, provisional: true });
     }
     for (const v of this.fleet.values()) {
-      if (!this.network.routes.has(v.routeId)) v.system = this.provisional.get(v.routeId)?.system ?? "otro";
+      if (!this.network.routes.has(v.routeId)) { v.system = this.provisional.get(v.routeId)?.system ?? "otro"; v.yellow = false; }
     }
   }
 }

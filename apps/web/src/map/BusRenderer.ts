@@ -4,7 +4,7 @@ import { BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, MotionEngine, separateBuses, shiftB
 import { type GeoPoint, type SystemType, type WorldPoint, METERS_PER_WORLD_UNIT, distanceMeters, toGeo, toWorld, isStaleReport } from "@transmi/domain";
 import { type BusDraw, BusCanvas } from "./BusCanvas";
 import type { MapController } from "./MapController";
-import type { MapTheme } from "./theme";
+import { type MapTheme, busColor } from "./theme";
 
 export type ColorMode = "system" | "delay";
 export type Motion = "predict" | "reported";
@@ -142,7 +142,7 @@ export class BusRenderer {
         if (family && !family.has(v.routeId)) continue;      // la ruta elegida y su sentido contrario
         const w = this.step(v.id, v.world, nowMs, tau);   // vista lejana: sin adelantar (en línea recta se saldrían de la calle)
         const g = toGeo(w);
-        features.push({ type: "Feature", properties: { id: v.id, o: isStaleReport(v, nowMs / 1000) ? 0.38 : 1, m: v.system === "troncal" || v.system === "dual" ? 1 : 0, color: o.colorMode === "system" ? th.system[v.system] : this.delayColor(v, th) }, geometry: { type: "Point", coordinates: [g.lon, g.lat] } });
+        features.push({ type: "Feature", properties: { id: v.id, o: isStaleReport(v, nowMs / 1000) ? 0.38 : 1, m: v.system === "troncal" || v.system === "dual" ? 1 : 0, color: o.colorMode === "system" ? busColor(th, v) : this.delayColor(v, th) }, geometry: { type: "Point", coordinates: [g.lon, g.lat] } });
       }
       this.mapc.setBuses({ type: "FeatureCollection", features });
       this.applyFollow(nowMs);
@@ -166,14 +166,14 @@ export class BusRenderer {
       // si alguien que va en este bus comparte su posición (opcional y anónimo), se dibuja donde va según esa persona
       const sh = shared ? this.state.sharedRides.positionOf(this.state, v.id, nowSec) : null;
       const g = sh ?? toGeo(w);
-      items.push({ id: v.id, lon: g.lon, lat: g.lat, color: o.colorMode === "system" ? th.system[v.system] : this.delayColor(v, th),
+      items.push({ id: v.id, lon: g.lon, lat: g.lat, color: o.colorMode === "system" ? busColor(th, v) : this.delayColor(v, th),
         left: v.bearing != null && v.bearing > 180, angle: o.motion === "predict" ? this.motion.heading(v.id) ?? v.bearing : v.bearing, long: v.system === "troncal", label: this.state.routeOf(v)?.shortName ?? v.routeId, stale: isStaleReport(v, nowSec), last: this.state.serviceOf(v)?.isLast, alert: this.alertRoutes().has(v.routeId) });
     }
     // buses que TransMilenio no reporta pero alguien que va en ellos comparte su posición (≤60 s)
     if (shared) for (const x of this.state.sharedRides.extras(this.state, nowSec)) {
       const r = this.state.routeById(x.routeId);
       if (!r || (o.system && r.system !== o.system) || (family && !family.has(x.routeId))) continue;
-      items.push({ id: x.id, lon: x.lon, lat: x.lat, color: th.system[r.system], left: x.heading > 180, angle: x.heading, long: r.system === "troncal", label: r.shortName });
+      items.push({ id: x.id, lon: x.lon, lat: x.lat, color: busColor(th, r), left: x.heading > 180, angle: x.heading, long: r.system === "troncal", label: r.shortName });
     }
     // de cerca, dos buses del mismo carril y sentido no se dibujan uno dentro del otro: el que viene alcanzando se cambia de carril y lo
     // adelanta (ver bus-spacing.ts), con el cambio de carril suave; su avance no cambia

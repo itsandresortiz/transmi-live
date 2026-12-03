@@ -10,7 +10,7 @@ import { SymbolView } from "@/ui/Symbol";
 import { rideShownArrival } from "@transmi/application";
 import { rideSnapOf } from "@/rideSnap";
 import { isVirtualRide, linkedBusOf, rideSequence, rideVehicle, virtualParts, wasLinked } from "@/virtualRide";
-import { SYSTEM_LABEL, routeTitle } from "@transmi/domain";
+import { SYSTEM_LABEL, busLook, routeTitle } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs } from "@/clock";
 import { useNow, useTransitVersion } from "@/hooks";
@@ -122,7 +122,7 @@ export default function Ride() {
             </View>
 
             <View style={{ marginHorizontal: -space[5], marginTop: -space[2] }}>
-              {v.system === "cable" ? <CableScene moving={!arrived} width={width} /> : <RideScene system={v.system} color={color} moving={!arrived && !silent} width={width} />}
+              {v.system === "cable" ? <CableScene moving={!arrived} width={width} /> : <RideScene look={busLook({ system: v.system, yellow: r?.yellow })} long={v.system === "troncal"} color={color} moving={!arrived && !silent} width={width} />}
             </View>
 
             {virtual && v.system === "cable" ? <Card><Text style={[type.headline, { color: c.text }]}>Te seguimos con tu ubicación</Text><Text style={[type.body, { color: c.muted }]}>Las cabinas del cable no envían su ubicación: mientras tengas la app abierta, las estaciones y los tiempos se cuentan desde donde vas tú.</Text></Card>

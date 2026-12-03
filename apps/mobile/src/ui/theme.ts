@@ -6,6 +6,10 @@ import { DARK, HIGH_DARK, HIGH_LIGHT, LIGHT } from "./palette";
 export const SYSTEM_COLOR: Record<SystemType, string> = {
   troncal: "#e11d2e", dual: "#8b5cf6", alimentador: "#16a34a", zonal: "#2563eb", cable: "#1c1c1e", otro: "#64748b",
 };
+/** Zonales pintados de amarillo en la calle (rutas C, ver `isYellowZonal`). Solo para el dibujo del bus: la ruta y su insignia siguen en azul. */
+export const YELLOW_BUS = "#f2b200";
+/** Color del dibujo de un bus, como se ve en la calle. */
+export const busColorOf = (x: { system: SystemType; yellow?: boolean }): string => (x.yellow ? YELLOW_BUS : SYSTEM_COLOR[x.system]);
 
 /** Espacios, esquinas y letras: todo sale de aquí, nada de números sueltos en las pantallas. */
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32, 10: 40 } as const;

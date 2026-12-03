@@ -13,6 +13,8 @@ export interface MapTheme {
   /** Color de cada línea de la troncal (A, B, C…). */
   lines: Record<string, string>;
   delay: { ok: string; warn: string; bad: string; early: string; none: string };
+  /** Zonales pintados de amarillo en la calle (rutas C, ver `isYellowZonal`): solo el dibujo del bus, no la línea de la ruta. */
+  yellowBus: string;
 }
 
 export const LIGHT: MapTheme = {
@@ -23,6 +25,7 @@ export const LIGHT: MapTheme = {
   system: { troncal: "#e11d2e", dual: "#8a45d6", alimentador: "#12945f", zonal: "#1f6fd1", cable: "#1c1c1e", otro: "#8e8e93" },
   lines: { ...Object.fromEntries(Object.entries(TRUNK_LINES).map(([k, v]) => [k, v.light])), CA: "#e30613" },
   delay: { ok: "#12945f", warn: "#d97706", bad: "#e11d2e", early: "#1f6fd1", none: "#8e8e93" },
+  yellowBus: "#f2b200",
 };
 export const DARK: MapTheme = {
   mapbg: "#090c12", land: "#0e141d", landLine: "#2a3850", road: "#1a2231", roadMajor: "#2f405b",
@@ -32,7 +35,11 @@ export const DARK: MapTheme = {
   system: { troncal: "#ff5a66", dual: "#b88af2", alimentador: "#34d197", zonal: "#5aa2ff", cable: "#e8e8ed", otro: "#9a9aa5" },
   lines: { ...Object.fromEntries(Object.entries(TRUNK_LINES).map(([k, v]) => [k, v.dark])), CA: "#ff5a5e" },
   delay: { ok: "#34d197", warn: "#fbbf24", bad: "#ff5a66", early: "#5aa2ff", none: "#9a9aa5" },
+  yellowBus: "#ffc928",
 };
+
+/** Color del dibujo de un bus: el de su sistema, o amarillo si va pintado así en la calle. */
+export const busColor = (t: MapTheme, x: { system: SystemType; yellow?: boolean }): string => (x.yellow ? t.yellowBus : t.system[x.system]);
 
 export const themeOf = (s: Scheme): MapTheme => (s === "dark" ? DARK : LIGHT);
 export const currentScheme = (): Scheme =>

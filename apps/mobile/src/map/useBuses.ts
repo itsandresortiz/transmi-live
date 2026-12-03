@@ -5,7 +5,8 @@ import { cadenceMs, routeHasAlert, separateBuses, shiftBus } from "@transmi/appl
 import { transit } from "@/composition-root";
 import { nowSec } from "@/clock";
 import { motion } from "./engine";
-import { SYSTEM_COLOR } from "@/ui/theme";
+import { busColorOf } from "@/ui/theme";
+import { busSpriteOf } from "./sprites";
 import { useRide } from "@/ride";
 import { snappedPosition } from "@/rideSnap";
 import { isVirtualRide, virtualParts } from "@/virtualRide";
@@ -62,19 +63,19 @@ export function useBusFeatures(view: Viewport | null, opts: { system?: SystemTyp
         if (!Number.isFinite(g.lon) || !Number.isFinite(g.lat)) continue;      // una posición rota no llega al mapa nativo
         if (g.lon < view.west - padX || g.lon > view.east + padX || g.lat < view.south - padY || g.lat > view.north + padY) continue;
         const h = (((mine?.heading ?? motion.heading(v.id) ?? v.bearing ?? 90) % 360) + 360) % 360;
-        features.push({ type: "Feature", id: v.id, geometry: { type: "Point", coordinates: [g.lon, g.lat] }, properties: { id: v.id, color: SYSTEM_COLOR[v.system], sprite: `top-${v.system}-${v.system === "troncal" ? "l" : "s"}`, rot: h, o: !mine && isStaleReport(v, t) ? 0.38 : 1, route: labels ? transit.routeOf(v)?.shortName ?? "" : "", al: warn.has(v.routeId) ? 1 : 0 } });
+        features.push({ type: "Feature", id: v.id, geometry: { type: "Point", coordinates: [g.lon, g.lat] }, properties: { id: v.id, color: busColorOf(v), sprite: busSpriteOf(v), rot: h, o: !mine && isStaleReport(v, t) ? 0.38 : 1, route: labels ? transit.routeOf(v)?.shortName ?? "" : "", al: warn.has(v.routeId) ? 1 : 0 } });
       }
       // el bus en el que vas, si no aparece en los datos de TransMilenio: se dibuja donde va tu teléfono
       if (isVirtualRide(ride) && (!system || transit.routeById(virtualParts(ride)?.routeId ?? "")?.system === system)) {
         const g = snappedPosition(ride, rideNow), vp = virtualParts(ride), r = vp ? transit.routeById(vp.routeId) : undefined;
-        if (g && r) features.push({ type: "Feature", id: ride, geometry: { type: "Point", coordinates: [g.lon, g.lat] }, properties: { id: ride, color: SYSTEM_COLOR[r.system], sprite: `top-${r.system}-${r.system === "troncal" ? "l" : "s"}`, rot: ((g.heading % 360) + 360) % 360, o: 1, route: labels ? r.shortName : "" } });
+        if (g && r) features.push({ type: "Feature", id: ride, geometry: { type: "Point", coordinates: [g.lon, g.lat] }, properties: { id: ride, color: busColorOf(r), sprite: busSpriteOf(r), rot: ((g.heading % 360) + 360) % 360, o: 1, route: labels ? r.shortName : "" } });
       }
       // buses que TransMilenio no reporta pero alguien que va en ellos comparte su posición (≤60 s)
       if (shared) for (const x of transit.sharedRides.extras(transit, t)) {
         const r = transit.routeById(x.routeId);
         if (!r || x.id === ride || (system && r.system !== system) || (family && !family.has(x.routeId)) || (onlySet && !onlySet.has(x.routeId))) continue;
         if (x.lon < view.west - padX || x.lon > view.east + padX || x.lat < view.south - padY || x.lat > view.north + padY) continue;
-        features.push({ type: "Feature", id: x.id, geometry: { type: "Point", coordinates: [x.lon, x.lat] }, properties: { id: x.id, color: SYSTEM_COLOR[r.system], sprite: `top-${r.system}-${r.system === "troncal" ? "l" : "s"}`, rot: ((x.heading % 360) + 360) % 360, o: 1, route: labels ? r.shortName : "" } });
+        features.push({ type: "Feature", id: x.id, geometry: { type: "Point", coordinates: [x.lon, x.lat] }, properties: { id: x.id, color: busColorOf(r), sprite: busSpriteOf(r), rot: ((x.heading % 360) + 360) % 360, o: 1, route: labels ? r.shortName : "" } });
       }
       // de cerca, dos buses del mismo carril y sentido no se dibujan uno dentro del otro: el que viene alcanzando se cambia de carril y lo adelanta
       if (view.zoom >= 15) spaceApart(features, t * 1000);

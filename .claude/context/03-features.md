@@ -4,7 +4,7 @@
 Una sola página con mapa a pantalla completa y una hoja deslizable (`ui/Sheet.tsx`) que cambia de vista; todo se enlaza por `#/…` (`src/deeplink.ts`).
 | Vista / función | Archivos | Notas |
 | --- | --- | --- |
-| Mapa de buses en vivo | `map/MapController.ts`, `BusRenderer.ts`, `BusCanvas.ts`, `busTop.ts` | Buses vistos desde arriba, giran con su rumbo; color por sistema o por puntualidad; aro ámbar en el «último servicio» |
+| Mapa de buses en vivo | `map/MapController.ts`, `BusRenderer.ts`, `BusCanvas.ts`, `busTop.ts` | Buses vistos desde arriba, giran con su rumbo; color por sistema (los zonales de rutas C, amarillos como en la calle: `isYellowZonal`, también en la app) o por puntualidad; aro ámbar en el «último servicio» |
 | Rutas, buses, paradas, avisos | `ui/views.tsx` (`RoutesView`, `BusesView`, `StopsView`, `AlertsView`, `RouteDetailView`) | La ficha de un bus muestra «Por dónde va este bus» con hora estimada a cada parada (usa `sequenceForDisplay` y `busStopTimes`: empieza en la parada a la que va ahora y nunca baja de una parada a la siguiente) |
 | Parada / estación / ruta en una parada | `ui/stopViews.tsx` | Rutas que vienen, de dónde viene el próximo, «luego», último/primer servicio, vagones hermanos, horario programado si no hay buses |
 | Favoritos y «cerca de ti» | `ui/mine.tsx`, `ui/favorites.ts` (`tm.favorites.v1`) | Paradas y rutas guardadas |

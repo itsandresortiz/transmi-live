@@ -50,6 +50,8 @@ export class Vehicle {
   velocity: Velocity | null = null;
   /** Sistema de transporte, resuelto por la aplicación a partir de la ruta o del propio reporte. */
   system: SystemType = "otro";
+  /** Va pintado de amarillo (zonal de las rutas C): se dibuja así en el mapa. */
+  yellow = false;
   lastSeenMs: number;
   private history: Sample[] = [];
 

@@ -1,6 +1,6 @@
 import { STOP_POSITIONS, applyStopPatches, applyTempStopChanges, tempNoticeAlerts } from "./patches";
 import JSZip from "jszip";
-import { type GeoPoint, TransitNetwork, classifyRoute } from "@transmi/domain";
+import { type GeoPoint, TransitNetwork, classifyRoute, isYellowZonal, routeCodes } from "@transmi/domain";
 import { csvRows } from "./csv";
 
 /** La red ya procesada, en objetos simples (para poder cruzar el límite de un Web Worker). */
@@ -94,10 +94,9 @@ export function buildNetwork(dto: NetworkDto): TransitNetwork {
   applyTempStopChanges(dto);
   const net = new TransitNetwork();
   for (const r of dto.routes) {
-    net.routes.set(r.id, {
-      id: r.id, shortName: r.shortName, longName: r.longName,
-      system: classifyRoute({ shortName: r.shortName, longName: r.longName, description: r.description, agencyId: r.agencyId, routeType: r.routeType, routeColor: r.color }),
-    });
+    const system = classifyRoute({ shortName: r.shortName, longName: r.longName, description: r.description, agencyId: r.agencyId, routeType: r.routeType, routeColor: r.color });
+    const route = { id: r.id, shortName: r.shortName, longName: r.longName, system };
+    net.routes.set(r.id, isYellowZonal(system, routeCodes(route)) ? { ...route, yellow: true } : route);
   }
   for (const s of dto.stops) net.stops.set(s.id, { id: s.id, code: s.code, name: s.name, position: { lat: s.lat, lon: s.lon } });
   // plataformas ya movidas (aquí o al publicar la red compacta): se recuerda dónde las tenía el GTFS

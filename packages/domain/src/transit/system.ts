@@ -10,6 +10,20 @@ export const SYSTEM_LABEL: Record<SystemType, string> = {
   cable: "TransMiCable",
   otro: "Otros",
 };
+/** Cómo se ve el bus en la calle: el color de su sistema, salvo los zonales pintados de amarillo (ver `isYellowZonal`). */
+export type BusLook = SystemType | "amarillo";
+
+/** Zonales que circulan pintados de amarillo: según el dueño, todas las rutas cuyo código empieza por C (C138, C144…; las que van
+ *  hacia la zona C, Suba). El GTFS no trae el color de la pintura (todas las zonales vienen en azul), así que se deduce del código.
+ *  Solo códigos de 3 cifras (C1, C15, C25 son rutas de otra clase, sin confirmar su color) (sin confirmar).
+ *  `codes`: los códigos con que se conoce la ruta (las dos mitades de «B144 … || C144 …»: el mismo bus va y vuelve). */
+export function isYellowZonal(system: SystemType, codes: readonly string[]): boolean {
+  return system === "zonal" && codes.some((c) => /^C\d{3}$/.test(c));
+}
+
+/** Aspecto del bus (para escoger su dibujo y su color en el mapa). */
+export const busLook = (x: { system: SystemType; yellow?: boolean }): BusLook => (x.yellow ? "amarillo" : x.system);
+
 export const SYSTEMS: SystemType[] = ["troncal", "dual", "alimentador", "zonal"];
 
 export interface RouteDescriptor {
