@@ -1,4 +1,4 @@
-import { type RouteShape, bearingDegrees, toGeo } from "@transmi/domain";
+import { type RouteShape, type WorldPoint, bearingDegrees, toGeo } from "@transmi/domain";
 import { shapeStops } from "./eta";
 import type { TransitState } from "./transit-state";
 
@@ -91,12 +91,20 @@ export class SharedRides {
   }
 }
 
+/** Rumbo del recorrido en el punto `s` (m): hacia 15 m más adelante; al final del recorrido, desde 15 m atrás. Antes, en el último punto
+ *  «adelante» era el mismo punto y el rumbo salía 180° (el bus giraba hacia el sur al llegar a su final). */
+export function pathHeading(path: { length: number; pointAt(s: number): WorldPoint }, s: number): number {
+  const L = path.length, a = Math.max(0, Math.min(s, L - 15)), b = Math.min(L, a + 15);
+  if (b <= a) return 0;
+  return bearingDegrees(path.pointAt(a), path.pointAt(b));
+}
+
 /** Punto del recorrido donde va el bus ahora: la lectura adelantada a su velocidad (como mucho 20 s). */
 export function sharedPosition(state: TransitState, r: SharedRide, nowSec: number): { lat: number; lon: number; heading: number } | null {
   const shape: RouteShape | undefined = state.network.shapes.get(r.routeId)?.[r.shape];
   const ss = shape ? shapeStops(state, shape) : null;
   if (!ss) return null;
   const s = Math.min(ss.path.length, r.meters + speedOf(r) * Math.min(AHEAD_MAX_S, Math.max(0, nowSec - r.at)));
-  const here = ss.path.pointAt(s), ahead = ss.path.pointAt(Math.min(ss.path.length, s + 15)), g = toGeo(here);
-  return { lat: g.lat, lon: g.lon, heading: bearingDegrees(here, ahead) };
+  const here = ss.path.pointAt(s), g = toGeo(here);
+  return { lat: g.lat, lon: g.lon, heading: pathHeading(ss.path, s) };
 }

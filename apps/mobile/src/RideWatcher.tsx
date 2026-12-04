@@ -5,7 +5,7 @@ import * as Haptics from "expo-haptics";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { type PhoneFix, arrivalAtIndex, busForGpsRide, checkOnShape, checkRide, rideActivityState, rideArrival, rideShownArrival } from "@transmi/application";
 import { isVirtualRide, linkRide, rideSequence, rideVehicle, virtualParts, virtualRideId } from "./virtualRide";
-import { clearRideSnap, rideCheckOf, rideNextStop, rideSnapOf, setRideCheck } from "./rideSnap";
+import { clearRideSnap, moveRideSnap, rideCheckOf, rideNextStop, rideSnapOf, setRideCheck } from "./rideSnap";
 import { transit } from "./composition-root";
 import { nowMs } from "./clock";
 import { cancelAlerts, holdRideAlerts, onAlertTap, schedule } from "./notify";
@@ -184,7 +184,7 @@ export function RideWatcher() {
               if (cand.reports.size >= 2) {
                 const st = useRide.getState(), to = hit.vehicle.id;
                 if (st.busId === busId) {
-                  linkRide(busId, to);
+                  linkRide(busId, to); moveRideSnap(busId, to);
                   st.set(to, st.alightId, st.total);
                   const f = useMapFocus.getState();
                   if (f.followBusId === busId) f.set({ stopId: f.stopId, routeId: f.routeId, locate: false, followBusId: to, busIds: f.busIds.map((b) => (b === busId ? to : b)) });
@@ -217,7 +217,7 @@ export function RideWatcher() {
       const st = useRide.getState();
       if (st.busId !== busId) return;
       const to = virtualRideId(routeId, si, Math.max(mine.lastIndex, mine.nextIndex - 1));
-      linkRide(busId, to);
+      linkRide(busId, to); moveRideSnap(busId, to);
       st.set(to, st.alightId, st.total);
       const f = useMapFocus.getState();
       if (f.followBusId === busId) f.set({ stopId: f.stopId, routeId: f.routeId, locate: false, followBusId: to, busIds: f.busIds.map((b) => (b === busId ? to : b)) });

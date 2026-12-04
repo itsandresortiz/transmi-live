@@ -291,8 +291,10 @@ export class MapController {
       },
       paint: { "text-color": t.labelStrong },
     });
+    // plataformas de portal (p = 1), más grandes. El zoom solo puede ir en el «interpolate» de arriba del todo: con un «*» alrededor
+    // MapLibre rechazaba la capa y los puntos de las paradas no se dibujaban (30-nov a 4-dic)
     this.addSided({ id: "stops-circles", source: "stops", minzoom: 13.5,
-      paint: { "circle-radius": ["*", ["match", ["get", "p"], 1, 1.7, 1], zoomWidth([13.5, 2.2], [17, 4])], "circle-color": t.surface, "circle-stroke-color": t.label, "circle-stroke-width": ["match", ["get", "p"], 1, 2, 1] } });
+      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 13.5, ["match", ["get", "p"], 1, 3.7, 2.2], 17, ["match", ["get", "p"], 1, 6.8, 4]], "circle-color": t.surface, "circle-stroke-color": t.label, "circle-stroke-width": ["match", ["get", "p"], 1, 2, 1] } });
     // número de la plataforma y sus rutas junto al punto (los portales tienen varias juntas: sin esto no se sabía cuál era cuál)
     m.addLayer({ id: "platform-tags", type: "symbol", source: "stops", minzoom: 15.5, filter: ["==", ["get", "p"], 1],
       layout: { "text-field": ["get", "tag"], "text-font": FONT, "text-size": 12, "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1, "text-justify": "auto", "text-max-width": 12 },

@@ -21,4 +21,5 @@ export const BUS_SPRITES: Record<string, number> = {
 };
 
 /** Imagen del bus en el mapa: la de su sistema o la amarilla, corta o articulada (troncal). */
-export const busSpriteOf = (x: { system: SystemType; yellow?: boolean }): string => `top-${busLook(x)}-${x.system === "troncal" ? "l" : "s"}`;
+export const busSpriteOf = (x: { system: SystemType; yellow?: boolean }): string =>
+  x.system === "cable" ? "cabina" : `top-${busLook(x)}-${x.system === "troncal" ? "l" : "s"}`;      // «Voy en el cable»: la cabina (no hay «top-cable»)

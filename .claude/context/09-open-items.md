@@ -88,6 +88,7 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 
 - **Zonales amarillos** (2026-12-03, app sin ver en teléfono): ver en el mapa (plano y 3D), «Voy en este bus» y la ficha de una ruta C que el bus salga amarillo. Confirmar con el dueño los casos dudosos: C201 (Paraíso–Patio Bonito), C404 (Calle 170), C701 (La Roca–Parques de Bogotá), C913 (Veramonte), C101 (Providencia Alta / Sabana del Dorado) salen amarillos; C1, C15, C25 no. Si una ruta no cuadra, ajustar `isYellowZonal` (`packages/domain/src/transit/system.ts`).
 - **Duales rojos con frente gris** (2026-12-04, app sin ver en teléfono): en el mapa (plano y 3D) y en «Voy en este bus» de una ruta dual, ¿se parece a la calle? ¿Se distinguen de las troncales (rojas enteras y articuladas)? En 3D la diagonal es escalonada (las piezas solo suben en vertical).
+- **Auditoría del mapa** (2026-12-04, app sin ver en teléfono): en 3D, acercar con los dedos de zoom 15 a 17 sin soltar: los buses no deben desaparecer; «Voy en este bus» al perder tu bus en los datos (pasa a «con tu ubicación») y al encontrarlo: el bus no debe desaparecer ni saltar atrás; «Voy en el cable»: se ve la cabina. Web: puntos de las paradas de nuevo visibles.
 
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.

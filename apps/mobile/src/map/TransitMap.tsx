@@ -471,29 +471,34 @@ const EMPTY_FC = JSON.stringify({ type: "FeatureCollection", features: [] });
 const BusLayer = memo(function BusLayer({ view, system, routeId, routeIds = null, active, calm, highlightIds, dark, view3d = false, onBus }: { view: Viewport | null; system: SystemType | null; routeId: string | null; routeIds?: readonly string[] | null; active: boolean; calm: boolean; highlightIds: string[]; dark: boolean; view3d?: boolean; onBus?: (id: string) => void }) {
   const { reduceMotion } = useAccessibility();
   const buses = useBusFeatures(view, { system, routeId, routeIds, enabled: active, everyMs: calm ? 2000 : reduceMotion ? 250 : 0, keepIds: highlightIds });
-  const json = useMemo(() => JSON.stringify(buses), [buses]);
   const rideBusId = useRide((r) => r.busId);
   // vista 3D de cerca: cada bus con volumen (carrocería, vidrios, techo; la troncal con fuelle), armado con la misma cuenta que la web.
   // Solo los de la pantalla y solo desde un poco antes del zoom en que se ven; la capa está siempre montada.
   const solid = view3d && !!view && view.zoom >= BUS_3D_MIN_ZOOM - 0.5;
-  const volumesJson = useMemo(() => {
-    if (!view3d || !view) return EMPTY_FC;
+  const vol = useMemo((): { json: string; ids: Set<string> } => {
+    const none = { json: EMPTY_FC, ids: new Set<string>() };
+    if (!view3d || !view) return none;
     // el bus en el que vas o que sigues siempre lleva su volumen: con la cámara siguiéndolo, `view` (que llega cuando el mapa termina de
     // moverse) se queda atrás y a veces decía un zoom más lejano que el real; el bus plano ya se había ocultado y el de volumen no salía
     const keep = new Set(highlightIds);
     if (rideBusId) keep.add(rideBusId);      // también sin parada de bajada marcada
     const px = (view.east - view.west) * 0.15, py = (view.north - view.south) * 0.15;      // margen: buses que entran a la pantalla entre un movimiento y otro
     const inView = buses.features.filter((f) => {
+      if (f.properties?.sprite === "cabina") return false;      // la cabina del cable se queda plana (no es un bus de 12 m)
       if (keep.has(String(f.properties?.id))) return true;
       if (!solid) return false;
       const [lon, lat] = f.geometry.coordinates as [number, number]; return lon > view.west - px && lon < view.east + px && lat > view.south - py && lat < view.north + py;
     });
-    if (!inView.length) return EMPTY_FC;
-    return JSON.stringify(busVolumes(inView.map((f) => {
+    if (!inView.length) return none;
+    return { ids: new Set(inView.map((f) => String(f.properties?.id))), json: JSON.stringify(busVolumes(inView.map((f) => {
       const p = f.properties ?? {}, [lon, lat] = f.geometry.coordinates as [number, number];
       return { id: String(p.id), lon, lat, heading: typeof p.rot === "number" ? p.rot : null, color: String(p.color), roof: typeof p.roof === "string" && p.roof ? p.roof : undefined, long: String(p.sprite).endsWith("-l"), stale: typeof p.o === "number" && p.o < 1 };
-    }), { dark, detail: inView.length <= BUS_3D_DETAIL_MAX }));
+    }), { dark, detail: inView.length <= BUS_3D_DETAIL_MAX })) };
   }, [solid, view3d, buses, dark, highlightIds.join(","), rideBusId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const volumesJson = vol.json;
+  // `v` = 1: este bus ya tiene su volumen. El bus plano se oculta de cerca en 3D solo si lo tiene: al acercar con los dedos el zoom cambia
+  // en vivo pero los volúmenes se arman al soltar, y antes en ese rato los buses desaparecían
+  const json = useMemo(() => JSON.stringify(vol.ids.size ? { ...buses, features: buses.features.map((f) => (vol.ids.has(String(f.properties?.id)) ? { ...f, properties: { ...f.properties, v: 1 } } : f)) } : buses), [buses, vol]);
   const ringKey = highlightIds.join(",");
   const st = useMemo(() => ({
     // el bus que sigues o en el que vas: un halo de su propio color en el piso (resplandor suave + aro con filo blanco), no un círculo
@@ -508,7 +513,7 @@ const BusLayer = memo(function BusLayer({ view, system, routeId, routeIds = null
     dot: sp({ circleRadius: ["interpolate", ["linear"], ["zoom"], 9, 2.6, 11.8, 4], circleColor: ["get", "color"], circleStrokeColor: "#ffffff", circleStrokeWidth: 1, circleOpacity: ["get", "o"], circleStrokeOpacity: ["get", "o"] }),
     sprite: sp({
       // un bus que dejó de reportar hace rato se ve atenuado: sigue ahí, pero su dato es viejo. En 3D de cerca lo reemplaza el bus con volumen
-      iconOpacity: view3d ? ["step", ["zoom"], ["get", "o"], BUS_3D_MIN_ZOOM, 0] : ["get", "o"],
+      iconOpacity: view3d ? ["step", ["zoom"], ["get", "o"], BUS_3D_MIN_ZOOM, ["case", ["==", ["get", "v"], 1], 0, ["get", "o"]]] : ["get", "o"],
       iconImage: ["get", "sprite"], iconSize: ["interpolate", ["linear"], ["zoom"], 11.8, 0.115, 14, 0.19, 16, 0.3, 18, 0.45],
       iconRotate: ["get", "rot"], iconRotationAlignment: "map", iconPitchAlignment: "map", iconAllowOverlap: true, iconIgnorePlacement: true,
     }),

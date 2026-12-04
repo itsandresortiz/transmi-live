@@ -1,5 +1,5 @@
-import { type RideCheck, type RideSnap, rideShownArrival, shapeStops } from "@transmi/application";
-import { type RouteShape, type Stop, type Vehicle, bearingDegrees, toGeo } from "@transmi/domain";
+import { type RideCheck, type RideSnap, pathHeading, rideShownArrival, shapeStops } from "@transmi/application";
+import { type RouteShape, type Stop, type Vehicle, toGeo } from "@transmi/domain";
 import { transit } from "./composition-root";
 import { nowMs as clockMs } from "./clock";
 import { rideSequence } from "./virtualRide";
@@ -29,6 +29,13 @@ export function setRideCheck(busId: string, shape: RouteShape, lastIndex: number
   snap = { busId, shape, lastIndex, prev: same ? snap!.cur : null, cur: { s, at: atMs }, info: { ...check.snap, s }, track };
 }
 export function clearRideSnap(): void { snap = null; lastCheck = null; }
+/** El viaje pasa a otro id (tu bus de los datos ↔ «con tu ubicación»): lo que se sabe de dónde vas se pasa con él. Antes se quedaba con el id
+ *  viejo y tu bus desaparecía del mapa (o volvía a la posición de TransMilenio, ~1 min atrás) hasta la siguiente lectura del GPS. */
+export function moveRideSnap(from: string, to: string): void {
+  if (snap?.busId === from) snap = { ...snap, busId: to };
+  if (lastCheck?.busId === from) lastCheck = { ...lastCheck, busId: to };
+  if (drawn?.busId === from) drawn = { ...drawn, busId: to };
+}
 export function rideCheckOf(busId: string): { check: RideCheck; at: number } | null { return lastCheck && lastCheck.busId === busId ? lastCheck : null; }
 
 /** Lo que se sabe de dónde vas, si es reciente (ver `keepMs`). */
@@ -58,8 +65,8 @@ export function snappedPosition(busId: string, nowMs = clockMs()): { lat: number
   if (d && s <= d.s) s = d.s;
   else if (d) s = d.s + (s - d.s) * (1 - Math.exp(-Math.max(0, nowMs - d.at) / 600));
   drawn = { busId, shape: snap.shape, s, at: nowMs };
-  const here = ss.path.pointAt(s), ahead = ss.path.pointAt(s + 15), g = toGeo(here);
-  return { lat: g.lat, lon: g.lon, heading: bearingDegrees(here, ahead) };
+  const g = toGeo(ss.path.pointAt(s));
+  return { lat: g.lat, lon: g.lon, heading: pathHeading(ss.path, s) };
 }
 
 /** La próxima parada del bus en el que vas, contada desde tu ubicación (o `undefined` si el GPS no lo confirma ahora). */

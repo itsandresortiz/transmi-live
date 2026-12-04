@@ -68,12 +68,13 @@ export function useBusFeatures(view: Viewport | null, opts: { system?: SystemTyp
       // el bus en el que vas, si no aparece en los datos de TransMilenio: se dibuja donde va tu teléfono
       if (isVirtualRide(ride) && (!system || transit.routeById(virtualParts(ride)?.routeId ?? "")?.system === system)) {
         const g = snappedPosition(ride, rideNow), vp = virtualParts(ride), r = vp ? transit.routeById(vp.routeId) : undefined;
-        if (g && r) features.push({ type: "Feature", id: ride, geometry: { type: "Point", coordinates: [g.lon, g.lat] }, properties: { id: ride, color: busColorOf(r), roof: busRoofOf(r) ?? "", sprite: busSpriteOf(r), rot: ((g.heading % 360) + 360) % 360, o: 1, route: labels ? r.shortName : "" } });
+        if (g && r && Number.isFinite(g.lon) && Number.isFinite(g.lat)) features.push({ type: "Feature", id: ride, geometry: { type: "Point", coordinates: [g.lon, g.lat] }, properties: { id: ride, color: busColorOf(r), roof: busRoofOf(r) ?? "", sprite: busSpriteOf(r), rot: ((g.heading % 360) + 360) % 360, o: 1, route: labels ? r.shortName : "" } });
       }
       // buses que TransMilenio no reporta pero alguien que va en ellos comparte su posición (≤60 s)
       if (shared) for (const x of transit.sharedRides.extras(transit, t)) {
         const r = transit.routeById(x.routeId);
         if (!r || x.id === ride || (system && r.system !== system) || (family && !family.has(x.routeId)) || (onlySet && !onlySet.has(x.routeId))) continue;
+        if (!Number.isFinite(x.lon) || !Number.isFinite(x.lat)) continue;      // una posición rota no llega al mapa nativo
         if (x.lon < view.west - padX || x.lon > view.east + padX || x.lat < view.south - padY || x.lat > view.north + padY) continue;
         features.push({ type: "Feature", id: x.id, geometry: { type: "Point", coordinates: [x.lon, x.lat] }, properties: { id: x.id, color: busColorOf(r), roof: busRoofOf(r) ?? "", sprite: busSpriteOf(r), rot: ((x.heading % 360) + 360) % 360, o: 1, route: labels ? r.shortName : "" } });
       }

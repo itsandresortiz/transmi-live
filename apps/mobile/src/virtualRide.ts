@@ -43,7 +43,9 @@ export function virtualVehicle(id: string, at = nowMs()): Vehicle | undefined {
   const key = `${id}|${lastStopId}|${position.lat.toFixed(6)},${position.lon.toFixed(6)}`;
   if (cache?.key === key) { cache.v.reportedAt = at / 1000; return cache.v; }
   const v = new Vehicle({ id, routeId: p.routeId, reportedAt: at / 1000, position, lastStopId }, at);
-  v.system = transit.routeById(p.routeId)?.system ?? "otro";
+  const route = transit.routeById(p.routeId);
+  v.system = route?.system ?? "otro";
+  v.yellow = !!route?.yellow;      // como se ve en la calle (zonales de rutas C)
   if (snap) v.bearing = snap.heading;
   cache = { key, v };
   return v;
