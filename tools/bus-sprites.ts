@@ -13,8 +13,10 @@ const { chromium } = createRequire(import.meta.url)("playwright") as typeof impo
 const SRC = readFileSync("apps/web/src/map/busTop.ts", "utf8");
 const js = transformSync(SRC, { loader: "ts", format: "iife", globalName: "BT" }).code;
 const OUT = "apps/mobile/assets/sprites-top";
-const COLORS: Record<string, string> = { troncal: "#e11d2e", dual: "#8a45d6", alimentador: "#12945f", zonal: "#1f6fd1", amarillo: "#f2b200", otro: "#8e8e93" };
+const COLORS: Record<string, string> = { troncal: "#e11d2e", dual: "#e11d2e", alimentador: "#12945f", zonal: "#1f6fd1", amarillo: "#f2b200", otro: "#8e8e93" };
 const RATIO = 6;
+/** Segundo color de la pintura (la parte de adelante, en diagonal): los duales van rojos con el frente gris. */
+const ROOFS: Record<string, string> = { dual: "#c3c7cd" };
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
@@ -22,16 +24,17 @@ async function main() {
   await page.setContent("<canvas id=c></canvas>");
   await page.addScriptTag({ content: js });
   for (const [system, color] of Object.entries(COLORS)) for (const long of [false, true]) {
-    const url = await page.evaluate(({ color, long, RATIO }) => {
+    const roof = ROOFS[system];
+    const url = await page.evaluate(({ color, long, RATIO, roof }) => {
       // @ts-expect-error BT lo define el script
       const { TOP_W, TOP_H, TOP_LONG_H, drawTopBus } = BT;
       const cv = document.getElementById("c") as HTMLCanvasElement, H = long ? TOP_LONG_H : TOP_H;
       cv.width = Math.round(TOP_W * RATIO); cv.height = Math.round(H * RATIO);
       const c = cv.getContext("2d")!; c.clearRect(0, 0, cv.width, cv.height);
       c.scale(RATIO, RATIO); c.translate(TOP_W / 2, H / 2);
-      drawTopBus(c, color, long, RATIO);
+      drawTopBus(c, color, long, RATIO, roof);
       return cv.toDataURL("image/png");
-    }, { color, long, RATIO });
+    }, { color, long, RATIO, roof });
     writeFileSync(`${OUT}/top-${system}-${long ? "l" : "s"}.png`, Buffer.from(url.split(",")[1]!, "base64"));
   }
   // buses en 3/4 desde atrás (escena de «Voy en este bus»)
@@ -41,10 +44,11 @@ async function main() {
   // la caja 3D se proyecta con la cámara de la escena; además de la imagen sale dónde ponerla (meta.json, lo lee RideScene)
   const meta: Record<string, unknown> = {};
   for (const [system, color] of Object.entries(COLORS)) for (const long of [false, true]) {
-    const out = await page.evaluate(({ color, long }) => {
+    const roof = ROOFS[system];
+    const out = await page.evaluate(({ color, long, roof }) => {
       // @ts-expect-error renderBus lo define el script
-      return renderBus(document.getElementById("c"), color, long, 3) as { png: string; meta: unknown };
-    }, { color, long });
+      return renderBus(document.getElementById("c"), color, long, 3, roof) as { png: string; meta: unknown };
+    }, { color, long, roof });
     writeFileSync(`${REAR}/rear-${system}-${long ? "l" : "s"}.png`, Buffer.from(out.png.split(",")[1]!, "base64"));
     meta[long ? "l" : "s"] = out.meta;
   }

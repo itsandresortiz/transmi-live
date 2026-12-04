@@ -15,7 +15,7 @@ const BUS = { cx: 50, w: 66, h: 78, s0: 46 };          // centro del carril dere
 const BOXES = { s: [{ a: 0, b: 250 }], l: [{ a: 0, b: 176 }, { a: 190, b: 420 }] };      // corto: un cuerpo; articulado: dos con el fuelle entre ellos
 
 /** Dibuja el bus en un lienzo ya escalado (R px por unidad de pantalla) y trasladado; `P` convierte un punto del mundo en coordenadas del lienzo. */
-function paintBus(c, color, long, P) {
+function paintBus(c, color, long, P, roof) {
   const x0 = BUS.cx - BUS.w / 2, x1 = BUS.cx + BUS.w / 2, H = BUS.h;
   const poly = (pts, fill) => { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); c.fillStyle = fill; c.fill(); c.lineJoin = "round"; c.lineWidth = 1.2; c.strokeStyle = fill; c.stroke(); };
   const grad = (a, b, ca, cb) => { const g = c.createLinearGradient(a.x, a.y, b.x, b.y); g.addColorStop(0, ca); g.addColorStop(1, cb); return g; };
@@ -34,12 +34,16 @@ function paintBus(c, color, long, P) {
     }
     // costado izquierdo (el que se ve): más oscuro, con la franja de ventanas, puertas y llantas
     poly([P(x0, a, 0), P(x0, b, 0), P(x0, b, H), P(x0, a, H)], grad(P(x0, a, H), P(x0, a, 0), shade(color, -0.34), shade(color, -0.52)));
+    // dos colores (duales): la parte de adelante gris, cortada en diagonal (más atrás arriba que abajo), como en la calle
+    const front = roof && i === boxes.length - 1, len = b - a;
+    if (front) poly([P(x0, b - len * 0.18, 0), P(x0, b, 0), P(x0, b, H), P(x0, b - len * 0.42, H)], grad(P(x0, a, H), P(x0, a, 0), shade(roof, -0.3), shade(roof, -0.48)));
     poly([P(x0, a + 6, H * 0.5), P(x0, b - 6, H * 0.5), P(x0, b - 6, H * 0.84), P(x0, a + 6, H * 0.84)], "rgba(14,18,26,.92)");
     const n = Math.max(2, Math.round((b - a) / 44));
     for (let k = 1; k < n; k++) { const s = a + ((b - a) * k) / n; poly([P(x0, s - 1.2, H * 0.5), P(x0, s + 1.2, H * 0.5), P(x0, s + 1.2, H * 0.84), P(x0, s - 1.2, H * 0.84)], shade(color, -0.45)); }
     for (const t of [0.2, 0.8]) { const s = a + (b - a) * t; poly([P(x0, s - 13, 0), P(x0, s + 13, 0), P(x0, s + 13, 15), P(x0, s + 8, 22), P(x0, s - 8, 22), P(x0, s - 13, 15)], "#0c0e12"); }
     // techo: lo más claro, con un bisel y los equipos de aire
     poly([P(x0, a, H), P(x1, a, H), P(x1, b, H), P(x0, b, H)], grad(P(BUS.cx, b, H), P(BUS.cx, a, H), shade(color, 0.3), shade(color, 0.1)));
+    if (front) poly([P(x0, b - len * 0.42, H + 0.2), P(x1, b - len * 0.3, H + 0.2), P(x1, b, H + 0.2), P(x0, b, H + 0.2)], shade(roof, 0.12));
     poly([P(x0 + 5, a + 5, H + 0.5), P(x1 - 5, a + 5, H + 0.5), P(x1 - 5, b - 5, H + 0.5), P(x0 + 5, b - 5, H + 0.5)], "rgba(255,255,255,.1)");
     const units = Math.max(1, Math.round((b - a) / 90));
     for (let k = 0; k < units; k++) {
@@ -71,11 +75,11 @@ function busBounds(long) {
   return { left: Math.floor(Math.min(...xs)), right: Math.ceil(Math.max(...xs)), bottom: Math.floor(Math.min(...ys)), top: Math.ceil(Math.max(...ys)), nose: BUS.s0 + boxes[boxes.length - 1].b };
 }
 /** Pinta el bus en un lienzo del tamaño justo y devuelve la imagen (PNG en base64) y dónde ponerla. */
-function renderBus(canvas, color, long, R) {
+function renderBus(canvas, color, long, R, roof) {
   const b = busBounds(long), w = b.right - b.left, h = b.top - b.bottom;
   canvas.width = Math.round(w * R); canvas.height = Math.round(h * R);
   const c = canvas.getContext("2d"); c.clearRect(0, 0, canvas.width, canvas.height); c.scale(R, R);
-  paintBus(c, color, long, (xg, s, hh) => { const p = project(xg, s, hh); return { x: p.x - b.left, y: b.top - p.y }; });
+  paintBus(c, color, long, (xg, s, hh) => { const p = project(xg, s, hh); return { x: p.x - b.left, y: b.top - p.y }; }, roof);
   return { png: canvas.toDataURL("image/png"), meta: { left: b.left, bottom: b.bottom, width: w, height: h, nose: b.nose } };
 }
 if (typeof module !== "undefined") module.exports = { renderBus, busBounds, project };

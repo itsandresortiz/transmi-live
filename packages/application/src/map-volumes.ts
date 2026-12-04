@@ -21,6 +21,8 @@ export interface BusVolumeInput {
   left?: boolean;
   /** Color del sistema (o de la puntualidad). */
   color: string;
+  /** Segundo color de la pintura: la parte de adelante (duales: gris adelante, rojo el resto). */
+  roof?: string;
   /** Articulado de la troncal (dos cuerpos y fuelle). */
   long?: boolean;
   /** Dato viejo: el bus se ve desteñido (la opacidad de `fill-extrusion` no puede cambiar por bus). */
@@ -73,6 +75,7 @@ export function busVolumes(buses: readonly BusVolumeInput[], opts: { dark?: bool
     const kx = 1 / (111_320 * Math.cos((bus.lat * Math.PI) / 180)), ky = 1 / 110_540;
     const put = (pts: [number, number][], c: string, b: number, h: number) => features.push(ringFeature(bus.id, bus.lon, bus.lat, kx, ky, fe, fn, pts, c, b, h));
     const color = bus.stale ? mixHex(bus.color, opts.dark ? "#3a3d44" : "#c9ccd2", 0.6) : bus.color;
+    const top = bus.roof ? (bus.stale ? mixHex(bus.roof, opts.dark ? "#3a3d44" : "#c9ccd2", 0.6) : bus.roof) : null;
     const roof = mixHex(color, "#ffffff", 0.2), ac = mixHex(color, "#ffffff", 0.36), bumper = mixHex(color, "#000000", 0.4);
     const W = BUS_DIMENSIONS.width, H = W / 2;
     /** Un cuerpo de `a0` (cola) a `a1` (nariz), con cada extremo redondeado `rB` / `rF` m visto desde arriba. */
@@ -84,11 +87,18 @@ export function busVolumes(buses: readonly BusVolumeInput[], opts: { dark?: bool
         if (detail) put(rect(ax - 0.19, ax + 0.19, x + side * 0.16 - 0.06, x + side * 0.16 + 0.06), HUB, 0.33, 0.67);
       }
       const f = nose ? 1 : 0, t = tail ? 1 : 0;      // cuánto se echan atrás las capas de arriba en cada extremo (solo en nariz y cola de verdad)
-      put(pill(a0, a1, H, rF, rB), color, Z.bodyBase, Z.belt);                                                            // carrocería
+      // dos colores (duales): la parte de adelante va gris; como las piezas solo suben en vertical, la diagonal de la calle se aproxima
+      // con un corte más atrás en el techo que en el costado
+      const len = a1 - a0, cutB = nose && top ? a1 - len * 0.22 : a1, cutR = nose && top ? a1 - len * 0.4 : a1;
+      const split = (b0: number, b1: number, w: number, cut: number, back: string, z0: number, z1: number, r0 = rF, r1 = rB) => {
+        if (cut >= b1) { put(pill(b0, b1, w, r0, r1), back, z0, z1); return; }
+        put(pill(b0, cut, w, 0.05, r1), back, z0, z1); put(pill(cut, b1, w, r0, 0.05), top!, z0, z1);
+      };
+      split(a0, a1, H, cutB, color, Z.bodyBase, Z.belt);                                                                     // carrocería
       put(pill(a0 + 0.04 * t, a1 - 0.14 * f, H - 0.05, rF, rB), glass, Z.belt, Z.glassTop);                                // vidrios, un poco hundidos
-      put(pill(a0 + 0.1 * t, a1 - 0.34 * f, H, rF, rB), roof, Z.glassTop, Z.roof1);                                        // techo: tres capas que se
-      put(pill(a0 + 0.22 * t, a1 - 0.6 * f, H - 0.14, rF, rB), roof, Z.roof1, Z.roof2);                                    // angostan (borde curvo) y se
-      if (detail) put(pill(a0 + 0.4 * t, a1 - 0.9 * f, H - 0.34, Math.max(0.2, rF - 0.2), Math.max(0.2, rB - 0.2)), roof, Z.roof2, Z.roofTop);   // echan atrás (frente inclinado)
+      split(a0 + 0.1 * t, a1 - 0.34 * f, H, cutR, roof, Z.glassTop, Z.roof1);                                              // techo: tres capas que se
+      split(a0 + 0.22 * t, a1 - 0.6 * f, H - 0.14, cutR, roof, Z.roof1, Z.roof2);                                          // angostan (borde curvo) y se
+      if (detail) split(a0 + 0.4 * t, a1 - 0.9 * f, H - 0.34, cutR, roof, Z.roof2, Z.roofTop, Math.max(0.2, rF - 0.2), Math.max(0.2, rB - 0.2));   // echan atrás (frente inclinado)
       if (nose) {
         put(pill(a1 - 0.5, a1 + 0.03, H - 0.22, Math.max(0.2, rF - 0.15), 0.05), glass, Z.windshieldBase, Z.belt + 0.01);  // parabrisas: baja más que los vidrios de los lados
         put(pill(a1 - 0.4, a1 + 0.025, H - 0.03, rF, 0.05), bumper, Z.bodyBase, 0.5);                              // parachoques

@@ -163,9 +163,11 @@ export class BusModelLayer implements CustomLayerInterface {
       for (const g of GROUPS) kit[g].setMatrixAt(i, this.tmp);
       const paint = bus.stale ? mixHex(bus.color, dark ? "#3a3d44" : "#c9ccd2", 0.55) : bus.color;
       kit.body.setColorAt(i, this.col.set(paint));
-      kit.roof.setColorAt(i, this.col.set(mixHex(paint, "#ffffff", 0.3)));
+      // el modelo pinta el techo de un solo color: en los duales (gris adelante y rojo atrás, en diagonal) va una mezcla de los dos
+      const roofPaint = bus.roof ? mixHex(mixHex(paint, "#ffffff", 0.3), bus.stale ? mixHex(bus.roof, dark ? "#3a3d44" : "#c9ccd2", 0.55) : bus.roof, 0.5) : mixHex(paint, "#ffffff", 0.3);
+      kit.roof.setColorAt(i, this.col.set(roofPaint));
       kit.fixed.setColorAt(i, this.col.set(1, 1, 1)); kit.shade.setColorAt(i, this.col);
-      sig += x * 1.31 + y * 0.77 + z * 0.13 + deg * 0.011 + pitch + (bus.stale ? 7 : 0) + this.colorKey(bus.color) * (i + 1);
+      sig += x * 1.31 + y * 0.77 + z * 0.13 + deg * 0.011 + pitch + (bus.stale ? 7 : 0) + this.colorKey(bus.color + (bus.roof ?? "")) * (i + 1);
     }
     // ¿cambió algo? (si nada se movió, no hace falta volver a dibujar el mapa)
     let changed = sig !== this.lastSig || dark !== this.lastDark;

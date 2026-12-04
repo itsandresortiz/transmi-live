@@ -15,6 +15,8 @@ export interface MapTheme {
   delay: { ok: string; warn: string; bad: string; early: string; none: string };
   /** Zonales pintados de amarillo en la calle (rutas C, ver `isYellowZonal`): solo el dibujo del bus, no la línea de la ruta. */
   yellowBus: string;
+  /** Techo gris de los buses duales (cuerpo rojo, como en la calle). */
+  dualRoof: string;
 }
 
 export const LIGHT: MapTheme = {
@@ -26,6 +28,7 @@ export const LIGHT: MapTheme = {
   lines: { ...Object.fromEntries(Object.entries(TRUNK_LINES).map(([k, v]) => [k, v.light])), CA: "#e30613" },
   delay: { ok: "#12945f", warn: "#d97706", bad: "#e11d2e", early: "#1f6fd1", none: "#8e8e93" },
   yellowBus: "#f2b200",
+  dualRoof: "#c3c7cd",
 };
 export const DARK: MapTheme = {
   mapbg: "#090c12", land: "#0e141d", landLine: "#2a3850", road: "#1a2231", roadMajor: "#2f405b",
@@ -36,10 +39,16 @@ export const DARK: MapTheme = {
   lines: { ...Object.fromEntries(Object.entries(TRUNK_LINES).map(([k, v]) => [k, v.dark])), CA: "#ff5a5e" },
   delay: { ok: "#34d197", warn: "#fbbf24", bad: "#ff5a66", early: "#5aa2ff", none: "#9a9aa5" },
   yellowBus: "#ffc928",
+  dualRoof: "#9ba1a9",
 };
 
-/** Color del dibujo de un bus: el de su sistema, o amarillo si va pintado así en la calle. */
-export const busColor = (t: MapTheme, x: { system: SystemType; yellow?: boolean }): string => (x.yellow ? t.yellowBus : t.system[x.system]);
+/** Color del dibujo de un bus, como se ve en la calle: el de su sistema, amarillo en los zonales de rutas C y rojo en los duales
+ *  (que llevan además el techo gris: `busRoof`). La línea de la ruta conserva el color de su sistema. */
+export const busColor = (t: MapTheme, x: { system: SystemType; yellow?: boolean }): string =>
+  x.yellow ? t.yellowBus : x.system === "dual" ? t.system.troncal : t.system[x.system];
+/** Color del techo cuando no es el del cuerpo (duales: gris). */
+export const busRoof = (t: MapTheme, x: { system: SystemType; yellow?: boolean }): string | undefined =>
+  x.system === "dual" && !x.yellow ? t.dualRoof : undefined;
 
 export const themeOf = (s: Scheme): MapTheme => (s === "dark" ? DARK : LIGHT);
 export const currentScheme = (): Scheme =>

@@ -2,7 +2,7 @@ import { APP_STORE_URL, PLAY_STORE_URL, platform } from "./AppPromo";
 import { CardSection } from "./card";
 import { useEffect, useState } from "react";
 import { SYSTEMS, SYSTEM_LABEL } from "@transmi/domain";
-import type { MapTheme } from "../map/theme";
+import { type MapTheme, busColor } from "../map/theme";
 import { Close } from "./icons";
 import { useUi } from "./store";
 import { transit } from "../composition-root";
@@ -51,7 +51,7 @@ export function Settings({ th }: { th: MapTheme }) {
           {(transit.hasDelays() || u.colorMode === "delay") && <Seg value={u.colorMode} set={u.setColorMode} opts={[["system", "Por sistema"], ["delay", "Por puntualidad"]]} />}
           <div className="legend">
             {u.colorMode === "system"
-              ? [...SYSTEMS.map((s) => <span key={s} style={{ ["--c" as string]: th.system[s] }}><i />{SYSTEM_LABEL[s]}</span>),
+              ? [...SYSTEMS.map((s) => <span key={s} style={{ ["--c" as string]: s === "dual" ? `linear-gradient(${th.dualRoof} 50%, ${busColor(th, { system: s })} 50%)` : busColor(th, { system: s }) }}><i />{SYSTEM_LABEL[s]}</span>),
                 <span key="amarillo" style={{ ["--c" as string]: th.yellowBus }}><i />Zonal rutas C</span>]
               : ([["ok", "A tiempo"], ["warn", "Algo tarde"], ["bad", "Muy tarde"], ["early", "Adelantado"], ["none", "Sin dato"]] as const).map(([k, l]) => <span key={k} style={{ ["--c" as string]: th.delay[k] }}><i />{l}</span>)}
           </div>

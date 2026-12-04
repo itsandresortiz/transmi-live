@@ -8,8 +8,14 @@ export const SYSTEM_COLOR: Record<SystemType, string> = {
 };
 /** Zonales pintados de amarillo en la calle (rutas C, ver `isYellowZonal`). Solo para el dibujo del bus: la ruta y su insignia siguen en azul. */
 export const YELLOW_BUS = "#f2b200";
-/** Color del dibujo de un bus, como se ve en la calle. */
-export const busColorOf = (x: { system: SystemType; yellow?: boolean }): string => (x.yellow ? YELLOW_BUS : SYSTEM_COLOR[x.system]);
+/** Gris de la parte de adelante de los duales (rojos con el frente gris en diagonal, como en la calle). */
+export const DUAL_FRONT = "#c3c7cd";
+/** Color del dibujo de un bus, como se ve en la calle: amarillo en los zonales de rutas C y rojo en los duales (la línea de la ruta y su
+ *  insignia conservan el color de su sistema). */
+export const busColorOf = (x: { system: SystemType; yellow?: boolean }): string =>
+  x.yellow ? YELLOW_BUS : x.system === "dual" ? SYSTEM_COLOR.troncal : SYSTEM_COLOR[x.system];
+/** Segundo color de la pintura (la parte de adelante), si lo hay: gris en los duales. */
+export const busRoofOf = (x: { system: SystemType; yellow?: boolean }): string | undefined => (x.system === "dual" && !x.yellow ? DUAL_FRONT : undefined);
 
 /** Espacios, esquinas y letras: todo sale de aquí, nada de números sueltos en las pantallas. */
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32, 10: 40 } as const;

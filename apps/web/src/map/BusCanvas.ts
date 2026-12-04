@@ -1,7 +1,7 @@
 import type { Map as MLMap } from "maplibre-gl";
 import { TOP_H, TOP_LONG_H, TOP_W, busTopSprite } from "./busTop";
 
-export interface BusDraw { id: string; /** dejó de reportar hace rato: se dibuja atenuado */ stale?: boolean; lon: number; lat: number; color: string; left: boolean; /** rumbo (grados desde el norte) o null si no se sabe */ angle?: number | null; /** vehículo articulado (troncal) */ long?: boolean; label: string; /** último servicio de su ruta */ last?: boolean; /** su ruta tiene un aviso vigente (desvío, cierre) */ alert?: boolean }
+export interface BusDraw { id: string; /** dejó de reportar hace rato: se dibuja atenuado */ stale?: boolean; lon: number; lat: number; color: string; /** color del techo si no es el del cuerpo (duales: rojo con techo gris) */ roof?: string; left: boolean; /** rumbo (grados desde el norte) o null si no se sabe */ angle?: number | null; /** vehículo articulado (troncal) */ long?: boolean; label: string; /** último servicio de su ruta */ last?: boolean; /** su ruta tiene un aviso vigente (desvío, cierre) */ alert?: boolean }
 
 const W = TOP_W;
 /** Tamaño del ícono según el zoom (igual que el que tenía la capa del mapa). */
@@ -41,11 +41,11 @@ export class BusCanvas {
     this.cv.width = Math.round(c.clientWidth * this.dpr);
     this.cv.height = Math.round(c.clientHeight * this.dpr);
   }
-  private sprite(color: string, long: boolean): HTMLCanvasElement {
-    const key = `${color}|${long}`;
+  private sprite(color: string, long: boolean, roof?: string): HTMLCanvasElement {
+    const key = `${color}|${long}|${roof ?? ""}`;
     let s = this.sprites.get(key);
     if (!s) {
-      const img = busTopSprite(color, long, 2 * this.dpr > 3 ? 3 : 2);
+      const img = busTopSprite(color, long, 2 * this.dpr > 3 ? 3 : 2, roof);
       s = document.createElement("canvas"); s.width = img.width; s.height = img.height;
       s.getContext("2d")!.putImageData(img, 0, 0);
       this.sprites.set(key, s);
@@ -88,7 +88,7 @@ export class BusCanvas {
       if (!solid) {
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(rad);
         if (b.stale) ctx.globalAlpha = 0.38;
-        ctx.drawImage(this.sprite(b.color, !!b.long), -w / 2, -h / 2, w, h);
+        ctx.drawImage(this.sprite(b.color, !!b.long, b.roof), -w / 2, -h / 2, w, h);
         ctx.restore();
       }
       // bus modelado: su techo en la pantalla (a 3,3 m) y su cuerpo (a 1,5 m)

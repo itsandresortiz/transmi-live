@@ -491,7 +491,7 @@ const BusLayer = memo(function BusLayer({ view, system, routeId, routeIds = null
     if (!inView.length) return EMPTY_FC;
     return JSON.stringify(busVolumes(inView.map((f) => {
       const p = f.properties ?? {}, [lon, lat] = f.geometry.coordinates as [number, number];
-      return { id: String(p.id), lon, lat, heading: typeof p.rot === "number" ? p.rot : null, color: String(p.color), long: String(p.sprite).endsWith("-l"), stale: typeof p.o === "number" && p.o < 1 };
+      return { id: String(p.id), lon, lat, heading: typeof p.rot === "number" ? p.rot : null, color: String(p.color), roof: typeof p.roof === "string" && p.roof ? p.roof : undefined, long: String(p.sprite).endsWith("-l"), stale: typeof p.o === "number" && p.o < 1 };
     }), { dark, detail: inView.length <= BUS_3D_DETAIL_MAX }));
   }, [solid, view3d, buses, dark, highlightIds.join(","), rideBusId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const ringKey = highlightIds.join(",");

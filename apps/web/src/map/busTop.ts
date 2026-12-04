@@ -29,8 +29,9 @@ function body(c: CanvasRenderingContext2D, y: number, h: number, front: boolean,
   for (let i = 0; i < doors; i++) c.fillRect(BW / 2 - 1.5, y + (front ? 8 : 3) + ((h - (front ? 12 : 7)) * (i + 0.5)) / doors - 2.2, 1.7, 4.4);
 }
 
-/** `ratio` es cuántos píxeles tiene cada unidad (la sombra se mide en píxeles). */
-export function drawTopBus(c: CanvasRenderingContext2D, color: string, long: boolean, ratio = 1): void {
+/** `ratio` es cuántos píxeles tiene cada unidad (la sombra se mide en píxeles). `roof`: segundo color de la pintura (duales: la parte de
+ *  adelante gris, cortada en diagonal, y el resto rojo, como en la calle). */
+export function drawTopBus(c: CanvasRenderingContext2D, color: string, long: boolean, ratio = 1, roof?: string): void {
   const L = long ? L_LONG : L_STD, top = -L / 2, x = -BW / 2;
   c.save();
   c.shadowColor = "rgba(0,0,0,.38)"; c.shadowBlur = 3.4 * ratio; c.shadowOffsetX = 1.1 * ratio; c.shadowOffsetY = 1.5 * ratio;
@@ -43,6 +44,13 @@ export function drawTopBus(c: CanvasRenderingContext2D, color: string, long: boo
   else { rounded(c, x, top, BW, FRONT, 3.4); c.stroke(); rounded(c, x, top + FRONT + GAP, BW, REAR, 3.4); c.stroke(); }
   c.restore();
   c.save();
+  if (roof) {
+    // la diagonal: más larga del lado izquierdo (el gris baja por ese costado), recortada a la forma del cuerpo de adelante
+    const Lf = long ? FRONT : L;
+    c.save(); rounded(c, x, top, BW, Lf, 3.4); c.clip();
+    c.fillStyle = roof; c.beginPath(); c.moveTo(x, top); c.lineTo(-x, top); c.lineTo(-x, top + Lf * 0.3); c.lineTo(x, top + Lf * 0.48); c.closePath(); c.fill();
+    c.restore();
+  }
   if (!long) body(c, top, L, true, true, 2);
   else {
     body(c, top, FRONT, true, false, 2);
@@ -56,13 +64,13 @@ export function drawTopBus(c: CanvasRenderingContext2D, color: string, long: boo
 }
 
 /** Imagen del bus de arriba lista para usar en un mapa (mirando al norte). */
-export function busTopSprite(color: string, long: boolean, ratio = 2): ImageData {
+export function busTopSprite(color: string, long: boolean, ratio = 2, roof?: string): ImageData {
   const W = TOP_W, H = long ? TOP_LONG_H : TOP_H;
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(W * ratio); canvas.height = Math.round(H * ratio);
   const c = canvas.getContext("2d")!;
   c.scale(ratio, ratio); c.translate(W / 2, H / 2);
-  drawTopBus(c, color, long, ratio);
+  drawTopBus(c, color, long, ratio, roof);
   return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
