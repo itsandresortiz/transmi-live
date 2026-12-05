@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "updated": "2026-12-05T03:48:32.820Z",
+ "use": false,
+ "thresholds": {
+  "minBuses": 40,
+  "minDays": 3,
+  "minShare": 0.7
+ },
+ "fixes": []
+}
