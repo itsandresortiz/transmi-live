@@ -32,7 +32,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          N=$( (gh run list --repo "$GITHUB_REPOSITORY" --workflow live-data.yml --status in_progress --json databaseId --jq length; gh run list --repo "$GITHUB_REPOSITORY" --workflow live-data.yml --status queued --json databaseId --jq length) 2>/dev/null | paste -sd+ | bc 2>/dev/null || echo 1)
+          # corridas activas de un proceso: en curso, o en espera desde hace menos de 15 min (GitHub a veces deja una corrida «en espera»
+          # para siempre, sin poderse cancelar ni borrar; contarla impedía relanzar el proceso: así se detuvo signal-stats del 7 al 11-dic)
+          activos() { local q i; q=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$1" --status queued --limit 50 --json createdAt --jq '[.[] | select((now - (.createdAt | fromdateiso8601)) < 900)] | length' 2>/dev/null) || { echo 1; return; }; i=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$1" --status in_progress --limit 50 --json databaseId --jq length 2>/dev/null) || { echo 1; return; }; echo $((q + i)); }
+          N=$(activos live-data.yml)
           if [ "${N:-1}" = "0" ]; then echo "live-data.yml estaba detenido: se relanza"; gh workflow run live-data.yml --repo "$GITHUB_REPOSITORY" --ref main || true; fi
       - name: Relanzar para seguir sin pausa
         if: always()
