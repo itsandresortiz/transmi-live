@@ -23,9 +23,8 @@ jobs:
           curl -fsSL --retry 4 -o colombia.osm.pbf https://download.geofabrik.de/south-america/colombia-latest.osm.pbf
           osmium extract -b -74.25,4.45,-73.98,4.85 colombia.osm.pbf -o bogota.osm.pbf
           osmium tags-filter bogota.osm.pbf w/highway -o vias.osm.pbf
-          osmium add-locations-to-ways vias.osm.pbf -o vias-loc.osm.pbf
-          osmium cat vias-loc.osm.pbf -t way -f opl -o vias.opl
-          wc -l vias.opl
+          osmium cat vias.osm.pbf -f opl -o vias.opl
+          grep -c '^w' vias.opl; grep -c '^n' vias.opl
       - run: OPL=vias.opl NODE_OPTIONS=--max-old-space-size=6144 npx --yes tsx tools/calles-peatonales.ts dist-calles
       - name: Publicar
         env:

@@ -106,7 +106,7 @@ async function overpass(bbox: readonly number[]): Promise<{ elements: (OsmWay | 
 const oplText = (v: string) => v.replace(/%([0-9a-f]+)%/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)));
 
 /**
- * Lee las vías de un archivo OPL con las coordenadas puestas en cada vía (`osmium add-locations-to-ways … | osmium cat -f opl`).
+ * Lee las vías y sus nodos de un archivo OPL de osmium (`osmium cat … -f opl`; también acepta vías con las coordenadas puestas).
  * Es el camino normal en GitHub: baja el extracto de Colombia de Geofabrik (copia diaria de OpenStreetMap) en vez de pedirle la ciudad
  * por pedazos al servidor de consultas, que se satura y corta (así falló el 16-dic).
  */
@@ -114,18 +114,25 @@ export async function readOpl(file: string): Promise<{ ways: OsmWay[]; nodes: Ma
   const ways: OsmWay[] = [], nodes = new Map<number, { lat: number; lon: number }>();
   const rl = createInterface({ input: createReadStream(file), crlfDelay: Infinity });
   for await (const line of rl) {
-    if (!line.startsWith("w")) continue;
     const f = line.split(" ");
+    // un nodo: «n123 v1 … x-74.1 y4.65»
+    if (line.startsWith("n")) {
+      const x = f.find((v) => v.startsWith("x"))?.slice(1), y = f.find((v) => v.startsWith("y"))?.slice(1);
+      if (x && y) nodes.set(Number(f[0]!.slice(1)), { lon: Number(x), lat: Number(y) });
+      continue;
+    }
+    if (!line.startsWith("w")) continue;
     const id = Number(f[0]!.slice(1));
     const T = f.find((x) => x.startsWith("T"))?.slice(1) ?? "", N = f.find((x) => x.startsWith("N"))?.slice(1) ?? "";
     const tags: Record<string, string> = {};
     if (T) for (const kv of T.split(",")) { const i = kv.indexOf("="); if (i > 0) tags[oplText(kv.slice(0, i))] = oplText(kv.slice(i + 1)); }
     const refs: number[] = [];
+    // cada nodo de la vía: «n123» o, con las coordenadas puestas, «n123x-74.1y4.65»
     for (const nd of N.split(",")) {
-      const m = /^n(\d+)x(-?[\d.]+)y(-?[\d.]+)$/.exec(nd);
+      const m = /^n(\d+)(?:x(-?[\d.]+)y(-?[\d.]+))?$/.exec(nd);
       if (!m) continue;
       const nid = Number(m[1]); refs.push(nid);
-      if (!nodes.has(nid)) nodes.set(nid, { lon: Number(m[2]), lat: Number(m[3]) });
+      if (m[2] && m[3] && !nodes.has(nid)) nodes.set(nid, { lon: Number(m[2]), lat: Number(m[3]) });
     }
     if (refs.length >= 2) ways.push({ type: "way", id, nodes: refs, tags });
   }

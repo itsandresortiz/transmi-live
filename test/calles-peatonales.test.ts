@@ -47,3 +47,17 @@ describe("archivo OPL de osmium", () => {
     expect(nodes.get(2)).toEqual({ lon: -74.099, lat: 4.65 });
   });
 });
+
+describe("archivo OPL con nodos aparte", () => {
+  it("une las vías con sus nodos", async () => {
+    const { writeFileSync, mkdtempSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const { readOpl } = await import("../tools/calles-peatonales");
+    const f = join(mkdtempSync(join(tmpdir(), "opl-")), "v.opl");
+    writeFileSync(f, "n1 v1 dV c1 t2020-01-01T00:00:00Z i1 u T x-74.1 y4.65\nn2 v1 dV c1 t2020-01-01T00:00:00Z i1 u T x-74.099 y4.65\nw10 v2 dV c1 t2020-01-01T00:00:00Z i1 u Thighway=residential Nn1,n2\n");
+    const { ways, nodes } = await readOpl(f);
+    expect(ways[0]!.nodes).toEqual([1, 2]);
+    expect(nodes.get(1)).toEqual({ lon: -74.1, lat: 4.65 });
+  });
+});
