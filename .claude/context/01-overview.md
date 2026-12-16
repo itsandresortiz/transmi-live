@@ -12,13 +12,13 @@ Usuarios de Bogotá en el celular, sobre todo con prisa en la calle. El dueño d
 | Producto | Dónde | Estado |
 | --- | --- | --- |
 | **Web** (React + Vite + MapLibre GL) | `apps/web`, publicada en GitHub Pages; el dueño la usa en transmilive.com (dominio propio; el `CNAME` no está en el repo **(?)**) | En producción; se publica sola con cada `push` a `main` |
-| **App nativa de iPhone** (Expo SDK 58, React Native 0.88, expo-router) | `apps/mobile`, distribuida por **TestFlight** (bundle id `com.transmilive.app`) | En pruebas con el dueño; compilaciones manuales desde su Mac |
+| **App nativa de iPhone** (Expo SDK 58, React Native 0.88, expo-router) | `apps/mobile`, **publicada en App Store y Google Play** (id `com.transmilive.app`); TestFlight para probar | En las tiendas; compilaciones manuales desde su Mac |
 | **Widget iOS «Parada favorita»** (SwiftUI/WidgetKit) | `apps/mobile/targets/widget` | Escrito y compilado en Xcode (simulador); **opcional**: solo con `WIDGET=1`. Falta probarlo en TestFlight/dispositivo |
 | **Lector NFC de la TuLlave** (módulo Swift propio) | `apps/mobile/modules/tullave` | Funciona en iPhone real (el dueño lo probó con su tarjeta) |
 | **Función de Supabase** (proxy de feeds) | `supabase/functions/tm/index.ts` | El dueño la despliega a mano; en producción se llama `rapid-responder` (nombre en `config.ts`) |
 | **Workflows de GitHub Actions** (datos en vivo, GTFS diario, vigilancia, estadísticas) | `.github/workflows/*` | Activos |
 
-Android: **en Google Play** desde 2026-11-21 (play.google.com/store/apps/details?id=com.transmilive.app; antes, en preparación desde 2026-11-11): la app corre con los mismos paquetes; iconos, barra, avisos e ícono ya adaptados; sin tarjeta TuLlave, widget ni actividad en vivo (son solo iOS). Se prueba en emulador con `apps/mobile/scripts/android-emulador.sh`; falta cuenta de Google Play.
+Android: **en Google Play** desde 2026-11-21 (play.google.com/store/apps/details?id=com.transmilive.app; antes, en preparación desde 2026-11-11): la app corre con los mismos paquetes; iconos, barra, avisos e ícono ya adaptados; sin tarjeta TuLlave, widget ni actividad en vivo (son solo iOS). Se prueba en emulador con `apps/mobile/scripts/android-emulador.sh`.
 
 ## Stack
 - TypeScript en todo (modo estricto), monorepo con **DDD** en `packages/*`.
@@ -50,7 +50,7 @@ Notas:
 - **Local del dueño**: Mac con Xcode; compila con `apps/mobile/scripts/testflight-local.sh` o corre en simulador con `npx expo run:ios` + `npx expo start --dev-client`.
 - **Contenedor de Claude** (Linux): sin Xcode ni red hacia transmilive.com (el 2026-11-24 sí respondió `gtfs.transmilenio.gov.co` **(?)**); sí GitHub (API y `git`) y npm. Puede lanzar Playwright (Chromium) para generar imágenes.
 - **GitHub Actions**: descarga los feeds y el GTFS, despliega la web, mide la calidad de los datos.
-- **Producción web**: GitHub Pages. **Producción app**: TestFlight (aún no App Store).
+- **Producción web**: GitHub Pages. **Producción app**: **publicada en App Store y Google Play** (confirmado por el dueño el 2026-12-16); TestFlight y la prueba interna de Play quedan para probar antes de cada versión.
 
 ## Roles
 - **Dueño** (único humano): decide qué se publica, compila y sube a TestFlight, despliega a mano la función de Supabase, tiene la cuenta de Apple para publicar. Prueba en un iPhone real y en el simulador.

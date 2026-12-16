@@ -1,0 +1,24 @@
+name: Calles para caminar (OpenStreetMap)
+# Andenes, calles, senderos y puentes peatonales de Bogotá para dibujar las caminatas de «Cómo llegar» por las calles de verdad
+# (tools/calles-peatonales.ts). Se publica en la rama `calles`. Una vez al mes (las calles cambian poco) y a mano.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 8 3 * *"
+permissions:
+  contents: write
+jobs:
+  calles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: NODE_OPTIONS=--max-old-space-size=6144 npx --yes tsx tools/calles-peatonales.ts dist-calles
+      - name: Publicar
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: calles
+        run: bash scripts/publish.sh dist-calles

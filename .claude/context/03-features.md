@@ -61,7 +61,7 @@ Una sola página con mapa a pantalla completa y una hoja deslizable (`ui/Sheet.t
 
 - **Android (2026-11-11)**: las ventanas usan el encabezado propio `AppHeader` (título + X); «Mi tarjeta» muestra «Pronto en Android»; «Cerca de mí» avisa si la persona está lejos de Bogotá.
 
-- **Web · anuncio de la app de iPhone**: tarjeta de una sola vez (`AppPromo.tsx`, enlace `APP_STORE_URL`) y grupo «App para iPhone» en Ajustes; oculto en Android hasta que la app esté en Google Play (entonces agregar su enlace ahí mismo).
+- **Web · anuncio de la app de iPhone**: tarjeta de una sola vez (`AppPromo.tsx`, enlace `APP_STORE_URL`) y grupo «App para iPhone» en Ajustes; en Android ofrece Google Play y en computador las dos tiendas (la app está publicada en ambas).
 
 - **Mensajes del dueño** (web y app desde 1.0.1): `mensajes.json` en la raíz del repo → en la línea de «En vivo», AL LADO del estado (desde 2026-11-19: «En vivo · hace N s | ● mensaje», el mensaje se desliza si no cabe; antes lo reemplazaba) y primera tarjeta de Avisos, rotulado «Aviso de TransMi LIVE». Cómo escribirlos: clave `como_usarlo` y `ejemplo` dentro del mismo archivo.
 

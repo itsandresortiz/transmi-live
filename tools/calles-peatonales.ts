@@ -1,0 +1,128 @@
+/**
+ * Calles para caminar en «Cómo llegar»: andenes, calles, senderos, escaleras y puentes peatonales de Bogotá desde OpenStreetMap
+ * (© colaboradores de OpenStreetMap, ODbL; la atribución ya sale en el mapa), cortados en celdas de 0,02° (ver
+ * packages/application/src/walk-streets.ts). Corre en GitHub (workflow «Calles para caminar»): desde el contenedor de Claude el
+ * servidor de OpenStreetMap corta la conexión. Publica en la rama `calles`: `cal_<x>_<y>.json` y `calles-indice.json`.
+ * Uso: npx tsx tools/calles-peatonales.ts <carpeta>
+ */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { WALK_CELL_DEG, encodeWalkCell } from "@transmi/application";
+
+const OUT = process.argv[2] ?? "dist-calles";
+/** Bogotá urbana y Soacha (sur, oeste, norte, este), en cuatro partes para no pedirle demasiado de una vez a OpenStreetMap. */
+const BBOX = [4.45, -74.25, 4.85, -73.98] as const;
+const SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+/** Vías por donde no se camina (autopistas, carriles de TransMilenio, obras, vías que ya no existen). */
+const NO_WALK = /^(motorway|motorway_link|construction|proposed|raceway|bus_guideway|busway|abandoned|disused|razed|escape|rest_area|services|via_ferrata|elevator|emergency_bay)$/;
+
+export interface OsmWay { type: "way"; id: number; nodes: number[]; tags?: Record<string, string> }
+export interface OsmNode { type: "node"; id: number; lat: number; lon: number }
+
+/** ¿Se puede caminar por esta vía? */
+export function walkable(tags: Record<string, string> | undefined): boolean {
+  if (!tags?.highway || NO_WALK.test(tags.highway)) return false;
+  if (tags.area === "yes") return false;
+  const foot = tags.foot ?? "";
+  if (/^(no|private)$/.test(foot)) return false;
+  if (/^(no|private)$/.test(tags.access ?? "") && !/^(yes|designated|permissive)$/.test(foot)) return false;
+  return true;
+}
+
+/** Distancia de un punto a un segmento, en las mismas unidades (cienmilésimas de grado ≈ 1,1 m). */
+function segDist(p: [number, number], a: [number, number], b: [number, number]): number {
+  const sx = b[0] - a[0], sy = b[1] - a[1], L2 = sx * sx + sy * sy;
+  const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * sx + (p[1] - a[1]) * sy) / L2)) : 0;
+  return Math.hypot(p[0] - a[0] - sx * t, p[1] - a[1] - sy * t);
+}
+/** Quita puntos que casi no cambian el dibujo (tolerancia en cienmilésimas de grado). */
+export function simplify(pts: [number, number][], tol = 1.5): [number, number][] {
+  if (pts.length <= 2) return pts;
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const stack: [number, number][] = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [i, j] = stack.pop()!;
+    let md = 0, mk = -1;
+    for (let k = i + 1; k < j; k++) { const d = segDist(pts[k]!, pts[i]!, pts[j]!); if (d > md) { md = d; mk = k; } }
+    if (mk >= 0 && md > tol) { keep[mk] = 1; stack.push([i, mk], [mk, j]); }
+  }
+  return pts.filter((_, k) => keep[k]);
+}
+
+/** Corta las vías en tramos entre cruces (un nodo compartido por dos vías o el extremo de una) y los reparte por celdas. */
+export function buildWalkCells(ways: readonly OsmWay[], nodes: ReadonlyMap<number, { lat: number; lon: number }>) {
+  const use = new Map<number, number>();
+  const ok = ways.filter((w) => walkable(w.tags) && w.nodes.length >= 2);
+  for (const w of ok) w.nodes.forEach((n, i) => use.set(n, (use.get(n) ?? 0) + (i === 0 || i === w.nodes.length - 1 ? 2 : 1)));
+  const cells = new Map<string, [number, number][][]>();
+  const q = (id: number): [number, number] | null => { const n = nodes.get(id); return n ? [Math.round(n.lon * 1e5), Math.round(n.lat * 1e5)] : null; };
+  const seen = new Set<string>();
+  let edges = 0;
+  for (const w of ok) {
+    let cur: [number, number][] = [];
+    for (let i = 0; i < w.nodes.length; i++) {
+      const p = q(w.nodes[i]!);
+      if (!p) { cur = []; continue; }
+      if (!cur.length || cur[cur.length - 1]![0] !== p[0] || cur[cur.length - 1]![1] !== p[1]) cur.push(p);
+      const cut = i === w.nodes.length - 1 || (use.get(w.nodes[i]!) ?? 0) >= 2;
+      if (cut && i > 0) {
+        if (cur.length >= 2) {
+          const line = simplify(cur);
+          const a = line[0]!, b = line[line.length - 1]!;
+          // el mismo tramo puede venir dos veces (vías dibujadas una encima de otra): se guarda una
+          const key = a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? `${a}|${b}|${line.length}` : `${b}|${a}|${line.length}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            const ck = `${Math.floor(a[0] / 1e5 / WALK_CELL_DEG + 1e-9)}_${Math.floor(a[1] / 1e5 / WALK_CELL_DEG + 1e-9)}`;
+            const list = cells.get(ck); if (list) list.push(line); else cells.set(ck, [line]);
+            edges++;
+          }
+        }
+        cur = [p];
+      }
+    }
+  }
+  return { cells, edges };
+}
+
+async function overpass(bbox: readonly number[]): Promise<{ elements: (OsmWay | OsmNode)[] }> {
+  const query = `[out:json][timeout:600][maxsize:2000000000];way["highway"](${bbox.join(",")});out body;>;out skel qt;`;
+  let err: unknown = null;
+  for (let k = 0; k < 6; k++) {
+    if (k) await new Promise((r) => setTimeout(r, 30_000 * k));
+    try {
+      const r = await fetch(SERVERS[k % SERVERS.length]!, { method: "POST", body: new URLSearchParams({ data: query }), headers: { "User-Agent": "transmi-live (datos abiertos)" } });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return (await r.json()) as { elements: (OsmWay | OsmNode)[] };
+    } catch (e) { err = e; console.warn("intento", k + 1, "falló:", e instanceof Error ? e.message : e); }
+  }
+  throw err;
+}
+
+async function main() {
+  const [s, w, n, e] = BBOX, ms = (s + n) / 2, me = (w + e) / 2;
+  const parts = [[s, w, ms, me], [s, me, ms, e], [ms, w, n, me], [ms, me, n, e]];
+  const ways = new Map<number, OsmWay>(), nodes = new Map<number, { lat: number; lon: number }>();
+  for (const b of parts) {
+    const { elements } = await overpass(b);
+    for (const el of elements) {
+      if (el.type === "way") ways.set(el.id, el);
+      else if (el.type === "node") nodes.set(el.id, { lat: el.lat, lon: el.lon });
+    }
+    console.log(`parte ${b.join(",")}: ${ways.size} vías, ${nodes.size} nodos acumulados`);
+  }
+  const { cells, edges } = buildWalkCells([...ways.values()], nodes);
+  mkdirSync(OUT, { recursive: true });
+  const index: Record<string, number> = {};
+  let bytes = 0;
+  for (const [k, list] of cells) {
+    const txt = JSON.stringify(encodeWalkCell(k, list));
+    writeFileSync(join(OUT, `cal_${k}.json`), txt);
+    index[k] = list.length; bytes += txt.length;
+  }
+  writeFileSync(join(OUT, "calles-indice.json"), JSON.stringify({ v: 1, cell: WALK_CELL_DEG, n: index, at: new Date().toISOString(), fuente: "© colaboradores de OpenStreetMap (ODbL)" }));
+  console.log(`${edges} tramos en ${cells.size} celdas, ${(bytes / 1e6).toFixed(1)} MB`);
+  if (edges < 50_000) throw new Error("Muy pocos tramos: algo falló con OpenStreetMap; no se publica");
+}
+
+if (process.argv[1]?.endsWith("calles-peatonales.ts")) void main().catch((e) => { console.error(e); process.exit(1); });

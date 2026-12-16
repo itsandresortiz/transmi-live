@@ -40,3 +40,4 @@ export * from "./shared-rides";
 export * from "./warm-up";
 export * from "./bus-spacing";
 export * from "./portal-platforms";
+export * from "./walk-streets";
