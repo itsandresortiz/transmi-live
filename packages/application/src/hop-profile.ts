@@ -49,9 +49,13 @@ export const HOP_EXTRA_BY: readonly number[] | null = null;
  *  (+10 a la próxima da 36 s de mediana pero sesgo −8 y p90 244; −5 a las demás gana 1 s de mediana: dentro del ruido.) Cada mitad de
  *  la captura por separado (34 y 27 lotes) da lo mismo: con +15 y luego +0, sesgo −3/−3/+2 y 0/−2/+1 s.
  *  Solo el valle (posición 2) está medido; las otras franjas copian el valle hasta medirlas con el workflow «Medir precisión de los
- *  tiempos de llegada» (su resumen trae la tabla «primera parada + N s, las demás + L s»). */
-export const HOP_SPLIT_NEXT: readonly number[] | null = [15, 15, 15, 15, 15];
-export const HOP_SPLIT_LATER: readonly number[] | null = [0, 0, 0, 0, 0];
+ *  tiempos de llegada» (su resumen trae la tabla «primera parada + N s, las demás + L s»).
+ *  **Pico de la tarde** (posición 3), medido el 2026-12-16 de 5:40 a 6:10 p. m. (112.602 / 170.013 / 174.212 pronósticos a 1 / 2 / 3
+ *  paradas): los buses van más lentos que lo que dice la app (sin corrección: sesgo −54 / −38 / −52 s, mediana 68 / 65 / 85 s). La mejor
+ *  fila probada es +25 y luego +15: mediana 62 / 64 / 84 s, p90 541 / 664 s, sesgo −29 / −23 / −37 (aún llega antes de lo dicho; la tabla
+ *  no probaba más de +25: subir si la próxima medición lo confirma). Mañana y noche siguen como el valle hasta medirlas. */
+export const HOP_SPLIT_NEXT: readonly number[] | null = [15, 15, 15, 25, 15];
+export const HOP_SPLIT_LATER: readonly number[] | null = [0, 0, 0, 15, 0];
 const MIN_S = 8, MAX_S = 900;
 
 export class HopProfile {
