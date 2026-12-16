@@ -32,3 +32,18 @@ describe("calles para caminar (OpenStreetMap)", () => {
     expect(r.meters).toBeLessThan(230);
   });
 });
+
+describe("archivo OPL de osmium", () => {
+  it("lee vías con coordenadas y etiquetas", async () => {
+    const { writeFileSync, mkdtempSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const { readOpl } = await import("../tools/calles-peatonales");
+    const f = join(mkdtempSync(join(tmpdir(), "opl-")), "v.opl");
+    writeFileSync(f, "w10 v2 dV c1 t2020-01-01T00:00:00Z i1 u Thighway=footway,name=Calle%20%72 Nn1x-74.1y4.65,n2x-74.099y4.65\nw11 v1 dV c1 t2020-01-01T00:00:00Z i1 u T Nn2x-74.099y4.65\n");
+    const { ways, nodes } = await readOpl(f);
+    expect(ways).toHaveLength(1);
+    expect(ways[0]!.tags).toEqual({ highway: "footway", name: "Calle 72" });
+    expect(nodes.get(2)).toEqual({ lon: -74.099, lat: 4.65 });
+  });
+});

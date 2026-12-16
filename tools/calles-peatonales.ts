@@ -5,7 +5,8 @@
  * servidor de OpenStreetMap corta la conexión. Publica en la rama `calles`: `cal_<x>_<y>.json` y `calles-indice.json`.
  * Uso: npx tsx tools/calles-peatonales.ts <carpeta>
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { createReadStream, mkdirSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { WALK_CELL_DEG, encodeWalkCell } from "@transmi/application";
 
@@ -101,7 +102,42 @@ async function overpass(bbox: readonly number[]): Promise<{ elements: (OsmWay | 
   throw err;
 }
 
+/** Un valor de etiqueta del formato OPL de osmium (los caracteres raros vienen como %xx%). */
+const oplText = (v: string) => v.replace(/%([0-9a-f]+)%/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)));
+
+/**
+ * Lee las vías de un archivo OPL con las coordenadas puestas en cada vía (`osmium add-locations-to-ways … | osmium cat -f opl`).
+ * Es el camino normal en GitHub: baja el extracto de Colombia de Geofabrik (copia diaria de OpenStreetMap) en vez de pedirle la ciudad
+ * por pedazos al servidor de consultas, que se satura y corta (así falló el 16-dic).
+ */
+export async function readOpl(file: string): Promise<{ ways: OsmWay[]; nodes: Map<number, { lat: number; lon: number }> }> {
+  const ways: OsmWay[] = [], nodes = new Map<number, { lat: number; lon: number }>();
+  const rl = createInterface({ input: createReadStream(file), crlfDelay: Infinity });
+  for await (const line of rl) {
+    if (!line.startsWith("w")) continue;
+    const f = line.split(" ");
+    const id = Number(f[0]!.slice(1));
+    const T = f.find((x) => x.startsWith("T"))?.slice(1) ?? "", N = f.find((x) => x.startsWith("N"))?.slice(1) ?? "";
+    const tags: Record<string, string> = {};
+    if (T) for (const kv of T.split(",")) { const i = kv.indexOf("="); if (i > 0) tags[oplText(kv.slice(0, i))] = oplText(kv.slice(i + 1)); }
+    const refs: number[] = [];
+    for (const nd of N.split(",")) {
+      const m = /^n(\d+)x(-?[\d.]+)y(-?[\d.]+)$/.exec(nd);
+      if (!m) continue;
+      const nid = Number(m[1]); refs.push(nid);
+      if (!nodes.has(nid)) nodes.set(nid, { lon: Number(m[2]), lat: Number(m[3]) });
+    }
+    if (refs.length >= 2) ways.push({ type: "way", id, nodes: refs, tags });
+  }
+  return { ways, nodes };
+}
+
 async function main() {
+  if (process.env.OPL) {
+    const { ways, nodes } = await readOpl(process.env.OPL);
+    console.log(`archivo OPL: ${ways.length} vías, ${nodes.size} nodos`);
+    return publish(ways, nodes);
+  }
   const [s, w, n, e] = BBOX;
   /** Pedazos de 0,05° (~5,5 km). */
   const STEP = 0.05, parts: number[][] = [];
@@ -120,7 +156,11 @@ async function main() {
     await new Promise((r) => setTimeout(r, 3000));      // con calma: el servidor es de todos
   }
   if (failed > 2) throw new Error(`${failed} pedazos sin respuesta de OpenStreetMap: no se publica una red con huecos`);
-  const { cells, edges } = buildWalkCells([...ways.values()], nodes);
+  publish([...ways.values()], nodes);
+}
+
+function publish(ways: OsmWay[], nodes: Map<number, { lat: number; lon: number }>) {
+  const { cells, edges } = buildWalkCells(ways, nodes);
   mkdirSync(OUT, { recursive: true });
   const index: Record<string, number> = {};
   let bytes = 0;

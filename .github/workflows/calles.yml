@@ -1,6 +1,7 @@
 name: Calles para caminar (OpenStreetMap)
 # Andenes, calles, senderos y puentes peatonales de Bogotá para dibujar las caminatas de «Cómo llegar» por las calles de verdad
-# (tools/calles-peatonales.ts). Se publica en la rama `calles`. Una vez al mes (las calles cambian poco) y a mano.
+# (tools/calles-peatonales.ts). Baja el extracto de Colombia de Geofabrik (copia diaria de OpenStreetMap, ODbL), recorta Bogotá con
+# osmium y publica en la rama `calles`. Una vez al mes (las calles cambian poco) y a mano.
 on:
   workflow_dispatch:
   schedule:
@@ -10,13 +11,22 @@ permissions:
 jobs:
   calles:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: NODE_OPTIONS=--max-old-space-size=6144 npx --yes tsx tools/calles-peatonales.ts dist-calles
+      - run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+      - name: Bogotá desde OpenStreetMap
+        run: |
+          curl -fsSL --retry 4 -o colombia.osm.pbf https://download.geofabrik.de/south-america/colombia-latest.osm.pbf
+          osmium extract -b -74.25,4.45,-73.98,4.85 colombia.osm.pbf -o bogota.osm.pbf
+          osmium tags-filter bogota.osm.pbf w/highway -o vias.osm.pbf
+          osmium add-locations-to-ways vias.osm.pbf -o vias-loc.osm.pbf
+          osmium cat vias-loc.osm.pbf -t way -f opl -o vias.opl
+          wc -l vias.opl
+      - run: OPL=vias.opl NODE_OPTIONS=--max-old-space-size=6144 npx --yes tsx tools/calles-peatonales.ts dist-calles
       - name: Publicar
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
