@@ -43,6 +43,7 @@ Lecciones: no lanzar `deploy-web` a mano justo después de un `push` (se pisan y
 
 ## Utilidades de `tools/`
 - `tools/bus-sprites.ts`: regenera las imágenes de buses de la app. Necesita `esbuild` (viene con Vite) y **Playwright con Chromium** (no es dependencia del repo; en el contenedor de Claude ya está global). Uso: `npx tsx tools/bus-sprites.ts`.
+- `tools/planaudit.ts` (2026-12-16): revisa «Cómo llegar» con la red, el horario, el perfil de tramos y los buses de ahora en 16 viajes por Bogotá; marca caminatas largas, buses que se alejan, esperas raras y compara el tiempo en bus con el horario. Uso: `NODE_USE_ENV_PROXY=1 npx tsx tools/planaudit.ts`.
 - `tools/semaforos.ts`, `tools/seo.ts`: los corre el despliegue de la web. `tools/precision.ts`, `tools/hopstats.ts`, `tools/signalstats.ts`: los corren workflows de medición.
 
 ## Verificación estándar antes de dar algo por terminado

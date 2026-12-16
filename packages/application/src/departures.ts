@@ -47,6 +47,14 @@ export class Departures {
     return e ? { stops: e.stops, off: e.off } : null;
   }
 
+  /** ¿Ese sentido de la ruta pasa por `fromStop` y después por `toStop`? (las claves de sentido del horario no son las del GTFS) */
+  goesTo(routeId: string, direction: string, fromStop: string, toStop: string): boolean {
+    const s = this.data[routeId]?.[direction]?.stops;
+    if (!s) return false;
+    const a = s.indexOf(fromStop);
+    return a >= 0 && s.indexOf(toStop, a + 1) > a;
+  }
+
   /** Última parada del recorrido (su destino). */
   terminusOf(routeId: string, direction: string): string | undefined { const s = this.data[routeId]?.[direction]?.stops; return s?.[s.length - 1]; }
 

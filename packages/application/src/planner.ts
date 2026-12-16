@@ -2,6 +2,7 @@ import { type GeoPoint, type Route, type RouteShape, RoadPath, type SystemType, 
 import { hav } from "./eta";
 import type { TransitState } from "./transit-state";
 import { hopTag } from "./hop-profile";
+import { shapeToward } from "./route-directions";
 import { type StopGroup, searchStopGroups, upcomingAtStop, routesAtStop } from "./queries";
 
 /* ====================================================================================================
@@ -34,7 +35,8 @@ export interface RideLeg {
   kind: "ride"; routeId: string; shortName: string; longName: string; headsign: string; system: SystemType;
   board: StopRef; alight: StopRef; stops: number;
   /** Espera hasta que pase el bus (s) y de dónde sale ese dato. */
-  waitSeconds: number; waitKind: "live" | "estimated";
+  /** De dónde sale la espera: un bus en vivo, la hora del horario programado o un cálculo con la frecuencia. */
+  waitSeconds: number; waitKind: "live" | "schedule" | "estimated";
   departAt: number; arriveAt: number; rideSeconds: number;
   /** Recorrido por la calle entre la parada donde se sube y donde se baja. */
   line: GeoPoint[];
@@ -419,7 +421,7 @@ function build(state: TransitState, ix: Index, live: Live, run: RunResult, k: nu
     for (let q = par.bi + 1; q < par.ai; q++) between.push(stopRef(state, ix, pat.stops[q]!));
     const headway = live.headway.get(pat.routeId) ?? DEFAULT_HEADWAY[pat.route.system];
     rev.push({
-      kind: "ride", routeId: pat.routeId, shortName: pat.route.shortName, longName: pat.route.longName, headsign: pat.shape.headsign, system: pat.route.system,
+      kind: "ride", routeId: pat.routeId, shortName: pat.route.shortName, longName: pat.route.longName, headsign: shapeToward(state, pat.shape), system: pat.route.system,
       board, alight, stops: par.ai - par.bi, waitSeconds: par.wait, waitKind: par.liveWait ? "live" : "estimated",
       departAt: par.dep, arriveAt: par.arr, rideSeconds: par.arr - par.dep, line,
       headwaySeconds: headway, busId: par.bus?.id, busLabel: par.bus?.label, between,
@@ -642,7 +644,10 @@ function planTripCore(state: TransitState, origin: PlanPlace, dest: PlanPlace, o
   }
 
   const score = (x: Itinerary) => x.arriveAt + TRANSFER_PENALTY_S * Math.max(0, x.transfers);
-  let list = [...candidates.values()].sort((a, b) => score(a) - score(b));
+  // la espera del primer bus sin bus en vivo: la hora del horario programado, si la hay (antes, media frecuencia «aprox.»)
+  const withBuses = new Set<string>(); if (live.hasLive) for (const v of state.fleet.values()) withBuses.add(v.routeId);
+  const liveRoute = (id: string) => state.routeFamily(id).some((r) => withBuses.has(r));
+  let list = [...candidates.values()].map((it) => alignToSchedule(state, it, nowMs, liveRoute)).sort((a, b) => score(a) - score(b));
   if (!list.length) return [];
   // quita lo que otra opción supera claramente en todo: llega 5 min antes o más, con menos o igual trasbordos y caminata. Una opción con
   // otros buses que llega un par de minutos después se conserva: es una alternativa real (pedido del dueño: más opciones).
@@ -784,4 +789,63 @@ export function systemsFor(modes: TravelModes): SystemType[] | undefined {
 export function toggleMode(modes: TravelModes, k: TravelMode): TravelModes {
   const next = { ...modes, [k]: !modes[k] };
   return TRAVEL_MODES.some((m) => next[m.key]) ? next : modes;
+}
+
+
+/* ---------- próximos buses de un tramo ---------- */
+
+/** Un bus que puedes tomar en la parada de subida: cuándo pasa y de dónde sale ese dato. */
+export interface LegDeparture { at: number; kind: "live" | "schedule" | "estimated"; busId?: string; label?: string }
+
+/** El sentido de la ruta que va de la parada de subida a la de bajada (el que lleva el tramo). */
+function legDirection(state: TransitState, leg: RideLeg): string | undefined {
+  for (const sh of state.network.shapes.get(leg.routeId) ?? []) {
+    const a = sh.stopIds.indexOf(leg.board.id), b = sh.stopIds.lastIndexOf(leg.alight.id);
+    if (a >= 0 && b > a) return sh.direction;
+  }
+  return undefined;
+}
+
+/** Las horas programadas de la ruta por la parada de subida desde `fromSec` (segundos desde 1970). */
+function scheduledAt(state: TransitState, leg: RideLeg, fromSec: number, nowMs: number, n: number): number[] {
+  if (!state.departures.size) return [];
+  const day = state.serviceEnds.dayAt(nowMs), base = nowMs / 1000 - day.secs;
+  const rows = state.departures.nextAt(leg.board.id, day.type, fromSec - base, n + 2).filter((r) => r.routeId === leg.routeId && state.departures.goesTo(r.routeId, r.direction, leg.board.id, leg.alight.id));
+  return rows.flatMap((r) => r.times.map((t) => base + t)).filter((t) => t >= fromSec).sort((a, b) => a - b).slice(0, n);
+}
+
+/** Los próximos `n` buses que puedes tomar en el tramo: los que vienen en vivo hacia la parada (desde que llegas a ella), y si no hay
+ *  o no alcanzan, las horas del horario programado; sin horario, cada cuánto pasa. Es lo que se muestra como «llega en 4 min, luego 12 y 20». */
+export function nextDepartures(state: TransitState, leg: RideLeg, nowMs: number, n = 3): LegDeparture[] {
+  const nowSec = nowMs / 1000, reach = Math.max(nowSec, leg.departAt - leg.waitSeconds);
+  const out: LegDeparture[] = [];
+  if (state.fleet.size >= 50) {
+    const dir = legDirection(state, leg);
+    for (const row of upcomingAtStop(state, leg.board.id, nowSec, n + 1)) {
+      if (row.route.id !== leg.routeId || (dir != null && row.direction !== dir)) continue;
+      for (const b of row.buses) if (b.etaAt >= reach - 20) out.push({ at: Math.max(b.etaAt, nowSec), kind: "live", busId: b.vehicle.id, label: b.vehicle.plate || b.vehicle.label });
+    }
+  }
+  out.sort((a, b) => a.at - b.at);
+  if (out.length < n) {
+    const after = out.length ? out[out.length - 1]!.at + 60 : reach;
+    for (const t of scheduledAt(state, leg, after, nowMs, n - out.length)) out.push({ at: t, kind: "schedule" });
+  }
+  if (!out.length) out.push({ at: leg.departAt, kind: leg.waitKind });
+  while (out.length < n && leg.headwaySeconds > 0 && leg.headwaySeconds <= 1800) out.push({ at: out[out.length - 1]!.at + leg.headwaySeconds, kind: "estimated" });
+  return out.slice(0, n);
+}
+
+/** Si el primer bus del viaje no viene en vivo, su espera sale del horario programado: el viaje se corre a esa hora (subir en la
+ *  próxima salida programada en vez de «media frecuencia»). Los tramos siguientes se corren lo mismo. */
+function alignToSchedule(state: TransitState, it: Itinerary, nowMs: number, liveRoute: (routeId: string) => boolean): Itinerary {
+  const i = it.legs.findIndex((l) => l.kind === "ride");
+  const r = it.legs[i] as RideLeg | undefined;
+  if (!r || r.waitKind !== "estimated" || liveRoute(r.routeId)) return it;
+  const reach = r.departAt - r.waitSeconds;
+  const t = scheduledAt(state, r, reach, nowMs, 1)[0];
+  if (t == null || t - reach > Math.max(1800, 2 * r.headwaySeconds)) return it;
+  const d = t - r.departAt;
+  const legs = it.legs.map((l, j) => (l.kind !== "ride" || j < i ? l : j === i ? { ...l, departAt: t, arriveAt: l.arriveAt + d, waitSeconds: t - reach, waitKind: "schedule" as const } : { ...l, departAt: l.departAt + d, arriveAt: l.arriveAt + d }));
+  return { ...it, legs, arriveAt: it.arriveAt + d, seconds: it.seconds + d, waitSeconds: it.waitSeconds + d };
 }

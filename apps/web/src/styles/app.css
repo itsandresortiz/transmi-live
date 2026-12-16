@@ -448,3 +448,6 @@ button.stat:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){.roll .rc{animation:none}}
 
 .tsub.ttp{font-weight:600;color:var(--fg);margin-top:2px}
+.tnext{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.4}.tnext b{color:var(--fg);font-weight:700}.tnext b.live{color:var(--ok,#1a9d5b)}
+.tnext .tnh{font-size:14px;font-weight:650;color:var(--fg)}.tnext.sm{margin-top:2px}
+.steps-h{list-style:none;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:2px 0 4px}

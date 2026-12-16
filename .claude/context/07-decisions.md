@@ -2,6 +2,10 @@
 
 Formato: **Decisión** · contexto · alternativa descartada · por qué. (Más nuevas arriba.)
 
+## 2026-12
+- **2026-12-16 · «Cómo llegar» sin bus en vivo: la espera sale del horario programado.** Contexto: el dueño quiere ver «llega en 9 min» como en otra app. Alternativa descartada: seguir con media frecuencia («aprox.»), que no dice cuándo pasa. Por qué: el horario del GTFS da la hora exacta programada y sus tiempos en bus cuadran con nuestro cálculo; se rotula «según horario» (nunca «en vivo»). Con datos en vivo, una ruta con buses reportando no usa el horario (sus buses mandan).
+- **2026-12-16 · Mapa de «Cómo llegar» en la app dentro de la lista (250 pt), no a pantalla completa con hoja.** Contexto: la captura de referencia es un mapa grande con hoja encima. Alternativa descartada: rehacer la pestaña como mapa + hoja deslizable (mucho cambio sin poder probar en teléfono). Por qué: reusa el `TransitMap compact trip` ya probado en «Seguir este viaje»; si el dueño lo quiere a pantalla completa, es el siguiente paso.
+
 ## 2026-11
 - **2026-11-30 · Portal Suba: mover la plataforma (una sola parada) en vez de partirla en «llegada» y «salida».** Contexto: cada número lo usan la ruta que llega y la que sale (C19/F19 en T4). Alternativa descartada: una parada nueva para la salida (rompe la «última parada» que reporta TransMilenio). Por qué: la gente la busca para subir; la ruta que llega sigue la vuelta del portal hasta ahí y sus tiempos siguen saliendo.
 - **2026-11-28 · Bus adelantado: espera solo en su propia parada, 120 m / 250 m.** Contexto: el dueño quería ver los buses detenidos en las estaciones, pero solo en las suyas. Alternativa descartada: 150/350 (68 % del tiempo detenido en parada, pero error 115,6 m y quietos peor: 140 m) y no rodar (54 %, 113,3 m). Por qué: 120/250 da 63 % con apenas +1,4 m de error mediano y el sesgo baja de −9 a −3 m.

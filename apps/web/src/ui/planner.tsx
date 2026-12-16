@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
-import { type Itinerary, type Leg, type PlanPlace, type RideLeg, type WalkLeg, diagnosePlan, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf, TRAVEL_MODES } from "@transmi/application";
+import { type Itinerary, type Leg, type PlanPlace, type RideLeg, type WalkLeg, type LegDeparture, diagnosePlan, nextDepartures, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf, TRAVEL_MODES } from "@transmi/application";
 import { usePlaceIndex } from "./lugaresOficiales";
 import { SYSTEM_LABEL } from "@transmi/domain";
 import { transit } from "../composition-root";
@@ -305,6 +305,29 @@ function Bar({ it, th }: { it: Itinerary; th: MapTheme }) {
   return <div className="tbar" aria-hidden="true">{parts.map((x, i) => <i key={i} className={x.wait ? "wait" : ""} style={{ width: `${(x.w / total) * 100}%`, background: x.c }} />)}</div>;
 }
 
+/** «G509 hacia San Bernardino» y cuándo pasa: «llega en 4 min 10 s» en vivo (la cuenta avanza cada segundo), «llega en 9 min» según el
+ *  horario, y los dos siguientes. */
+function NextBus({ leg, nowS, compact = false }: { leg: RideLeg; nowS: number; compact?: boolean }) {
+  const slot = Math.floor(nowS / 15);
+  const deps = useMemo(() => nextDepartures(transit, leg, nowS * 1000, 3), [leg, slot]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const d0 = deps[0];
+  if (!d0) return null;
+  const later = deps.slice(1).map((d) => Math.max(1, Math.round((d.at - nowS) / 60)));
+  const laterNote = deps.slice(1).every((d) => d.kind === "live") ? "" : deps.slice(1).some((d) => d.kind === "schedule") ? " (horario)" : " (aprox.)";
+  return (
+    <div className={`tnext${compact ? " sm" : ""}`}>
+      {!compact && <div className="tnh">{leg.shortName}{leg.headsign ? ` hacia ${leg.headsign}` : ""}</div>}
+      <div>
+        {d0.kind === "live" ? <b className="live">{d0.busId === leg.busId && leg.busLabel ? `El bus ${leg.busLabel} ` : ""}{liveLine({ ...leg, departAt: d0.at }, nowS)}</b>
+          : <b>{d0.at - nowS < 60 ? "sale ya" : `llega en ${Math.round((d0.at - nowS) / 60)} min`}</b>}
+        <span className={d0.kind === "live" ? "live" : ""}> {departureNote(d0)}</span>
+      </div>
+      {later.length > 0 && <div className="tnl">Luego en {later.length === 2 ? `${later[0]} y ${later[1]}` : later[0]} min{laterNote}</div>}
+    </div>
+  );
+}
+const departureNote = (d: LegDeparture) => (d.kind === "live" ? "· en vivo" : d.kind === "schedule" ? `· según horario (${hm(d.at)})` : "· aprox.");
+
 /** «llega en 3 min 20 s (en vivo)»: la cuenta regresiva avanza sola cada segundo. */
 function liveLine(l: RideLeg, nowS: number): string {
   const e = etaText(l.departAt, nowS);
@@ -336,9 +359,9 @@ function Card({ it, i, on, th, act, select, nowS }: { it: Itinerary; i: number; 
         <Chain it={it} th={th} />
         <Bar it={it} th={th} />
         <div className="tsub">
-          {onlyWalk ? `Caminando · ${meters(it.walkMeters)}` : <>{transfersText(it.transfers)} · caminas {meters(it.walkMeters)}</>}
-          {first && <> · <span className={first.waitKind === "live" ? "live" : ""}>{first.waitKind === "live" ? `${first.shortName} ${liveLine(first, nowS)} (en vivo)` : `${first.shortName} pasa cada ~${mins(first.headwaySeconds)} min`}</span></>}
+          {onlyWalk ? `Caminando · ${meters(it.walkMeters)}` : <>{transfersText(it.transfers)} · {meters(it.walkMeters)} a pie</>}
         </div>
+        {first && <NextBus leg={first} nowS={nowS} />}
         {/* dónde se cambia de bus, sin tener que abrir la opción */}
         {(() => { const tps = transfersOf(transit, it); return tps.length ? <div className="tsub ttp">⇄ Trasbordo en {tps.map((t) => (t.boardStation !== t.station ? `${t.station} (sigue en ${t.boardStation})` : t.station)).join(" y en ")}</div> : null; })()}
       </button>
@@ -351,6 +374,7 @@ function Steps({ it, th, act, nowS }: { it: Itinerary; th: MapTheme; act: Action
   const setTab = useUi((u) => u.setTab);
   return (
     <ol className="steps" aria-label="Pasos del viaje">
+      <li className="steps-h" aria-hidden="true">Paso a paso</li>
       {it.legs.map((l, i) => isWalk(l) ? (
         <li key={i} className="step walk">
           <span className="sico"><Walk /></span>
@@ -360,11 +384,10 @@ function Steps({ it, th, act, nowS }: { it: Itinerary; th: MapTheme; act: Action
         <li key={i} className="step ride" style={{ ["--c" as string]: routeBadgeColor(th, transit.routeById(l.routeId), l.system) }}>
           <span className="rb sm">{l.shortName}</span>
           <div>
-            <b>{l.headsign ? `Hacia ${l.headsign}` : `${SYSTEM_LABEL[l.system]} ${l.shortName}`}</b>
+            <b>{l.headsign ? `${l.shortName} hacia ${l.headsign}` : `${SYSTEM_LABEL[l.system]} ${l.shortName}`}</b>
             <div className="sd">Sube en <b>{l.board.name}</b></div>
-            <div className="sd">{l.waitKind === "live"
-              ? <span className="live">El bus{l.busLabel ? ` ${l.busLabel}` : ""} {liveLine(l, nowS)} (en vivo)</span>
-              : <>Pasa cada ~{mins(l.headwaySeconds)} min · espera aprox. {durText(l.waitSeconds)}</>}</div>
+            {i === it.legs.findIndex(isRide) ? <NextBus leg={l} nowS={nowS} compact />
+              : <div className="sd">Pasa cada ~{mins(l.headwaySeconds)} min · espera aprox. {durText(l.waitSeconds)}</div>}
             <div className="sd">{l.stops} {l.stops === 1 ? "parada" : "paradas"} · {durText(l.rideSeconds)}</div>
             {l.between.length > 0 && (
               <details className="via"><summary>Ver las {l.between.length} {l.between.length === 1 ? "parada intermedia" : "paradas intermedias"}</summary>

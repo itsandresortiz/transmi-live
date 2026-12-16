@@ -6,18 +6,20 @@ import { router, useIsFocused } from "expo-router";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { SymbolView } from "@/ui/Symbol";
 import * as Haptics from "expo-haptics";
-import { TRAVEL_MODES, type Itinerary, type PlanPlace, type PlanSort, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf } from "@transmi/application";
+import { TRAVEL_MODES, type Itinerary, type LegDeparture, type PlanPlace, type PlanSort, type RideLeg, type TransferPoint, nextDepartures, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf, tripGeometry } from "@transmi/application";
+import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
+import { placeText } from "@/trip";
+import { Eta } from "@/ui/Eta";
 import { usePlaceIndex } from "@/lugaresOficiales";
 import { SYSTEM_LABEL } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { geocode } from "@/geocode";
 import { locateMe } from "@/location";
 import { useNow, useTransitVersion } from "@/hooks";
-import { etaText } from "@/format";
 import { durText, hm, isRide, isWalk, meters, mins, transfersText } from "@/planner/format";
 import { nowMode, sorted, usePlanner, type When } from "@/planner/store";
 import { useSaved } from "@/favorites";
-import { Card, Chip, PrimaryButton, Tap, PAGE } from "@/ui/kit";
+import { Card, Chip, PrimaryButton, RoundButton, Tap, PAGE } from "@/ui/kit";
 import { TripBanner } from "@/ui/TripBanner";
 import { allowAlerts } from "@/notify";
 import { tipOnce } from "@/tips";
@@ -248,7 +250,8 @@ function Results() {
   );
   return (
     <>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.chips, { paddingHorizontal: space[5] }]}>
+      {list[p.sel] ? <TripMap it={list[p.sel]!} /> : null}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.chips, { paddingHorizontal: space[5], marginTop: space[3] }]}>
         {SORTS.map(([k, l]) => <Chip key={k} label={l} selected={p.sortBy === k} onPress={() => p.setSort(k)} />)}
       </ScrollView>
       <View style={[styles.pad, { gap: space[3], marginTop: space[3] }]}>
@@ -259,6 +262,51 @@ function Results() {
     </>
   );
 }
+
+/** El mapa de la opción elegida: por dónde caminas (punteado), cada bus con su recorrido, dónde subes y bajas, y los buses de esas
+ *  rutas en vivo. Se vuelve a encuadrar solo si cambia el viaje (no cada vez que se recalculan los tiempos). */
+function TripMap({ it }: { it: Itinerary }) {
+  const c = useColors();
+  const map = useRef<TransitMapHandle>(null);
+  const focused = useIsFocused();
+  const shape = it.legs.map((l) => (isRide(l) ? `${l.routeId}:${l.board.id}>${l.alight.id}` : "w")).join("|");
+  const version = transit.network.shapes.size;
+  const geo = useMemo(() => tripGeometry(transit, it, placeText), [shape, version]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const routeIds = useMemo(() => it.legs.flatMap((l) => (isRide(l) ? [l.routeId] : [])), [shape]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const fit = () => { const pts = geo.legs.flatMap((l) => l.line); if (pts.length > 1) map.current?.fit(pts, 36, 0); };
+  useEffect(() => { const t = setTimeout(fit, 450); return () => clearTimeout(t); }, [geo]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <View style={[styles.map, { backgroundColor: c.cardAlt }]}>
+      <TransitMap ref={map} compact active={focused} trip={geo} onlyRoutes={routeIds} showSignals={false} attributionPosition={{ bottom: 6, left: 8 }}
+        onBus={(bid) => router.push({ pathname: "/bus/[id]", params: { id: bid } })} onStop={(sid) => router.push({ pathname: "/stop/[id]", params: { id: sid } })} />
+      <View style={styles.mapBtn}><RoundButton symbol="viewfinder" label="Encuadrar el viaje en el mapa" onPress={fit} size={40} light /></View>
+    </View>
+  );
+}
+
+/** «G509 hacia San Bernardino» y cuándo pasa: «llega en 4 min 10 s» en vivo, «llega en 9 min» según el horario, y los siguientes. */
+function NextBus({ leg, now, compact = false }: { leg: RideLeg; now: number; compact?: boolean }) {
+  const c = useColors();
+  const deps = useMemo(() => nextDepartures(transit, leg, now * 1000, 3), [leg, Math.floor(now / 15)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const d0 = deps[0];
+  if (!d0) return null;
+  const live = d0.kind === "live";
+  const later = deps.slice(1).map((d) => Math.max(1, Math.round((d.at - now) / 60)));
+  const laterText = later.length ? `Luego en ${later.length === 2 ? `${later[0]} y ${later[1]}` : later[0]} min${deps.slice(1).every((d) => d.kind === "live") ? "" : deps.slice(1).some((d) => d.kind === "schedule") ? " (horario)" : " (aprox.)"}` : "";
+  const tone = live ? "#16a34a" : c.muted;
+  return (
+    <View style={{ marginTop: compact ? 0 : space[2], gap: 2 }}>
+      {!compact ? <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{leg.shortName}{leg.headsign ? ` hacia ${leg.headsign}` : ""}</Text> : null}
+      <View style={styles.nextRow}>
+        {live ? <Eta at={d0.at} format={(t) => (t === "llegando" ? "ya está llegando" : `llega en ${t}`)} style={[type.caption, { color: tone, fontWeight: "700" }]} />
+          : <Text style={[type.caption, { color: c.text, fontWeight: "700" }]}>{d0.at - now < 60 ? "sale ya" : `llega en ${Math.round((d0.at - now) / 60)} min`}</Text>}
+        <Text style={[type.caption, { color: tone }]}>{departureNote(d0)}</Text>
+      </View>
+      {laterText ? <Text style={[type.caption, { color: c.muted }]}>{laterText}</Text> : null}
+    </View>
+  );
+}
+const departureNote = (d: LegDeparture) => (d.kind === "live" ? "· en vivo" : d.kind === "schedule" ? `· según horario (${hm(d.at)})` : "· aprox.");
 
 /** El paso del trasbordo: en qué estación, de qué vagón a cuál, cuánto caminas y qué bus tomas. */
 function TransferRow({ t }: { t: TransferPoint }) {
@@ -307,9 +355,9 @@ function TripCard({ it, open, onPress, now }: { it: Itinerary; open: boolean; on
           </View>
         </View>
         <Text style={[type.caption, { color: c.muted, marginTop: space[2] }]}>
-          {first ? `${transfersText(it.transfers)} · caminas ${meters(it.walkMeters)}` : `Caminando · ${meters(it.walkMeters)}`}
-          {first && first.waitKind === "live" ? ` · ${first.shortName} llega en ${etaText(first.departAt, now)} (en vivo)` : ""}
+          {first ? `${transfersText(it.transfers)} · ${meters(it.walkMeters)} a pie` : `Caminando · ${meters(it.walkMeters)}`}
         </Text>
+        {first ? <NextBus leg={first} now={now} /> : null}
         {tps.length ? (
           <View style={styles.tpLine}>
             <SymbolView name="arrow.triangle.swap" tintColor={c.accent} size={14} />
@@ -318,6 +366,7 @@ function TripCard({ it, open, onPress, now }: { it: Itinerary; open: boolean; on
         ) : null}
         {open ? (
           <View style={{ marginTop: space[3], gap: space[3] }}>
+            <Text style={[type.eyebrow, { color: c.muted, marginTop: space[1] }]} accessibilityRole="header">PASO A PASO</Text>
             {it.legs.map((l, i) => isWalk(l) ? (
               // la caminata entre dos buses es el trasbordo: se dice dónde y entre qué vagones
               tpAt.get(i + 1) ? <TransferRow key={i} t={tpAt.get(i + 1)!} /> :
@@ -328,9 +377,9 @@ function TripCard({ it, open, onPress, now }: { it: Itinerary; open: boolean; on
               <Tap onPress={() => router.push({ pathname: "/stop/[id]", params: { id: l.board.id, route: l.routeId } })} accessibilityRole="button" accessibilityLabel={`Ver el bus ${l.shortName} en vivo y sus paradas`} style={styles.step}>
                 {transit.routeById(l.routeId) ? <RouteBadge route={transit.routeById(l.routeId)!} /> : null}
                 <View style={{ flex: 1 }}>
-                  <Text style={[type.headline, { color: c.text }]}>{l.headsign ? `Hacia ${l.headsign}` : `${SYSTEM_LABEL[l.system]} ${l.shortName}`}</Text>
+                  <Text style={[type.headline, { color: c.text }]}>{l.headsign ? `${l.shortName} hacia ${l.headsign}` : `${SYSTEM_LABEL[l.system]} ${l.shortName}`}</Text>
                   <Text style={[type.caption, { color: c.muted }]}>Sube en {l.board.name}</Text>
-                  <Text style={[type.caption, { color: c.muted }]}>{l.waitKind === "live" ? `El bus llega en ${etaText(l.departAt, now)} (en vivo)` : `Pasa cada ~${mins(l.headwaySeconds)} min · espera aprox. ${durText(l.waitSeconds)}`}</Text>
+                  {i === it.legs.findIndex(isRide) ? <NextBus leg={l} now={now} compact /> : <Text style={[type.caption, { color: c.muted }]}>Pasa cada ~{mins(l.headwaySeconds)} min · espera aprox. {durText(l.waitSeconds)}</Text>}
                   <Text style={[type.caption, { color: c.muted }]}>{l.stops} {l.stops === 1 ? "parada" : "paradas"} · {durText(l.rideSeconds)}</Text>
                   <Text style={[type.caption, { color: c.muted }]}>Baja en {l.alight.name}</Text>
                   {l.lowFrequency ? <Text style={[type.caption, { color: "#d97706" }]}>Pasa con poca frecuencia (cada ~{mins(l.headwaySeconds)} min).</Text> : null}
@@ -370,6 +419,9 @@ const styles = StyleSheet.create({
   walk: { flexDirection: "row", alignItems: "center", gap: 2 },
   step: { flexDirection: "row", alignItems: "flex-start", gap: space[3] },
   tpLine: { flexDirection: "row", alignItems: "center", gap: space[2], marginTop: space[1] },
+  map: { height: 250, marginHorizontal: space[5], marginTop: space[3], borderRadius: radius.lg, borderCurve: "continuous", overflow: "hidden" },
+  mapBtn: { position: "absolute", right: 10, bottom: 10 },
+  nextRow: { flexDirection: "row", alignItems: "center", gap: space[1], flexWrap: "wrap" },
   tpRow: { flexDirection: "row", alignItems: "flex-start", gap: space[3], padding: space[3], borderRadius: radius.md, borderCurve: "continuous" },
 });
 
