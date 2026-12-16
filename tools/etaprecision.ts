@@ -201,7 +201,7 @@ function summary(by: Map<number, { sum: { base: number; printed: number; truth: 
   }
   // corrección aparte: N s a la próxima parada, L s a las demás
   console.log("\nprimera parada + N s, las demás + L s (mediana del error a 1 / 2 / 3 paradas; p90 a 1 / 2 / 3):");
-  const NEXT = [0, 5, 10, 15, 20, 25, 30], LATER = [-10, -5, 0, 5, 10, 15];
+  const NEXT = [0, 10, 15, 20, 25, 30, 40, 50], LATER = [-5, 0, 5, 10, 15, 20, 30];      // en pico los buses van más lentos: hace falta probar más de +30
   for (const n of NEXT) for (const l of LATER) {
     const e = AWAY.map((k) => at(k).map((x) => x.base + (k === 1 ? n : l) - x.truth));
     console.log(`   +${String(n).padStart(2)} / ${(l >= 0 ? "+" : "") + l}`.padEnd(14) + `mediana ${e.map((a) => fin(pct(a.map(Math.abs), 0.5)).padStart(3)).join(" / ")} · p90 ${e.map((a) => fin(pct(a.map(Math.abs), 0.9)).padStart(4)).join(" / ")} · sesgo ${e.map((a) => fin(pct(a, 0.5)).padStart(4)).join(" / ")}`);
