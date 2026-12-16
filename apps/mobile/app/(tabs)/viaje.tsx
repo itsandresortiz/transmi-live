@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { downText } from "@/lastService";
-import { ActivityIndicator, Keyboard, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { ActivityIndicator, Keyboard, PanResponder, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { StatusBar } from "expo-status-bar";
+import { useAccessibility } from "@/accessibility";
+import { FeedStatus } from "@/ui/FeedStatus";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useIsFocused } from "expo-router";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { SymbolView } from "@/ui/Symbol";
@@ -25,7 +29,7 @@ import { allowAlerts } from "@/notify";
 import { tipOnce } from "@/tips";
 import { useTrip } from "@/trip";
 import { RouteBadge } from "@/ui/RouteBadge";
-import { SYSTEM_COLOR, radius, space, type, useColors } from "@/ui/theme";
+import { SYSTEM_COLOR, lift, radius, space, type, useColors } from "@/ui/theme";
 
 type Field = "origin" | "dest";
 const SORTS: [PlanSort, string][] = [["mejor", "Mejor"], ["rapida", "Más rápida"], ["trasbordos", "Menos trasbordos"], ["caminata", "Menos caminata"]];
@@ -89,10 +93,25 @@ export default function Viaje() {
   const leave = (f: Field) => () => { if (!text.trim() && !saveAs) setEditing((e) => (e === f ? null : e)); };
   const typeIn = (f: Field) => (t: string) => { if (editing !== f) setEditing(f); setText(t); };
 
+  // la opción que se ve en el mapa
+  const selected = !editing && p.dest ? sorted(p.results, p.sortBy)[p.sel] : undefined;
+  const sheet = useSheet(editing ? 2 : null);
+  const insets = useSafeAreaInsets();
+
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: c.bg }]} edges={["top"]}>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[PAGE, { paddingBottom: space[10] * 3 }]}>
-        <Text style={[type.largeTitle, styles.title, { color: c.text }]} accessibilityRole="header">¿Cómo llegar?</Text>
+    <View style={[styles.screen, { backgroundColor: c.bg }]}>
+      {tabFocused ? <StatusBar style={c.dark ? "light" : "dark"} /> : null}
+      <PlanMap it={selected ?? null} bottom={sheet.height} />
+      <View pointerEvents="none" style={[styles.feed, { top: insets.top + space[2] }]}><FeedStatus light /></View>
+      <Animated.View style={[styles.sheet, { backgroundColor: c.bg }, sheet.style]}>
+        <View {...sheet.pan} style={styles.grab} accessible accessibilityRole="adjustable" accessibilityLabel="Tamaño de la lista"
+          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={(e) => sheet.step(e.nativeEvent.actionName === "increment" ? 1 : -1)}>
+          <Tap onPress={() => sheet.step(sheet.snap === 2 ? -2 : 1)} accessibilityLabel={sheet.snap === 2 ? "Bajar la lista para ver el mapa" : "Subir la lista"} style={styles.grabTap}>
+            <View style={[styles.handle, { backgroundColor: c.line }]} />
+          </Tap>
+        </View>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[PAGE, { paddingTop: 0, paddingBottom: insets.bottom + space[10] * 3 }]}>
+        <Text style={[type.headline, styles.title, { color: c.text }]} accessibilityRole="header">¿Cómo llegar?</Text>
         <View style={{ paddingHorizontal: space[5] }}><TripBanner /></View>
         {saveAs ? (
           <View style={styles.pad}>
@@ -144,7 +163,68 @@ export default function Viaje() {
           </View>
         )}
       </ScrollView>
-    </SafeAreaView>
+      </Animated.View>
+    </View>
+  );
+}
+
+/** Alturas de la hoja sobre el mapa: baja (se ve el viaje), media y alta (al escribir). Se arrastra desde la manija o se toca. */
+function useSheet(force: 0 | 1 | 2 | null) {
+  const { height: H } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { reduceMotion } = useAccessibility();
+  const snaps = useMemo(() => [Math.round(H * 0.36), Math.round(H * 0.58), Math.round(H - insets.top - space[8])], [H, insets.top]);
+  const [snap, setSnap] = useState<0 | 1 | 2>(1);
+  const h = useSharedValue(snaps[1]!);
+  const go = (i: 0 | 1 | 2) => {
+    setSnap(i);
+    h.value = reduceMotion ? withTiming(snaps[i]!, { duration: 0 }) : withSpring(snaps[i]!, { damping: 22, stiffness: 220, mass: 0.8 });
+  };
+  useEffect(() => { if (force != null) go(force); else if (snap === 2) go(1); }, [force]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { go(snap); }, [snaps]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const start = useRef(0);
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+    onPanResponderGrant: () => { start.current = h.value; },
+    onPanResponderMove: (_, g) => { h.value = Math.max(snaps[0]! - 40, Math.min(snaps[2]!, start.current - g.dy)); },
+    onPanResponderRelease: (_, g) => {
+      const target = h.value - g.vy * 180;      // un tirón rápido llega a la siguiente altura
+      let best: 0 | 1 | 2 = 0;
+      snaps.forEach((v, i) => { if (Math.abs(v - target) < Math.abs(snaps[best]! - target)) best = i as 0 | 1 | 2; });
+      if (best < 2) Keyboard.dismiss();
+      go(best);
+    },
+  }), [snaps]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ height: h.value }));
+  return { snap, height: snaps[snap]!, style, pan: pan.panHandlers, step: (d: number) => go(Math.max(0, Math.min(2, snap + d)) as 0 | 1 | 2) };
+}
+
+/** El mapa a pantalla completa detrás de la hoja: el viaje elegido (caminata punteada, recorrido de cada bus, dónde subir y bajar y los
+ *  buses de esas rutas en vivo), encuadrado en la parte que deja libre la hoja. */
+function PlanMap({ it, bottom }: { it: Itinerary | null; bottom: number }) {
+  const map = useRef<TransitMapHandle>(null);
+  const focused = useIsFocused();
+  const insets = useSafeAreaInsets();
+  const shape = it ? it.legs.map((l) => (isRide(l) ? `${l.routeId}:${l.board.id}>${l.alight.id}` : "w")).join("|") : "";
+  const version = transit.network.shapes.size;
+  const geo = useMemo(() => (it ? tripGeometry(transit, it, placeText) : null), [shape, version]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const routeIds = useMemo(() => (it ? it.legs.flatMap((l) => (isRide(l) ? [l.routeId] : [])) : []), [shape]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const { height: H } = useWindowDimensions();
+  const located = useRef(false);
+  const fit = (manual = false) => {
+    // con la hoja alta casi no queda mapa: un margen más grande que el mapa mismo no es un encuadre válido (no se intenta)
+    if (bottom > H * 0.7) return;
+    const pts = geo ? geo.legs.flatMap((l) => l.line) : [];
+    if (pts.length > 1) map.current?.fit(pts, 56, bottom - insets.bottom);
+    else if (manual || !located.current) { located.current = true; void locateMe().then((m) => { if (m) map.current?.flyTo(m.lat, m.lon, 14.5); }).catch(() => undefined); }
+  };
+  useEffect(() => { const t = setTimeout(fit, 450); return () => clearTimeout(t); }, [geo, bottom]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <TransitMap ref={map} compact active={focused} trip={geo} onlyRoutes={geo ? routeIds : []} showSignals={false} attributionPosition={{ top: insets.top + 56, left: 8 }}
+        onBus={(bid) => router.push({ pathname: "/bus/[id]", params: { id: bid } })} onStop={(sid) => router.push({ pathname: "/stop/[id]", params: { id: sid } })} />
+      <View style={[styles.mapBtn, { bottom: bottom + space[3] }]}><RoundButton symbol={geo ? "viewfinder" : "location.fill"} label={geo ? "Encuadrar el viaje en el mapa" : "Ir a mi ubicación"} onPress={() => fit(true)} size={44} light /></View>
+    </>
   );
 }
 
@@ -250,7 +330,6 @@ function Results() {
   );
   return (
     <>
-      {list[p.sel] ? <TripMap it={list[p.sel]!} /> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.chips, { paddingHorizontal: space[5], marginTop: space[3] }]}>
         {SORTS.map(([k, l]) => <Chip key={k} label={l} selected={p.sortBy === k} onPress={() => p.setSort(k)} />)}
       </ScrollView>
@@ -260,27 +339,6 @@ function Results() {
         <Text style={[type.caption, { color: c.muted }]}>Tiempos estimados con los buses en vivo o el horario; pueden cambiar. Caminatas en línea recta con un margen por las calles.</Text>
       </View>
     </>
-  );
-}
-
-/** El mapa de la opción elegida: por dónde caminas (punteado), cada bus con su recorrido, dónde subes y bajas, y los buses de esas
- *  rutas en vivo. Se vuelve a encuadrar solo si cambia el viaje (no cada vez que se recalculan los tiempos). */
-function TripMap({ it }: { it: Itinerary }) {
-  const c = useColors();
-  const map = useRef<TransitMapHandle>(null);
-  const focused = useIsFocused();
-  const shape = it.legs.map((l) => (isRide(l) ? `${l.routeId}:${l.board.id}>${l.alight.id}` : "w")).join("|");
-  const version = transit.network.shapes.size;
-  const geo = useMemo(() => tripGeometry(transit, it, placeText), [shape, version]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const routeIds = useMemo(() => it.legs.flatMap((l) => (isRide(l) ? [l.routeId] : [])), [shape]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const fit = () => { const pts = geo.legs.flatMap((l) => l.line); if (pts.length > 1) map.current?.fit(pts, 36, 0); };
-  useEffect(() => { const t = setTimeout(fit, 450); return () => clearTimeout(t); }, [geo]);   // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <View style={[styles.map, { backgroundColor: c.cardAlt }]}>
-      <TransitMap ref={map} compact active={focused} trip={geo} onlyRoutes={routeIds} showSignals={false} attributionPosition={{ bottom: 6, left: 8 }}
-        onBus={(bid) => router.push({ pathname: "/bus/[id]", params: { id: bid } })} onStop={(sid) => router.push({ pathname: "/stop/[id]", params: { id: sid } })} />
-      <View style={styles.mapBtn}><RoundButton symbol="viewfinder" label="Encuadrar el viaje en el mapa" onPress={fit} size={40} light /></View>
-    </View>
   );
 }
 
@@ -399,7 +457,7 @@ function TripCard({ it, open, onPress, now }: { it: Itinerary; open: boolean; on
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  title: { paddingHorizontal: space[5], paddingTop: space[2], marginBottom: space[4] },
+  title: { paddingHorizontal: space[5], marginBottom: space[2] },
   pad: { paddingHorizontal: space[5], marginTop: space[3] },
   fields: { padding: 0, paddingVertical: space[2] },
   field: { flexDirection: "row", alignItems: "center", gap: space[3], paddingHorizontal: space[4], paddingVertical: space[2] },
@@ -419,8 +477,12 @@ const styles = StyleSheet.create({
   walk: { flexDirection: "row", alignItems: "center", gap: 2 },
   step: { flexDirection: "row", alignItems: "flex-start", gap: space[3] },
   tpLine: { flexDirection: "row", alignItems: "center", gap: space[2], marginTop: space[1] },
-  map: { height: 250, marginHorizontal: space[5], marginTop: space[3], borderRadius: radius.lg, borderCurve: "continuous", overflow: "hidden" },
-  mapBtn: { position: "absolute", right: 10, bottom: 10 },
+  sheet: { position: "absolute", left: 0, right: 0, bottom: 0, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderCurve: "continuous", ...lift(-2, 16, 0.18) },
+  grab: { alignItems: "center", paddingTop: space[2], paddingBottom: space[1] },
+  grabTap: { paddingHorizontal: space[8], paddingVertical: space[2] },
+  handle: { width: 40, height: 5, borderRadius: 3 },
+  feed: { position: "absolute", left: space[4], right: space[4], alignItems: "flex-start" },
+  mapBtn: { position: "absolute", right: space[4] },
   nextRow: { flexDirection: "row", alignItems: "center", gap: space[1], flexWrap: "wrap" },
   tpRow: { flexDirection: "row", alignItems: "flex-start", gap: space[3], padding: space[3], borderRadius: radius.md, borderCurve: "continuous" },
 });
