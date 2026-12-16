@@ -1,3 +1,4 @@
+import { durText, hm, metersText as meters, mins, transfersText } from "@transmi/application";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
 import { type Itinerary, type Leg, type PlanPlace, type RideLeg, type WalkLeg, type LegDeparture, diagnosePlan, nextDepartures, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf, TRAVEL_MODES } from "@transmi/application";
@@ -24,17 +25,7 @@ import type { Actions } from "./views";
 
 /* ---------- utilidades de texto ---------- */
 
-const mins = (s: number) => Math.max(1, Math.round(s / 60));
-export function durText(seconds: number): string {
-  const m = Math.round(seconds / 60);
-  if (m < 1) return "menos de 1 min";
-  if (m < 60) return `${m} min`;
-  const h = Math.floor(m / 60), r = m % 60;
-  return r ? `${h} h ${String(r).padStart(2, "0")} min` : `${h} h`;
-}
-const hm = (sec: number) => new Date(sec * 1000).toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit", timeZone: "America/Bogota" });
-const meters = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${Math.round(m / 10) * 10} m`);
-const transfersText = (n: number) => (n === 0 ? "Sin trasbordos" : n === 1 ? "1 trasbordo" : `${n} trasbordos`);
+export { durText };
 const isRide = (l: Leg): l is RideLeg => l.kind === "ride";
 const isWalk = (l: Leg): l is WalkLeg => l.kind === "walk";
 

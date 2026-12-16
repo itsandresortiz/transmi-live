@@ -18,7 +18,7 @@
 ## Código
 - TypeScript estricto. Dominio/aplicación puros y con pruebas (Vitest, `packages/*/test` y `test/`); toda lógica de tránsito nueva va a `packages/*`, no a las pantallas.
 - Comentarios y mensajes de commit **en español**, explicando el porqué. El nombre del modelo aparece **solo** en los trailers de atribución (abajo), nunca en código, comentarios, títulos ni cuerpos de commit.
-- No duplicar formatos ni reglas entre web y app: compartir en `packages/*` (hay deuda: `format.ts` y `stopname.ts` están duplicados; ver `09-open-items.md`).
+- No duplicar formatos ni reglas entre web y app: compartir en `packages/*` (textos de tiempos, paradas y «Cómo llegar» en `packages/application/src/text-format.ts`; `format.ts`/`stopname.ts` de cada app solo lo reexportan).
 - App: **no usar `formSheet`** (en iOS 27.2 con listas se ve en negro); todas las ventanas son `modal` con encabezado nativo y la X nativa (`CloseToolbar`). Un `card` empujado sobre un `modal` queda detrás: toda ventana que se abra desde otra debe ser `modal`.
 - App/mapa: no cambiar `mapStyle` en caliente: el mapa se vuelve a montar con `key` al cambiar de apariencia.
 - App/mapa: **cada tipo de capa y propiedad de estilo nueva se revisa contra el código nativo de las dos plataformas** (`ios/components/layer/style/MLRNStyle.m` y `android/.../MLRNStyleFactory.kt` de @maplibre/maplibre-react-native, y el tipo que pide MapLibre nativo): un tipo distinto (un color donde se espera una lista) **cierra la app al abrir** y no lo detecta `tsc` ni `expo export`. La lista revisada está en `test/mobile-map-safety.test.ts`. Prohibido `hillshade` (cerró la 1.1.0).

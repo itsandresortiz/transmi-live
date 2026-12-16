@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SymbolView, type SFSymbol } from "@/ui/Symbol";
 import { router } from "expo-router";
-import { describeStopGroup, findBuses, looksLikeBus, searchRoutes, searchStopGroups } from "@transmi/application";
+import { describeStopGroup, findBuses, looksLikeBus, placeToPlan, searchRoutes, searchStopGroups, type PlanPlace } from "@transmi/application";
 import { SYSTEM_LABEL, routeCodes, routeTitle, routeVariant, stopLabelText, type Route } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { useTransitVersion } from "@/hooks";
@@ -11,6 +11,10 @@ import { useSaved } from "@/favorites";
 import { Card, PAGE, Tap } from "@/ui/kit";
 import { GlassSegments } from "@/ui/GlassSegments";
 import { RouteBadge } from "@/ui/RouteBadge";
+import { usePlaceIndex } from "@/lugaresOficiales";
+import { geocode } from "@/geocode";
+import { locateMe } from "@/location";
+import { usePlanner } from "@/planner/store";
 import { lift, SYSTEM_COLOR, radius, space, type, useColors } from "@/ui/theme";
 
 type Kind = "rutas" | "paradas";
@@ -46,6 +50,28 @@ export default function Buscar() {
   const busQuery = looksLikeBus(q);
   const buses = useMemo(() => (busQuery ? findBuses(transit, q, 5) : []), [version, q, busQuery]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // lugares y direcciones («cc andino», «calle 72 # 10-34»): un toque y se abre «Cómo llegar» con ese destino. Primero los lugares
+  // oficiales (en el teléfono, al instante y sin señal) y, cuando la persona deja de escribir, direcciones y más lugares en línea
+  const placeIx = usePlaceIndex();
+  const [near, setNear] = useState<{ lat: number; lon: number } | null>(null);
+  useEffect(() => { if (q.length === 3 && !near) void locateMe().then((m) => setNear(m ?? null)).catch(() => undefined); }, [q, near]);
+  const official = useMemo(() => (placeIx && q.length >= 3 && !busQuery ? placeIx.search(q, near, 3).map((pl) => placeToPlan(transit, pl)) : []), [placeIx, q, near, busQuery]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [remote, setRemote] = useState<PlanPlace[]>([]);
+  const seq = useRef(0);
+  useEffect(() => {
+    setRemote([]);
+    if (q.length < 4 || busQuery) return;
+    const id = ++seq.current, ctl = new AbortController();
+    const t = setTimeout(() => { void geocode(q, near, ctl.signal).then((r) => { if (id === seq.current) setRemote(r.slice(0, 3)); }).catch(() => undefined); }, 450);
+    return () => { clearTimeout(t); ctl.abort(); };
+  }, [q, busQuery]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const places = useMemo(() => {
+    const out: PlanPlace[] = [...official];
+    for (const r of remote) if (out.length < 4 && !out.some((o) => Math.abs(o.position.lat - r.position.lat) + Math.abs(o.position.lon - r.position.lon) < 0.0008)) out.push(r);
+    return out;
+  }, [official, remote]);
+  const goTo = (place: PlanPlace) => { usePlanner.setState({ origin: null }); usePlanner.getState().setDest(place); router.navigate("/viaje"); };
+
   const loading = !transit.network.routes.size;
   const count = (n: number) => (q.length >= 2 && n ? ` (${n})` : "");
   const header = (
@@ -73,6 +99,23 @@ export default function Buscar() {
               {loading ? null : <Tap onPress={() => router.push("/enbus")} accessibilityRole="button" accessibilityLabel="Voy en ese bus: seguirme con mi ubicación"><Text style={[type.headline, { color: c.accent }]}>¿Vas en ese bus? Te seguimos con tu ubicación ›</Text></Tap>}
             </>
           )}
+        </View>
+      ) : null}
+      {places.length ? (
+        <View style={styles.hintWrap}>
+          <Text style={[type.eyebrow, { color: c.muted }]}>LUGARES · CÓMO LLEGAR</Text>
+          {places.map((pl, i) => (
+            <Tap key={`${pl.name}${i}`} onPress={() => goTo(pl)} accessibilityRole="button" accessibilityLabel={`Cómo llegar a ${pl.name}${pl.detail ? `, ${pl.detail}` : ""}`} style={styles.rowWrap0}>
+              <Card style={styles.row}>
+                <View style={[styles.ico, { backgroundColor: c.accent }]}><SymbolView name="mappin" tintColor="#ffffff" size={16} /></View>
+                <View style={styles.rowText}>
+                  <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{pl.name}</Text>
+                  {pl.detail ? <Text style={[type.caption, { color: c.muted }]} numberOfLines={1}>{pl.detail}</Text> : null}
+                </View>
+                <SymbolView name="arrow.triangle.turn.up.right.diamond.fill" tintColor={c.accent} size={18} />
+              </Card>
+            </Tap>
+          ))}
         </View>
       ) : null}
       {kind === "rutas" && q.length < 2 ? (
@@ -108,7 +151,7 @@ export default function Buscar() {
       <View style={[styles.search, { backgroundColor: c.card, shadowColor: c.shadow }]}>
         <SymbolView name="magnifyingglass" tintColor={c.muted} size={17} />
         <TextInput selectionColor={c.accent} cursorColor={c.accent} underlineColorAndroid="transparent"
-          value={query} onChangeText={setQuery} placeholder={kind === "rutas" ? "Ruta, destino o bus (C15, FVL335…)" : "Parada, estación o código"} placeholderTextColor={c.muted}
+          value={query} onChangeText={setQuery} placeholder={kind === "rutas" ? "Ruta, lugar, dirección o bus" : "Parada, estación, código o lugar"} placeholderTextColor={c.muted}
           autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" returnKeyType="search"
           accessibilityLabel={kind === "rutas" ? "Buscar una ruta" : "Buscar una parada, estación o portal"} style={[type.body, styles.input, { color: c.text }]}
         />

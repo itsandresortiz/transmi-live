@@ -1,5 +1,5 @@
 import { AppState } from "react-native";
-import { prepareNetworkInSlices } from "@transmi/application";
+import { prepareNetworkInSlices, trunkStations } from "@transmi/application";
 import { gunzipSync } from "fflate";
 import { CONFIG, liveData, networkSource, transit } from "./composition-root";
 import { isDemo } from "./demo";
@@ -34,6 +34,8 @@ export function startData(): () => void {
     await Promise.all([
       haveNet ? null : networkSource.load().then((n) => {
         transit.setNetwork(n); haveNet = true;
+        // las estaciones de la troncal (las pide el mapa al dibujar; ~40 ms): se arman ya, en su propio turno, y no dentro del primer dibujo
+        setTimeout(() => { try { trunkStations(transit); } catch { /* el mapa las arma después */ } }, 0);
         // lo que el primer lote de buses necesita de cada recorrido, en trozos cortos entre cuadros (si no, la app se congela al llegar ese lote)
         prepareNetworkInSlices(transit, (next) => { setTimeout(next, 0); }, 6);
       }).catch(() => undefined),

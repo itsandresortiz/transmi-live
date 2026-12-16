@@ -26,6 +26,43 @@ import { agoShort, delayClass, delayText, etaText, stopsAwayText, untilText } fr
 import { useEffect, useRef } from "react";
 import { useNow, useTransitVersion } from "./hooks";
 import { routeBadgeColor, type MapTheme } from "../map/theme";
+import { placeToPlan, type PlanPlace } from "@transmi/application";
+import { usePlaceIndex } from "./lugaresOficiales";
+import { geocode } from "./geocode";
+import { usePlanner } from "./plannerStore";
+
+/** Lugares y direcciones que coinciden con lo escrito: un clic abre «Cómo llegar» con ese destino (buscador único). */
+function PlacesSection({ query }: { query: string }) {
+  const q = query.trim();
+  const ix = usePlaceIndex();
+  const me = useLocation((l) => l.me);
+  const official = useMemo(() => (ix && q.length >= 3 ? ix.search(q, me, 3).map((pl) => placeToPlan(transit, pl)) : []), [ix, q, me]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [remote, setRemote] = useState<PlanPlace[]>([]);
+  useEffect(() => {
+    setRemote([]);
+    if (q.length < 4) return;
+    const ctl = new AbortController();
+    const t = setTimeout(() => { void geocode(q, me, ctl.signal).then((r) => setRemote(r.slice(0, 3))).catch(() => undefined); }, 450);
+    return () => { clearTimeout(t); ctl.abort(); };
+  }, [q]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const places: PlanPlace[] = [...official];
+  for (const r of remote) if (places.length < 4 && !places.some((o) => Math.abs(o.position.lat - r.position.lat) + Math.abs(o.position.lon - r.position.lon) < 0.0008)) places.push(r);
+  if (!places.length) return null;
+  const go = (pl: PlanPlace) => { usePlanner.getState().setPlace("origin", "me"); usePlanner.getState().setPlace("dest", pl); useUi.getState().setTab("viaje"); };
+  return (
+    <>
+      <h3 className="sh-mini">Lugares · cómo llegar</h3>
+      <div className="list">
+        {places.map((pl, i) => (
+          <button key={`${pl.name}${i}`} className="row" onClick={() => go(pl)} aria-label={`Cómo llegar a ${pl.name}`}>
+            <span className="rb sm" style={{ ["--c" as string]: "var(--accent, #0a84ff)" }}>↗</span>
+            <span className="rm"><span className="rt">{pl.name}</span>{pl.detail ? <span className="rs">{pl.detail}</span> : null}</span><span className="chev"><Chevron /></span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
 
 export interface Actions {
   openRoute(id: string, busId?: string): void;
@@ -209,10 +246,12 @@ export function StopsView({ th, act }: Props) {
   const uniq = stations.filter(({ e }) => !seen.has(e[2]) && !!seen.add(e[2]));
   const groups = useMemo(() => searchStopGroups(transit, query, limit), [query, limit, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!q) return <><FavoritesSection th={th} act={act} /><NearbySection th={th} act={act} /><p className="hint" style={{ margin: "16px 2px" }}>O escribe arriba el nombre de una parada o estación, por ejemplo «Portal Norte».</p></>;
-  if (!uniq.length && !groups.length) return <Empty title="Sin resultados" text={transit.network.stops.size ? "No encontramos esa parada." : "Cargando las paradas de la ciudad…"} />;
+  if (!uniq.length && !groups.length) return <><PlacesSection query={query} /><Empty title="Sin resultados" text={transit.network.stops.size ? "No encontramos esa parada." : "Cargando las paradas de la ciudad…"} /></>;
   // las estaciones de la troncal que ya salen como grupo de vagones no se repiten
   const groupTitles = new Set(groups.map((g) => normalize(g.title)));
   return (
+    <>
+    <PlacesSection query={query} />
     <div className="list">
       {uniq.filter(({ e }) => !groupTitles.has(normalize(e[2]))).slice(0, 20).map(({ e, i }) => (
         <button key={`e${i}`} className="row" onClick={() => act.focusStation(i)}>
@@ -235,6 +274,7 @@ export function StopsView({ th, act }: Props) {
         );
       })}
     </div>
+    </>
   );
 }
 

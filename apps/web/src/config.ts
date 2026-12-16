@@ -23,6 +23,9 @@ export const CONFIG = {
   /** Lugares oficiales de Bogotá para buscar destinos (Catastro; los publica el workflow «Árboles y edificios para el mapa 3D», ver
    *  tools/lugares.ts). Sin él, el buscador sigue con estaciones, paradas y OpenStreetMap. */
   placesUrl: "https://raw.githubusercontent.com/itsandresortiz/transmi-live/lugares/lugares.json",
+  /** Calles para caminar en «Cómo llegar», por celdas (las publica el workflow «Calles para caminar», ver tools/calles-peatonales.ts).
+   *  Sin ellas, las caminatas se dibujan en línea recta como antes. */
+  streetsBase: "https://raw.githubusercontent.com/itsandresortiz/transmi-live/calles/",
   /** Buscador oficial de direcciones de Catastro Bogotá («Calle 72 # 10-34» → el predio exacto). */
   catastroGeocoder: "https://catalogopmb.catastrobogota.gov.co/PMBWeb/web/geocodificador2?cmd=geocodificar&query=",
   /** Posiciones compartidas por quienes van en un bus (archivo público que publica la función de Supabase «viajes»; ver

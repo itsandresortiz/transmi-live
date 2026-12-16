@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { withStreets } from "../walk";
 import { type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode } from "@transmi/application";
 import type { SystemType } from "@transmi/domain";
 import { transit } from "../composition-root";
@@ -97,10 +98,15 @@ export const usePlanner = create<PlannerState>((set, get) => ({
     set({ busy: true, error: null });
     // un instante después, para que se vea «Buscando…» antes de que el cálculo ocupe el hilo principal
     setTimeout(() => {
-      try {
-        const results = planFor(origin, s.dest!, s.when, systemsFor(s.modes));
+      let raw: Itinerary[];
+      try { raw = planFor(origin, s.dest!, s.when, systemsFor(s.modes)); }
+      catch (e) { set({ busy: false, results: [], error: e instanceof Error ? e.message : "No pudimos calcular el viaje" }); return; }
+      // las caminatas, por las calles de verdad (si las calles tardan, primero en línea recta y luego se cambian)
+      let shown: Itinerary[] | null = null;
+      void withStreets(raw, 1500, (better) => { if (get().results === shown) set({ results: better }); }).then((results) => {
+        shown = results;
         set((c) => ({ results, busy: false, computedAt: Date.now(), sel: Math.min(c.sel, Math.max(0, results.length - 1)) }));
-      } catch (e) { set({ busy: false, results: [], error: e instanceof Error ? e.message : "No pudimos calcular el viaje" }); }
+      });
     }, 30);
   },
 }));

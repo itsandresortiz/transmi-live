@@ -70,7 +70,7 @@ export function Sheet({ children }: { children: ReactNode }) {
         {tab !== "viaje" && !detail && <label className="search">
           <Search />
           <input type="search" inputMode="search" enterKeyHint="search" autoComplete="off" autoCapitalize="off" spellCheck={false}
-            placeholder={tab === "paradas" ? "Buscar parada o estación" : tab === "buses" ? "Buscar placa o ruta" : tab === "avisos" ? "Buscar aviso por ruta o parada" : "Buscar ruta o destino"}
+            placeholder={tab === "paradas" ? "Parada, estación o lugar" : tab === "buses" ? "Buscar placa o ruta" : tab === "avisos" ? "Buscar aviso por ruta o parada" : "Buscar ruta o destino"}
             aria-label="Buscar" value={query} onFocus={() => sheet === "peek" && setSheet("half")} onChange={(e) => setQuery(e.target.value)} />
           {query && <button className="clear" type="button" aria-label="Borrar búsqueda" onClick={() => setQuery("")}><Close /></button>}
         </label>}

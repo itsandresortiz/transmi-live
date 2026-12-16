@@ -1,0 +1,68 @@
+import { type Delay, type Stop, type StopLabel, delayLabel, stopLabelText } from "@transmi/domain";
+import type { Leg, RideLeg, WalkLeg } from "./planner";
+import type { TransitState } from "./transit-state";
+
+/**
+ * Textos de tiempos, distancias y paradas que muestran la web y la app. Antes cada una tenía su copia (`format.ts`, `stopname.ts`,
+ * `planner/format.ts`) y una se arreglaba sin la otra (p. ej. la hora con segundos de la app no forzaba la hora de Bogotá).
+ */
+
+const TZ = "America/Bogota";
+/** «3:05:12 p. m.» en hora de Bogotá aunque el aparato esté en otra zona. */
+export const clock = (sec: number) => new Date(sec * 1000).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: TZ });
+export function ago(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+}
+export const delayClass = (d: Delay) => (d.kind === "late" ? (d.severe ? "bad" : "warn") : d.kind === "onTime" ? "ok" : d.kind === "early" ? "early" : "");
+export const delayText = (d: Delay) => (d.kind === "unknown" ? "Sin dato" : delayLabel(d));
+export function untilText(arrivalAt: number | undefined, nowSec: number): string {
+  if (arrivalAt == null) return "—";
+  const s = Math.round(arrivalAt - nowSec);
+  return s <= 0 ? "llegando" : s < 3600 ? `en ${ago(s)}` : clock(arrivalAt);
+}
+/** «llegando», «45 s», «3 min 20 s». */
+export function etaText(at: number, nowSec: number): string {
+  const s = Math.round(at - nowSec);
+  return s <= 15 ? "llegando" : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+}
+export const stopsAwayText = (n: number) => (n <= 0 ? "en la plataforma, por salir" : n <= 1 ? "su próxima parada" : `a ${n - 1} ${n - 1 === 1 ? "parada" : "paradas"}`);
+/** Versión corta para espacios chicos: «45 s», «9 min», «3 h». */
+export function agoShort(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`;
+}
+
+/* ---------- paradas ---------- */
+
+/** «Toberín · vagón 2», «Portal Norte · T1» o el nombre solo. */
+export const stopTextOf = (state: TransitState, stop: Stop | undefined, fallback = ""): string => (stop ? stopLabelText(state.labelOf(stop)) : fallback);
+/** Solo la etiqueta corta: «Vagón 2», «Plataforma T1» o nada. */
+export function stopTagOf(label: StopLabel | undefined): string {
+  return label?.wagon ? `Vagón ${label.wagon}` : label?.platform ? `Plataforma ${label.platform}` : "";
+}
+/** «Estación» (troncal, con vagones), «Portal» (plataformas) o «Parada». */
+export function stopKindOf(label: StopLabel | undefined): "Estación" | "Portal" | "Parada" {
+  return label?.wagon ? "Estación" : label?.platform ? "Portal" : "Parada";
+}
+/** Código de la parada sin el sufijo interno «_TM» («304B00_TM» → «304B00»). */
+export const stopCode = (stop: Stop | undefined): string => (stop?.code ?? "").replace(/_TM$/i, "");
+
+/* ---------- «Cómo llegar» ---------- */
+
+export const mins = (s: number) => Math.max(1, Math.round(s / 60));
+/** «menos de 1 min», «12 min», «1 h 05 min». */
+export function durText(seconds: number): string {
+  const m = Math.round(seconds / 60);
+  if (m < 1) return "menos de 1 min";
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `${h} h ${String(r).padStart(2, "0")} min` : `${h} h`;
+}
+/** «3:05 p. m.» en hora de Bogotá. */
+export const hm = (sec: number) => new Date(sec * 1000).toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit", timeZone: TZ });
+/** «450 m», «1,2 km». */
+export const metersText = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${Math.round(m / 10) * 10} m`);
+export const transfersText = (n: number) => (n <= 0 ? "Sin trasbordos" : n === 1 ? "1 trasbordo" : `${n} trasbordos`);
+export const isRide = (l: Leg): l is RideLeg => l.kind === "ride";
+export const isWalk = (l: Leg): l is WalkLeg => l.kind === "walk";

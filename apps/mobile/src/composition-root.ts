@@ -20,6 +20,8 @@ const cachedGtfs = (async (url: RequestInfo | URL) => {
   return { ok: !!data, status: data ? 200 : 503, arrayBuffer: async () => (data ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : new ArrayBuffer(0)) } as unknown as Response;
 }) as typeof fetch;
 const zipSource = new GtfsLiteNetworkSource({ url: `${CONFIG.dataBase}gtfs-lite.zip`, fetchFn: cachedGtfs });
+/** Deja pasar un cuadro de la pantalla entre dos pasos pesados. */
+const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 /** Primero la red ya procesada (`network.json.gz`, ~2 MB: la arma el workflow «GTFS diario»): el teléfono solo la descomprime y la lee, sin procesar 50 MB de tablas.
  *  Es lo que más pesa al abrir, sobre todo en teléfonos modestos. Si no está o falla, se usa el GTFS reducido como antes. */
 export const networkSource: NetworkSourcePort = {
@@ -28,8 +30,11 @@ export const networkSource: NetworkSourcePort = {
       // formato compacto (la mitad de peso y más rápido de leer); si aún no está publicado, el de siempre
       const hit2 = await cachedBytes(`${CONFIG.dataBase}network2.json.gz`, "network2.json.gz", 12 * 3_600_000, 10_000);      // espera corta: sin señal y sin copia de este, se sigue con la copia del de siempre
       if (hit2) {
-        const dto = JSON.parse(new TextDecoder().decode(gunzipSync(hit2.data))) as CompactNetworkDto;
-        if (dto.v === 2 && dto.shapes?.length && dto.stops?.length) return buildNetwork(expandNetwork(dto));
+        // en pasos, soltando el hilo entre cada uno (~50–80 ms cada paso en un teléfono modesto): la pantalla sigue respondiendo y
+        // pintándose mientras se arma la red, en vez de quedarse congelada ~½ s de una sola vez al abrir
+        const raw = gunzipSync(hit2.data); await breathe();
+        const dto = JSON.parse(new TextDecoder().decode(raw)) as CompactNetworkDto; await breathe();
+        if (dto.v === 2 && dto.shapes?.length && dto.stops?.length) { const ex = expandNetwork(dto); await breathe(); return buildNetwork(ex); }
       }
     } catch { /* se intenta con el formato de siempre */ }
     try {

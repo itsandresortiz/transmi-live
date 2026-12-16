@@ -169,7 +169,7 @@ function rideLine(state: TransitState, leg: RideLeg): GeoPoint[] {
 export function tripGeometry(state: TransitState, it: Itinerary, place: PlaceText): TripGeo {
   const legs: TripGeoLeg[] = [], points: TripGeoPoint[] = [];
   it.legs.forEach((l, i) => {
-    if (l.kind === "walk") { legs.push({ kind: "walk", leg: i, line: [l.from, l.to] }); if (i === 0) points.push({ kind: "origin", leg: i, position: l.from, name: "" }); return; }
+    if (l.kind === "walk") { legs.push({ kind: "walk", leg: i, line: l.line.length >= 2 ? l.line : [l.from, l.to] }); if (i === 0) points.push({ kind: "origin", leg: i, position: l.from, name: "" }); return; }
     legs.push({ kind: "ride", leg: i, system: l.system, routeId: l.routeId, shortName: l.shortName, line: rideLine(state, l) });
     if (i === 0) points.push({ kind: "origin", leg: i, position: l.board.position, name: "" });
     points.push({ kind: "board", leg: i, position: l.board.position, name: `Sube al ${l.shortName}: ${place(l.board)}` });

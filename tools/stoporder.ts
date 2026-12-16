@@ -24,9 +24,10 @@ import { STOP_ORDER_STRONG, StopOrderObserver, emptyStopOrderStats, learnStopFix
 import type { TransitNetwork } from "@transmi/domain";
 import { buildNetwork, decodePositions, parseGtfsLite } from "@transmi/infrastructure";
 
-/** Si el «GTFS diario» aplica las correcciones propuestas. Apagado: por ahora solo se recolecta y el dueño revisa lo propuesto
- *  (`stop-fixes.json` en la rama `stop-order`) antes de encenderlo. */
-const FIXES_USE = false;
+/** Si el «GTFS diario» aplica las correcciones propuestas. Encendido el 2026-12-16 (el dueño pidió hacerlo): tras 3 semanas de
+ *  recolección los buses no contradicen el GTFS en ninguna ruta (0 correcciones, aun con umbrales flojos: 15 buses, 2 días, 60 %), así que
+ *  hoy no cambia nada; desde ahora, si una ruta cambia de orden y los buses lo muestran con evidencia fuerte, se corrige sola. */
+const FIXES_USE = true;
 
 const SECONDS = Number(process.argv[2] ?? 420), EVERY_MS = 10_000;
 const REPO = process.env.GITHUB_REPOSITORY ?? "itsandresortiz/transmi-live", TOKEN = process.env.GITHUB_TOKEN ?? "";
