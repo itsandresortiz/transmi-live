@@ -86,31 +86,40 @@ export function buildWalkCells(ways: readonly OsmWay[], nodes: ReadonlyMap<numbe
 }
 
 async function overpass(bbox: readonly number[]): Promise<{ elements: (OsmWay | OsmNode)[] }> {
-  const query = `[out:json][timeout:600][maxsize:2000000000];way["highway"](${bbox.join(",")});out body;>;out skel qt;`;
+  // solo vías por donde se camina (lo demás se descarta igual después) y en pedazos pequeños: OpenStreetMap rechaza los pedidos grandes
+  const query = `[out:json][timeout:180];way["highway"]["highway"!~"^(motorway|motorway_link|construction|proposed|raceway|bus_guideway|busway|abandoned|disused)$"]["area"!="yes"](${bbox.join(",")});out body qt;>;out skel qt;`;
   let err: unknown = null;
-  for (let k = 0; k < 6; k++) {
-    if (k) await new Promise((r) => setTimeout(r, 30_000 * k));
+  for (let k = 0; k < 8; k++) {
+    if (k) await new Promise((r) => setTimeout(r, 20_000 * k));
     try {
       const r = await fetch(SERVERS[k % SERVERS.length]!, { method: "POST", body: new URLSearchParams({ data: query }), headers: { "User-Agent": "transmi-live (datos abiertos)" } });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return (await r.json()) as { elements: (OsmWay | OsmNode)[] };
+      const text = await r.text();
+      if (!r.ok || !text.startsWith("{")) throw new Error(`HTTP ${r.status}: ${text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200)}`);
+      return JSON.parse(text) as { elements: (OsmWay | OsmNode)[] };
     } catch (e) { err = e; console.warn("intento", k + 1, "falló:", e instanceof Error ? e.message : e); }
   }
   throw err;
 }
 
 async function main() {
-  const [s, w, n, e] = BBOX, ms = (s + n) / 2, me = (w + e) / 2;
-  const parts = [[s, w, ms, me], [s, me, ms, e], [ms, w, n, me], [ms, me, n, e]];
+  const [s, w, n, e] = BBOX;
+  /** Pedazos de 0,05° (~5,5 km). */
+  const STEP = 0.05, parts: number[][] = [];
+  for (let la = s; la < n - 1e-9; la += STEP) for (let lo = w; lo < e - 1e-9; lo += STEP) parts.push([+la.toFixed(4), +lo.toFixed(4), +Math.min(n, la + STEP).toFixed(4), +Math.min(e, lo + STEP).toFixed(4)]);
   const ways = new Map<number, OsmWay>(), nodes = new Map<number, { lat: number; lon: number }>();
+  let failed = 0;
   for (const b of parts) {
-    const { elements } = await overpass(b);
-    for (const el of elements) {
-      if (el.type === "way") ways.set(el.id, el);
-      else if (el.type === "node") nodes.set(el.id, { lat: el.lat, lon: el.lon });
-    }
-    console.log(`parte ${b.join(",")}: ${ways.size} vías, ${nodes.size} nodos acumulados`);
+    try {
+      const { elements } = await overpass(b);
+      for (const el of elements) {
+        if (el.type === "way") ways.set(el.id, el);
+        else if (el.type === "node") nodes.set(el.id, { lat: el.lat, lon: el.lon });
+      }
+    } catch { failed++; }
+    console.log(`pedazo ${b.join(",")}: ${ways.size} vías, ${nodes.size} nodos acumulados`);
+    await new Promise((r) => setTimeout(r, 3000));      // con calma: el servidor es de todos
   }
+  if (failed > 2) throw new Error(`${failed} pedazos sin respuesta de OpenStreetMap: no se publica una red con huecos`);
   const { cells, edges } = buildWalkCells([...ways.values()], nodes);
   mkdirSync(OUT, { recursive: true });
   const index: Record<string, number> = {};
