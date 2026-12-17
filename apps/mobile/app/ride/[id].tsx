@@ -6,6 +6,7 @@ import * as Haptics from "expo-haptics";
 import { allowAlerts } from "@/notify";
 import { shareAvailable, useShareRides } from "@/shareRide";
 import { useRide } from "@/ride";
+import { useTrip } from "@/trip";
 import { SymbolView } from "@/ui/Symbol";
 import { rideShownArrival } from "@transmi/application";
 import { rideSnapOf } from "@/rideSnap";
@@ -41,6 +42,8 @@ export default function Ride() {
   const rideBus = useRide((st) => st.busId), rideStop = useRide((st) => st.alightId);
   const alightId = rideBus === id ? rideStop : null;      // el destino marcado solo cuenta si es para este bus
   const rideTotal = useRide((st) => st.total);
+  // ¿este bus es un tramo del viaje de «Cómo llegar» que sigues? (te bajas donde ese tramo termina)
+  const tripDest = useTrip((st) => (st.it && alightId && st.it.legs.some((l) => l.kind === "ride" && l.alight.id === alightId) ? st.dest : null));
   const setAlightId = (stop: string | null, total = 0) => { if (stop) { void allowAlerts(); useRide.getState().set(id, stop, total); } else useRide.getState().clear(); };
   // «Voy en este bus» también es seguirlo: al cerrar esta ventana, el mapa lo acompaña y deja arriba su tarjeta
   useEffect(() => { if (id && useMapFocus.getState().followBusId !== id) useMapFocus.getState().set({ followBusId: id }); }, [id]);
@@ -191,6 +194,8 @@ export default function Ride() {
         )}
 
         <PrimaryButton tone="ink" symbol="location.fill" label="Seguir en el mapa" onPress={showOnMap} />
+        {/* este bus es un tramo del viaje de «Cómo llegar» que sigues: desde aquí se vuelve al viaje completo (los pasos que faltan al bajarte) */}
+        {tripDest != null ? <PrimaryButton tone="ink" symbol="list.bullet" label="Ver todo el viaje" a11y={`Ver todos los pasos del viaje hacia ${tripDest || "tu destino"}`} onPress={() => router.push("/trip")} /> : null}
       </ScrollView>
     </View>
   );

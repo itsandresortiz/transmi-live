@@ -1,4 +1,4 @@
-import { type GeoPoint, RoadPath, type SystemType, toWorld } from "@transmi/domain";
+import { type GeoPoint, RoadPath, type RouteShape, type SystemType, toWorld } from "@transmi/domain";
 import { hav } from "./eta";
 import type { Itinerary, RideLeg, StopRef } from "./planner";
 import { upcomingAtStop } from "./queries";
@@ -18,7 +18,10 @@ export type PlaceText = (stop: StopRef) => string;
 const NEAR_STOP_M = 70;        // llegó caminando a la parada
 const LEFT_STOP_M = 250;       // se alejó de la parada donde esperaba: ya va en el bus
 const NEAR_ALIGHT_M = 160;     // el bus está llegando a donde se baja
-const GRACE_S = 300;           // con ubicación, si pasa esto de la hora prevista sin detectar el cambio, se avanza igual
+const GRACE_S = 300;
+/** Sin ubicación, el viaje no se da por terminado justo a la hora prevista de llegada (la persona puede ir atrasada, o tener el teléfono
+ *  quieto en el bolsillo): se espera esto más. Antes el viaje se cerraba solo a la hora prevista y, al volver a la app, ya no estaba. */
+const FINISH_WAIT_S = 900;           // con ubicación, si pasa esto de la hora prevista sin detectar el cambio, se avanza igual
 
 const mins = (s: number) => Math.max(1, Math.round(s / 60));
 const dist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
@@ -44,14 +47,15 @@ export function advanceGuide(it: Itinerary, prev: GuideState, here: GeoPoint | n
   for (let guard = 0; guard < it.legs.length * 2 + 2; guard++) {
     const l = it.legs[s.leg];
     if (!l || s.phase === "done") return { leg: it.legs.length, phase: "done" };
-    const late = (t: number) => nowSec >= t + shift + (here ? GRACE_S : 0);
+    const last = s.leg === it.legs.length - 1;
+    const late = (t: number, end = false) => nowSec >= t + shift + (here ? GRACE_S : 0) + (end && last && !here ? FINISH_WAIT_S : 0);
     let next: GuideState | null = null;
     if (l.kind === "walk") {
-      if ((here && hav(here, l.to) <= NEAR_STOP_M) || late(times[s.leg]!.end)) next = enter(it, s.leg + 1);
+      if ((here && hav(here, l.to) <= NEAR_STOP_M) || late(times[s.leg]!.end, true)) next = enter(it, s.leg + 1);
     } else if (s.phase === "wait") {
       if (here && hav(here, l.alight.position) <= NEAR_ALIGHT_M && hav(here, l.board.position) > NEAR_ALIGHT_M) next = enter(it, s.leg + 1);
       else if ((here && hav(here, l.board.position) > LEFT_STOP_M && nowSec >= l.departAt + shift - 120) || late(l.departAt + 30)) next = { leg: s.leg, phase: "ride" };
-    } else if ((here && hav(here, l.alight.position) <= NEAR_ALIGHT_M) || late(l.arriveAt)) next = enter(it, s.leg + 1);
+    } else if ((here && hav(here, l.alight.position) <= NEAR_ALIGHT_M) || late(l.arriveAt, true)) next = enter(it, s.leg + 1);
     if (!next) return s;
     s = next;
   }
@@ -178,4 +182,48 @@ export function tripGeometry(state: TransitState, it: Itinerary, place: PlaceTex
   const last = it.legs[it.legs.length - 1];
   if (last) points.push({ kind: "dest", leg: it.legs.length - 1, position: last.kind === "walk" ? last.to : last.alight.position, name: "Destino" });
   return { legs, points };
+}
+
+/* ---------- de «Seguir este viaje» a «Voy en este bus» ---------- */
+
+/** En qué recorrido de la ruta y desde qué parada va un tramo en bus (el recorrido donde la parada de subida viene antes que la de bajada).
+ *  Sirve para seguir ese tramo con el GPS del teléfono cuando el bus no aparece en los datos en vivo. */
+export function legShape(state: TransitState, leg: RideLeg): { shapeIndex: number; fromIndex: number } | null {
+  const shapes = state.network.shapes.get(leg.routeId) ?? [];
+  for (let i = 0; i < shapes.length; i++) {
+    const ids = shapes[i]!.stopIds, a = ids.indexOf(leg.board.id);
+    if (a >= 0 && ids.indexOf(leg.alight.id, a + 1) > a) return { shapeIndex: i, fromIndex: a };
+  }
+  return null;
+}
+
+/** ¿Es momento de preguntar «¿Ya vas en el bus?»? Esperando el bus: cuando el bus en vivo de ese tramo ya está en la parada (≤120 m) o
+ *  falta poco para la hora prevista (≤1 min); y siempre que la guía crea que ya vas a bordo. */
+export function boardingNow(state: TransitState, leg: RideLeg, phase: GuidePhase, busId: string | null | undefined, nowSec: number, shift = 0): boolean {
+  if (phase === "ride") return true;
+  if (phase !== "wait") return false;
+  const v = busId ? state.fleet.get(busId) : undefined;
+  if (v && hav(v.position, leg.board.position) <= 120) return true;
+  return nowSec >= leg.departAt + shift - 60;
+}
+
+/* ---------- «Voy en este bus»: lo que falta hasta la parada de bajada ---------- */
+
+/**
+ * Lo que le falta al bus en el que vas hasta tu parada de bajada, para pintarlo en el mapa: el recorrido por la calle desde donde va el bus
+ * (`from`) hasta esa parada, y la parada misma. Sigue el trazado de su ruta desde la última parada que pasó (`fromIndex`); si el bus no
+ * cae sobre el trazado, empieza en esa parada. Sin parada de bajada en ese recorrido no hay nada que pintar.
+ */
+export function rideAhead(shape: RouteShape, fromIndex: number, from: GeoPoint, alight: StopRef, system: SystemType, routeId: string, shortName: string): TripGeo | null {
+  const ai = shape.stopIds.indexOf(alight.id, Math.max(0, fromIndex));
+  if (ai < 0 || shape.points.length < 2) return null;
+  let path = tripPaths.get(shape);
+  if (!path) { path = new RoadPath(shape.points); tripPaths.set(shape, path); }
+  const h0 = path.project(toWorld(from), 0, 0, 250);
+  const h1 = path.projectAfter(toWorld(alight.position), h0?.s ?? 0, 150);
+  const line = h0 && h1 && h1.s > h0.s ? [from, ...path.slice(h0.s, h1.s)] : [from, alight.position];
+  return {
+    legs: [{ kind: "ride", leg: 0, system, routeId, shortName, line }],
+    points: [{ kind: "dest", leg: 0, position: alight.position, name: `Te bajas: ${alight.name}` }],
+  };
 }

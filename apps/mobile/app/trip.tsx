@@ -3,13 +3,16 @@ import { Alert, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "@/ui/Symbol";
-import { guideNow, guideSteps, tripGeometry } from "@transmi/application";
+import { boardingNow, guideNow, guideSteps, tripGeometry } from "@transmi/application";
+import * as Location from "expo-location";
+import * as Haptics from "expo-haptics";
+import { useRide } from "@/ride";
 import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { transit } from "@/composition-root";
 import { useNow, useTransitVersion } from "@/hooks";
 import { etaText } from "@/format";
 import { hm } from "@/planner/format";
-import { placeText, useTrip } from "@/trip";
+import { boardFromTrip, placeText, useTrip } from "@/trip";
 import { useMapFocus } from "@/map/focus";
 import { usePlanner } from "@/planner/store";
 import { Card, PrimaryButton, RoundButton, Tap } from "@/ui/kit";
@@ -26,6 +29,7 @@ export default function Trip() {
   const now = useNow() / 1000;
   const it = useTrip((s) => s.it), dest = useTrip((s) => s.dest), guide = useTrip((s) => s.guide), shift = useTrip((s) => s.shift), busId = useTrip((s) => s.busId), place = useTrip((s) => s.place);
 
+  const rideBus = useRide((s) => s.busId), rideAlight = useRide((s) => s.alightId);
   const map = useRef<TransitMapHandle>(null);
   const [open, setOpen] = useState<Set<number>>(() => new Set());      // tramos en bus con la lista de paradas desplegada
   const { height } = useWindowDimensions();
@@ -54,6 +58,20 @@ export default function Trip() {
   const leg = it.legs[guide.leg];
   // hora que más importa en este momento: cuándo llega el bus (esperando) o cuándo te bajas (a bordo)
   const key = leg?.kind === "ride" ? (guide.phase === "wait" ? leg.departAt : leg.arriveAt) + shift : null;
+  // ¿llegó el bus de este tramo? Entonces se ofrece pasar a «Voy en este bus», con la parada de bajada del viaje ya marcada
+  const riding = leg?.kind === "ride" && !!rideBus && rideAlight === leg.alight.id;
+  const askBoard = leg?.kind === "ride" && !riding && boardingNow(transit, leg, guide.phase, busId, now, shift);
+  const board = async () => {
+    let here: { lat: number; lon: number } | null = null;
+    try {
+      const p = (await Location.getForegroundPermissionsAsync()).granted ? await Location.getLastKnownPositionAsync({ maxAge: 120_000 }) : null;
+      if (p) here = { lat: p.coords.latitude, lon: p.coords.longitude };
+    } catch { /* sin ubicación: se usa el bus que venía a tu parada o tu GPS sobre el recorrido */ }
+    const id = boardFromTrip(here);
+    if (!id) return;
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    router.push({ pathname: "/ride/[id]", params: { id } });
+  };
   const end = () => Alert.alert("¿Terminar el viaje?", "Dejaremos de avisarte los pasos de este viaje.", [
     { text: "Seguir", style: "cancel" },
     { text: "Terminar", style: "destructive", onPress: () => { useTrip.getState().stop(); router.back(); } },
@@ -82,6 +100,19 @@ export default function Trip() {
           {key && key > now ? <Eta at={key} format={(t) => `${guide.phase === "wait" ? "El bus llega en " : "Te bajas en "}${t}${busId ? " (en vivo)" : " (aprox.)"}`} style={[type.headline, { color: c.onInk }]} /> : null}
           {busId ? <Tap onPress={() => { useMapFocus.getState().set({ followBusId: busId }); router.back(); router.navigate("/mapa"); }} accessibilityRole="button" accessibilityLabel="Ver este bus en el mapa"><Text style={[type.caption, { color: c.onInk, fontSize: 14, textDecorationLine: "underline" }]}>Ver el bus en el mapa ›</Text></Tap> : null}
         </Card>
+
+        {leg?.kind === "ride" && (askBoard || riding) ? (
+          <Card style={{ gap: space[2] }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
+              {(() => { const r = transit.routeById(leg.routeId); return r ? <RouteBadge route={r} /> : null; })()}
+              <Text style={[type.headline, { color: c.text, flex: 1 }]}>{riding ? `Vas en el ${leg.shortName}` : guide.phase === "ride" ? `¿Ya vas en el ${leg.shortName}?` : `Llegó tu bus: ¿ya vas en el ${leg.shortName}?`}</Text>
+            </View>
+            <Text style={[type.body, { color: c.muted }]}>{riding ? `Te avisamos al llegar a ${placeText(leg.alight)}. El viaje sigue con el paso siguiente al bajarte.` : `Te seguimos dentro del bus y te avisamos para bajarte en ${placeText(leg.alight)}.`}</Text>
+            {riding
+              ? <PrimaryButton label="Ver mi viaje en el bus" symbol="bus.fill" onPress={() => router.push({ pathname: "/ride/[id]", params: { id: rideBus! } })} a11y={`Abrir el viaje en el ${leg.shortName}`} />
+              : <PrimaryButton label="Voy en este bus" symbol="bus.fill" onPress={() => void board()} a11y={`Ya voy en el ${leg.shortName}: seguir el bus y avisarme para bajarme en ${placeText(leg.alight)}`} />}
+          </Card>
+        ) : null}
 
         <Card style={{ gap: space[4] }}>
           {steps.map((s) => {

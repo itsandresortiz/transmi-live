@@ -6,11 +6,15 @@ import { advanceGuide, busForLeg, guideNow, legTimes, liveShift, pendingAlerts }
 import { transit } from "./composition-root";
 import { nowMs } from "./clock";
 import { cancelTrip, scheduleTrip } from "./notify";
-import { placeText, useTrip } from "./trip";
+import { placeText, ridingTripLeg, useTrip } from "./trip";
+import { useRide } from "./ride";
 import { endTripActivity, showTripActivity } from "../modules/tripactivity/src";
 import { SYSTEM_COLOR } from "./ui/theme";
 
 const EVERY_MS = 5000;
+/** Hasta cuándo sirve la última ubicación. El GPS solo avisa al moverte 20 m: quieto en la parada o sentado en el bus pasan minutos sin
+ *  noticias y, con una ventana corta, el viaje se quedaba «sin ubicación», avanzaba solo por la hora y se daba por terminado antes de tiempo. */
+const FRESH_MS = 5 * 60_000;
 
 /** Vigila el viaje de «Cómo llegar» que se está siguiendo: con la app abierta usa tu ubicación y el bus en vivo para saber en qué paso vas
  *  y deja programados los avisos de lo que falta. Con la app en segundo plano los avisos salen a la hora estimada (no se usa la ubicación en segundo plano). */
@@ -32,14 +36,17 @@ export function TripWatcher() {
     })();
 
     const tick = () => {
-      const st = useTrip.getState();
+      let st = useTrip.getState();
       if (!st.it) return;
       const now = nowMs() / 1000, leg = it.legs[st.guide.leg];
-      const fresh = here && Date.now() - hereAt < 60_000 ? here : null;
+      const fresh = here && Date.now() - hereAt < FRESH_MS ? here : null;
+      // ¿ya vas en este bus con «Voy en este bus»? Entonces el paso es «vas en el bus» y el bus es el que marcaste
+      const riding = ridingTripLeg(), mine = riding ? useRide.getState().busId : null;
+      if (riding && st.guide.phase === "wait") { st.update({ leg: st.guide.leg, phase: "ride" }, st.shift, mine && !mine.startsWith("gps:") ? mine : st.busId); st = useTrip.getState(); }
       // el bus real de este tramo (el que viene hacia tu parada o en el que vas): su hora corre todos los avisos que faltan
       let shift = st.shift, busId: string | null = null;
       if (leg?.kind === "ride") {
-        busId = busForLeg(transit, leg, st.guide.phase, fresh, now, st.busId ?? undefined) ?? null;
+        busId = (mine && !mine.startsWith("gps:") && transit.fleet.get(mine) ? mine : busForLeg(transit, leg, st.guide.phase, fresh, now, st.busId ?? undefined)) ?? null;
         const live = liveShift(transit, leg, st.guide.phase, busId ?? undefined, nowMs());
         if (live != null) shift = live;
         // el bus que esperas viene bastante más tarde de lo previsto: se avisa una vez por tramo
@@ -55,11 +62,13 @@ export function TripWatcher() {
       if (g.leg !== st.guide.leg || g.phase !== st.guide.phase) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       const moved = g.leg !== st.guide.leg || g.phase !== st.guide.phase;
       if (moved || shift !== st.shift || busId !== st.busId) st.update(g, moved ? shift : shift, moved ? null : busId);
-      const key = `${g.leg}${g.phase}${Math.round(shift / 20)}`;
+      const key = `${g.leg}${g.phase}${Math.round(shift / 20)}${riding ? "r" : ""}`;
       if (key !== lastKey) {
         lastKey = key;
         if (late && late.at < Date.now() / 1000) late = null;
-        void scheduleTrip(late ? [...pendingAlerts(it, g, placeText, shift), late] : pendingAlerts(it, g, placeText, shift));
+        // yendo en el bus con «Voy en este bus», ese viaje ya avisa «Prepárate» y «Bájate aquí» con la hora del bus: no se repiten
+        const list = pendingAlerts(it, g, placeText, shift).filter((a) => !(riding && a.leg === g.leg));
+        void scheduleTrip(late ? [...list, late] : list);
       }
       // el mismo paso, en la pantalla de bloqueo y la isla dinámica (si el teléfono lo permite y la app trae el widget).
       // Va con su propia marca: si no se pudo mostrar (p. ej. el permiso de avisos aún estaba en pantalla), se reintenta en la siguiente vuelta.

@@ -7,7 +7,7 @@ import * as Haptics from "expo-haptics";
 import { StatusBar } from "expo-status-bar";
 import { SymbolView } from "@/ui/Symbol";
 import { router, useIsFocused, usePathname } from "expo-router";
-import { VIEW_3D_MIN_ZOOM, hav, upcomingAtStop } from "@transmi/application";
+import { VIEW_3D_MIN_ZOOM, hav, rideAhead, upcomingAtStop } from "@transmi/application";
 import { SYSTEMS, SYSTEM_LABEL, routeTitle, type SystemType } from "@transmi/domain";
 import { toGeo } from "@transmi/domain";
 import { transit } from "@/composition-root";
@@ -27,7 +27,7 @@ import { Glass, RoundButton, Tap, Toggle } from "@/ui/kit";
 import { GlassSegments } from "@/ui/GlassSegments";
 import { SYSTEM_COLOR, space, type, useColors, useOnMap } from "@/ui/theme";
 import { rideNextStop, snappedPosition } from "@/rideSnap";
-import { isVirtualRide, rideVehicle } from "@/virtualRide";
+import { isVirtualRide, rideSequence, rideVehicle } from "@/virtualRide";
 import { Eta } from "@/ui/Eta";
 
 /** El mapa se centra en tu ubicación solo la primera vez que se abre en cada sesión (después respeta por dónde lo dejaste). */
@@ -109,6 +109,16 @@ export default function Mapa() {
   // el bus en el que vas queda siempre resaltado en el mapa (aunque hayas salido de su pantalla o estés mirando otra cosa)
   const rideHighlight = useMemo(() => (rideBus && rideStop && !focus.busIds.includes(rideBus) ? [...focus.busIds, rideBus] : focus.busIds), [rideBus, rideStop, focus.busIds]);
   const alight = riding && rideStop ? transit.stopById(rideStop) : undefined;
+  // con «Voy en este bus» y la parada de bajada marcada, el mapa pinta lo que le falta al bus hasta esa parada (como «Cómo llegar»).
+  // Se recalcula con cada lote y cada ~10 s (en un viaje con tu GPS el bus avanza sin lotes nuevos)
+  const tick10 = Math.floor(nowS / 10), version = transit.version;
+  const rideGeo = useMemo(() => {
+    if (!rideBus || !rideStop) return null;
+    const v = rideVehicle(rideBus), stop = transit.stopById(rideStop), seq = v ? rideSequence(v) : undefined;
+    if (!v || !stop || !seq) return null;
+    const route = transit.routeOf(v), from = snappedPosition(rideBus) ?? v.position;
+    return rideAhead(seq.shape, seq.index, { lat: from.lat, lon: from.lon }, { id: stop.id, name: stopText(stop, "tu parada"), position: stop.position }, v.system, v.routeId, route?.shortName ?? "");
+  }, [rideBus, rideStop, version, tick10]);   // eslint-disable-line react-hooks/exhaustive-deps
   const stopFollowing = () => { if (riding) useRide.getState().clear(); focus.clear(); };
   useEffect(() => {
     if (!focused) return;
@@ -148,7 +158,7 @@ export default function Mapa() {
       {focused ? <StatusBar style="dark" /> : null}
       {/* el mapa no se lee con VoiceOver: las pestañas Rutas y Cómo llegar dicen lo mismo con texto */}
       <View style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <TransitMap ref={map} system={system} active={focused} calm={calm} showSignals={layers.signals} showStations={layers.stations} showTraffic={layers.traffic} view3d={layers.view3d} onView={onView} attributionPosition={{ bottom: insets.bottom + 72, right: 18 }} routeId={focus.routeId} focusStopId={focus.stopId} highlightIds={rideHighlight}
+      <TransitMap ref={map} system={system} active={focused} calm={calm} showSignals={layers.signals} showStations={layers.stations} showTraffic={layers.traffic} view3d={layers.view3d} onView={onView} attributionPosition={{ bottom: insets.bottom + 72, right: 18 }} routeId={focus.routeId} focusStopId={focus.stopId} highlightIds={rideHighlight} trip={rideGeo}
         // el bus en el que vas abre tu viaje, no la ficha con «Voy en este bus»
         onBus={(id) => { void Haptics.selectionAsync(); if (id.startsWith("comp:")) router.navigate({ pathname: "/route/[id]", params: { id: id.split(":")[1]! } }); /* bus que solo conoce quien va en él: su ruta */ else if (id === useRide.getState().busId && useRide.getState().alightId) router.navigate({ pathname: "/ride/[id]", params: { id } }); else router.navigate({ pathname: "/bus/[id]", params: { id } }); }}
         onStop={(id) => router.navigate({ pathname: "/stop/[id]", params: { id } })} />

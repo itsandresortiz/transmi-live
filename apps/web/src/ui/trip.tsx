@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { safeStorage } from "../storage";
 import { type GuideState, type Itinerary, type StopRef, advanceGuide, busForLeg, guideNow, liveShift, startGuide } from "@transmi/application";
 import { transit } from "../composition-root";
 import { nowMs } from "../clock";
@@ -16,11 +18,18 @@ import { useUi } from "./store";
  *  En la web no hay notificaciones del sistema: avisa en pantalla (y con vibración donde exista) mientras la página esté abierta. */
 interface TripState { it: Itinerary | null; dest: string; guide: GuideState; shift: number; busId: string | null; start(it: Itinerary, dest: string): void; update(g: GuideState, shift: number, busId: string | null): void; stop(): void }
 const NONE = { it: null, dest: "", guide: { leg: 0, phase: "done" } as GuideState, shift: 0, busId: null };
-export const useTrip = create<TripState>((set) => ({
+// se guarda en el navegador: recargar la página o cerrarla y volver no deja de seguir el viaje (como en la app)
+export const useTrip = create<TripState>()(persist((set) => ({
   ...NONE,
   start: (it, dest) => { set({ it, dest, guide: startGuide(it), shift: 0, busId: null }); if (useLocation.getState().status !== "denied") void useLocation.getState().locate(); useUi.getState().setSheet("peek"); },
   update: (guide, shift, busId) => set({ guide, shift, busId }),
   stop: () => set(NONE),
+}), {
+  name: "tm.trip.v1",
+  storage: createJSONStorage(() => ({ getItem: safeStorage.get, setItem: safeStorage.set, removeItem: safeStorage.remove })),
+  partialize: (s) => ({ it: s.it, dest: s.dest, guide: s.guide, shift: s.shift }),
+  // un viaje que ya debió terminar hace rato (media hora después de la llegada prevista) no se recupera
+  onRehydrateStorage: () => (s) => { if (s?.it && Date.now() / 1000 > s.it.arriveAt + s.shift + 1800) s.stop(); },
 }));
 
 /** «Calle 100, vagón 2» / el nombre solo. */
@@ -76,7 +85,7 @@ export function TripBar({ th }: { th: MapTheme }) {
         <span>{nowDo.body}{key && key > now / 1000 ? ` ${guide.phase === "wait" ? "Llega en" : "Te bajas en"} ${etaText(key, now / 1000)}${busId ? " (en vivo)" : " (aprox.)"}.` : ""}</span>
         <em>Paso {guide.leg + 1} de {it.legs.length}{dest ? ` · hacia ${dest}` : ""}</em>
       </div>
-      <button className="fab sm" aria-label="Terminar el viaje" onClick={() => { haptic(); stop(); }}><Close /></button>
+      <button className="fab sm" aria-label="Terminar el viaje" onClick={() => { haptic(); if (window.confirm("¿Terminar el viaje? Dejaremos de guiarte paso a paso.")) stop(); }}><Close /></button>
     </div>
   );
 }

@@ -125,3 +125,46 @@ describe("el viaje dibujado en el mapa", () => {
     expect(geo.points[1]!.name).toBe("Sube al X1: Estación 1, vagón 2");
   });
 });
+
+describe("el viaje no se cierra solo a la hora justa", () => {
+  it("sin ubicación espera 15 min de más antes de darlo por terminado", async () => {
+    const { advanceGuide, startGuide } = await import("../src/trip-guide");
+    const a = { lat: 4.6, lon: -74.1 }, b = { lat: 4.61, lon: -74.1 };
+    const it = { legs: [{ kind: "walk" as const, from: a, to: b, fromName: "A", toName: "B", meters: 1100, seconds: 900, line: [a, b] }], departAt: 1000, arriveAt: 1900, seconds: 900, walkMeters: 1100, walkSeconds: 900, waitSeconds: 0, transfers: 0, live: false, tags: [] };
+    expect(advanceGuide(it, startGuide(it), null, 1900 + 60).phase).toBe("walk");
+    expect(advanceGuide(it, startGuide(it), null, 1900 + 901).phase).toBe("done");
+    // con ubicación, al llegar se termina enseguida
+    expect(advanceGuide(it, startGuide(it), b, 1500).phase).toBe("done");
+  });
+});
+
+describe("de «Seguir este viaje» a «Voy en este bus»", () => {
+  it("encuentra el recorrido donde se sube antes de bajarse y pregunta cuando llega el bus", async () => {
+    const { legShape, boardingNow } = await import("../src/trip-guide");
+    const state = {
+      network: { shapes: new Map([["R", [{ stopIds: ["C", "B", "A"] }, { stopIds: ["A", "X", "B", "C"] }]]]) },
+      fleet: new Map([["bus1", { position: { lat: 4.6, lon: -74.1 } }]]),
+    } as never;
+    const leg = { kind: "ride", routeId: "R", board: { id: "B", name: "B", position: { lat: 4.6, lon: -74.1 } }, alight: { id: "C", name: "C", position: { lat: 4.62, lon: -74.1 } }, departAt: 1000 } as never;
+    expect(legShape(state, leg)).toEqual({ shapeIndex: 1, fromIndex: 2 });
+    expect(boardingNow(state, leg, "wait", "bus1", 0)).toBe(true);          // el bus ya está en la parada
+    expect(boardingNow(state, leg, "wait", null, 900)).toBe(false);          // faltan casi 2 min
+    expect(boardingNow(state, leg, "wait", null, 950)).toBe(true);           // falta menos de 1 min
+    expect(boardingNow(state, leg, "ride", null, 0)).toBe(true);
+  });
+});
+
+describe("lo que falta hasta la parada de bajada", () => {
+  it("sigue el trazado desde el bus hasta la parada y la marca como destino", async () => {
+    const { rideAhead } = await import("../src/trip-guide");
+    const pts = [0, 1, 2, 3, 4].map((i) => ({ lat: 4.6 + i * 0.002, lon: -74.1 }));
+    const shape = { stopIds: ["A", "B", "C"], points: pts } as never;
+    const alight = { id: "C", name: "Calle 3", position: pts[4]! };
+    const geo = rideAhead(shape, 0, { lat: 4.6031, lon: -74.1 }, alight, "troncal", "R", "B11")!;
+    expect(geo.legs[0]!.line.length).toBeGreaterThan(2);
+    expect(geo.legs[0]!.line[geo.legs[0]!.line.length - 1]!.lat).toBeCloseTo(4.608, 4);
+    expect(geo.points[0]).toMatchObject({ kind: "dest", name: "Te bajas: Calle 3" });
+    // la parada ya quedó atrás (o no está en ese recorrido): nada que pintar
+    expect(rideAhead(shape, 0, pts[0]!, { ...alight, id: "Z" }, "troncal", "R", "B11")).toBeNull();
+  });
+});

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { alertKey, firstRun, useAlertsSeen } from "./ui/alertsSeen";
 import { createRoot } from "react-dom/client";
-import { type SignalRow, VIEW_3D_MIN_ZOOM, prepareNetworkInSlices, simulatedCabins, alertStretch, connectionStatus, routeAlertViews, trafficSegments, trunkStations, upcomingAtStop, type ConnectionStatus, serviceClosedNow } from "@transmi/application";
+import { type SignalRow, VIEW_3D_MIN_ZOOM, prepareNetworkInSlices, simulatedCabins, alertStretch, connectionStatus, routeAlertViews, trafficSegments, trunkStations, rideAhead, upcomingAtStop, type ConnectionStatus, serviceClosedNow } from "@transmi/application";
 import { RoadPath, SYSTEM_LABEL, toWorld } from "@transmi/domain";
 import { CONFIG, liveData, loadDepartures, loadHopProfile, loadServiceEnds, loadSignalWaits, networkSource, transit } from "./composition-root";
 import { nowMs, nowSec } from "./clock";
@@ -13,7 +13,8 @@ import { MapController } from "./map/MapController";
 import { currentScheme, routeBadgeColor, themeOf, type Scheme } from "./map/theme";
 import estaciones from "./data/estaciones.json";
 import { FollowBar } from "./ui/FollowBar";
-import { RideBar } from "./ui/ride";
+import { RideBar, useRide } from "./ui/ride";
+import { stopText } from "./ui/stopname";
 import { TripBar } from "./ui/trip";
 import { Settings } from "./ui/Settings";
 import { AppPromo } from "./ui/AppPromo";
@@ -192,6 +193,26 @@ export function App() {
       if (pts.length) m.fit(pts, mapPadding(), 16);
     });
   }, [ui.tab, planner.results, planner.sel, planner.sortBy, planner.dest, planner.origin, planner.originMe, scheme]);   // eslint-disable-line react-hooks/exhaustive-deps
+  /* «voy en el bus» con parada de bajada: se pinta lo que le falta al bus hasta esa parada (fuera de «Cómo llegar», que dibuja su propia opción) */
+  const ride = useRide();
+  useEffect(() => {
+    const m = mc.current; if (!m || ui.tab === "viaje" || !ride.busId || !ride.stopId) return;
+    const busId = ride.busId, stopId = ride.stopId;
+    const draw = () => void m.ready.then(() => {
+      const v = transit.fleet.get(busId), stop = transit.stopById(stopId), seq = v ? transit.sequenceForDisplay(v) : undefined;
+      if (!v || !stop || !seq) return;
+      const route = transit.routeById(v.routeId), color = routeBadgeColor(thRef.current, route, v.system);
+      const geo = rideAhead(seq.shape, seq.index, v.position, { id: stop.id, name: stopText(stop), position: stop.position }, v.system, v.routeId, route?.shortName ?? "");
+      if (!geo) { m.setTrip(null); return; }
+      m.setTrip({
+        lines: { type: "FeatureCollection", features: geo.legs.map((l) => ({ type: "Feature", properties: { k: "ride", color }, geometry: { type: "LineString", coordinates: l.line.map((p) => [p.lon, p.lat]) } })) },
+        points: { type: "FeatureCollection", features: geo.points.map((p) => ({ type: "Feature", properties: { k: "dest", name: p.name, color: "#ffffff" }, geometry: { type: "Point", coordinates: [p.position.lon, p.position.lat] } })) },
+      });
+    });
+    draw();
+    const id = setInterval(draw, 5000);
+    return () => { clearInterval(id); void m.ready.then(() => m.setTrip(null)); };
+  }, [ui.tab, ride.busId, ride.stopId, scheme]);   // eslint-disable-line react-hooks/exhaustive-deps
   /* elegir origen o destino tocando el mapa */
   useEffect(() => {
     const m = mc.current, field = planner.picking; if (!m) return;

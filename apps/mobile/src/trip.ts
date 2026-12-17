@@ -1,7 +1,11 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { type GuideState, type Itinerary, type PlanPlace, type StopRef, startGuide } from "@transmi/application";
+import { type GuideState, type Itinerary, type PlanPlace, type RideLeg, type StopRef, busForLeg, legShape, startGuide } from "@transmi/application";
+import type { GeoPoint } from "@transmi/domain";
+import { useRide } from "./ride";
+import { virtualRideId } from "./virtualRide";
+import { nowMs } from "./clock";
 import { transit } from "./composition-root";
 
 /** El viaje de «Cómo llegar» que la persona está siguiendo paso a paso. Vive fuera de las pantallas (los avisos siguen aunque las cierres)
@@ -44,3 +48,31 @@ export function placeText(ref: StopRef): string {
   const l = transit.labelOf(stop);
   return l.wagon ? `${l.title}, vagón ${l.wagon}` : l.platform ? `${l.title}, plataforma ${l.platform}` : l.title;
 }
+
+/** El tramo en bus en el que vas ahora (si el paso actual del viaje es un bus). */
+export function currentRideLeg(): { leg: RideLeg; index: number } | null {
+  const st = useTrip.getState(), l = st.it?.legs[st.guide.leg];
+  return l && l.kind === "ride" ? { leg: l, index: st.guide.leg } : null;
+}
+
+/**
+ * «Ya voy en el bus»: el viaje que sigues pasa a «Voy en este bus» con la parada de bajada ya marcada (la de este tramo). El bus es el real
+ * si se sabe cuál es (el más cercano a ti de esa ruta o el que venía a tu parada); si no aparece en los datos, se sigue con tu GPS sobre
+ * el recorrido, como «¿En qué bus vas?». El viaje sigue: al bajarte continúa con el paso siguiente. Devuelve el id para abrir el viaje.
+ */
+export function boardFromTrip(here: GeoPoint | null): string | null {
+  const cur = currentRideLeg();
+  if (!cur) return null;
+  const st = useTrip.getState(), now = nowMs() / 1000;
+  const near = here ? busForLeg(transit, cur.leg, "ride", here, now) : undefined;
+  let id = near ?? st.busId ?? null;
+  if (!id) { const sh = legShape(transit, cur.leg); if (sh) id = virtualRideId(cur.leg.routeId, sh.shapeIndex, sh.fromIndex); }
+  if (!id) return null;
+  useRide.getState().set(id, cur.leg.alight.id, cur.leg.stops);
+  // la guía pasa a «vas en el bus» (si aún te tenía esperando)
+  if (st.guide.phase === "wait") st.update({ leg: cur.index, phase: "ride" }, st.shift, id.startsWith("gps:") ? null : id);
+  return id;
+}
+
+/** ¿Ya vas en el bus de este tramo con «Voy en este bus»? */
+export const ridingTripLeg = (): boolean => { const cur = currentRideLeg(), r = useRide.getState(); return !!cur && !!r.busId && r.alightId === cur.leg.alight.id; };

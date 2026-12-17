@@ -96,6 +96,8 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 - **Buscador único** (2026-12-16, sin ver en teléfono): escribir «andino» o «calle 72 # 10-34» en el buscador de la app (o en Paradas de la web): sale «Lugares · cómo llegar» y un toque abre la ruta.
 - **Abrir más rápido** (2026-12-16, sin ver en teléfono): ¿la app responde mientras dice «Cargando rutas…»? Medir en un Android modesto.
 
+- **«Seguir este viaje» y «¿Ya vas en el bus?»** (2026-12-17, sin ver en teléfono): seguir un viaje, cerrar la ventana y dejar el teléfono quieto en la parada: el viaje no debe terminarse solo. Al llegar el bus, en el viaje debe salir «Llegó tu bus: ¿ya vas en el …?»; tocar «Voy en este bus» debe abrir el bus con tu parada de bajada puesta, sonar una sola vez «Bájate aquí» (no doble) y, al bajarte, seguir con el paso siguiente. En el mapa, el tramo que falta pintado hasta tu parada. Web: recargar la página con un viaje (debe seguir) y la X (pide confirmar). Idea: unir las dos pantallas en una sola si al dueño le confunde tener «viaje» y «bus».
+
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.
 - ✅ (2026-11-24, sin probar) Sin conexión: la app guarda el mapa base de Bogotá (zoom 9–14). ✅ (2026-11-27) La web guarda lo visto y Bogotá a zoom 9–12 (probado en Chrome; falta Safari de iPhone).
