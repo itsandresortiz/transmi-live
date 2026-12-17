@@ -56,9 +56,12 @@ export const HOP_EXTRA_BY: readonly number[] | null = null;
  *  no probaba más de +25: subir si la próxima medición lo confirma).
  *  **Noche** (posición 4), medida el 2026-12-16 de 8:50 a 9:20 p. m. (45.398 / 87.020 / 99.181 pronósticos): sin corrección sesgo −46 / −24 /
  *  −24 s, mediana 56 / 41 / 48 s. Con +25 y luego +15: mediana 49 / 40 / 48 s, p90 595 / 319 / 351 s, sesgo −21 / −9 / −9 (+40 en la
- *  primera deja el sesgo en −6 pero sube la mediana a 52). La mañana sigue como el valle hasta medirla. */
-export const HOP_SPLIT_NEXT: readonly number[] | null = [15, 15, 15, 25, 25];
-export const HOP_SPLIT_LATER: readonly number[] | null = [0, 0, 0, 15, 15];
+ *  primera deja el sesgo en −6 pero sube la mediana a 52).
+ *  **Pico de la mañana** (posición 1), medido el 2026-12-17 de 7:10 a 7:40 a. m. (57.036 / 100.884 / 108.157 pronósticos): sin corrección
+ *  sesgo −31 / −12 / −11 s, mediana 48 / 41 / 53 s. Con +20 y luego +5: mediana 47 / 41 / 53 s, sesgo −11 / −7 / −6 (+15 a las demás
+ *  pasaba de largo: sesgo +3 / +4 y mediana 43 / 56). Huellas de semáforos: empeoran (mediana 46→48), siguen apagadas. */
+export const HOP_SPLIT_NEXT: readonly number[] | null = [15, 20, 15, 25, 25];
+export const HOP_SPLIT_LATER: readonly number[] | null = [0, 5, 0, 15, 15];
 const MIN_S = 8, MAX_S = 900;
 
 export class HopProfile {
