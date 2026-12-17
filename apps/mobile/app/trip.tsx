@@ -20,6 +20,7 @@ import { CloseToolbar } from "@/ui/CloseToolbar";
 import { RouteBadge } from "@/ui/RouteBadge";
 import { SYSTEM_COLOR, radius, space, type, useColors } from "@/ui/theme";
 import { Eta } from "@/ui/Eta";
+import { TripRide } from "@/ui/TripRide";
 
 /** El viaje que estás siguiendo, paso a paso: qué hacer ahora, qué sigue y a qué hora llegas. Los avisos salen aunque cierres esta ventana. */
 export default function Trip() {
@@ -31,6 +32,7 @@ export default function Trip() {
 
   const rideBus = useRide((s) => s.busId), rideAlight = useRide((s) => s.alightId);
   const map = useRef<TransitMapHandle>(null);
+  const scroll = useRef<{ scrollTo(o: { y: number; animated?: boolean }): void } | null>(null);
   const [open, setOpen] = useState<Set<number>>(() => new Set());      // tramos en bus con la lista de paradas desplegada
   const { height } = useWindowDimensions();
   // el dibujo del viaje solo cambia si cambia el viaje (o cuando terminan de cargar las rutas, para seguir las calles)
@@ -69,8 +71,9 @@ export default function Trip() {
     } catch { /* sin ubicación: se usa el bus que venía a tu parada o tu GPS sobre el recorrido */ }
     const id = boardFromTrip(here);
     if (!id) return;
+    // todo sigue en esta pantalla: arriba aparece «Vas en el bus» (no se abre otra ventana)
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.push({ pathname: "/ride/[id]", params: { id } });
+    scroll.current?.scrollTo({ y: 0, animated: true });
   };
   const end = () => Alert.alert("¿Terminar el viaje?", "Dejaremos de avisarte los pasos de este viaje.", [
     { text: "Seguir", style: "cancel" },
@@ -86,13 +89,14 @@ export default function Trip() {
           onBus={(bid) => router.push({ pathname: "/bus/[id]", params: { id: bid } })} onStop={(sid) => router.push({ pathname: "/stop/[id]", params: { id: sid } })} />
         <View style={styles.mapBtn}><RoundButton symbol="viewfinder" label="Encuadrar todo el viaje en el mapa" onPress={fitAll} size={40} light /></View>
       </View>
-      <ScrollView contentContainerStyle={[styles.screen, { paddingBottom: insets.bottom + space[10] * 2 }]} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll as never} contentContainerStyle={[styles.screen, { paddingBottom: insets.bottom + space[10] * 2 }]} showsVerticalScrollIndicator={false}>
         <View>
           <Text style={[type.eyebrow, { color: c.muted }]}>VAS HACIA</Text>
           <Text style={[type.title, { color: c.text }]} numberOfLines={2} accessibilityRole="header">{dest || "tu destino"}</Text>
           <Text style={[type.caption, { color: c.muted, marginTop: 2 }]}>Llegas a las {hm(it.arriveAt + shift)}{Math.abs(shift) >= 60 ? ` · ${shift > 0 ? "vas" : "vas"} ${Math.round(Math.abs(shift) / 60)} min ${shift > 0 ? "más tarde" : "antes"} de lo previsto` : ""}</Text>
         </View>
 
+        {riding && leg?.kind === "ride" ? <TripRide busId={rideBus!} alightId={leg.alight.id} now={now} /> : (
         <Card dark style={{ gap: space[2] }}>
           <Text style={[type.eyebrow, { color: c.onInk, opacity: 0.7 }]}>AHORA</Text>
           <Text style={[type.title, { color: c.onInk }]}>{nowDo.title}</Text>
@@ -100,17 +104,16 @@ export default function Trip() {
           {key && key > now ? <Eta at={key} format={(t) => `${guide.phase === "wait" ? "El bus llega en " : "Te bajas en "}${t}${busId ? " (en vivo)" : " (aprox.)"}`} style={[type.headline, { color: c.onInk }]} /> : null}
           {busId ? <Tap onPress={() => { useMapFocus.getState().set({ followBusId: busId }); router.back(); router.navigate("/mapa"); }} accessibilityRole="button" accessibilityLabel="Ver este bus en el mapa"><Text style={[type.caption, { color: c.onInk, fontSize: 14, textDecorationLine: "underline" }]}>Ver el bus en el mapa ›</Text></Tap> : null}
         </Card>
+        )}
 
-        {leg?.kind === "ride" && (askBoard || riding) ? (
+        {leg?.kind === "ride" && askBoard ? (
           <Card style={{ gap: space[2] }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
               {(() => { const r = transit.routeById(leg.routeId); return r ? <RouteBadge route={r} /> : null; })()}
-              <Text style={[type.headline, { color: c.text, flex: 1 }]}>{riding ? `Vas en el ${leg.shortName}` : guide.phase === "ride" ? `¿Ya vas en el ${leg.shortName}?` : `Llegó tu bus: ¿ya vas en el ${leg.shortName}?`}</Text>
+              <Text style={[type.headline, { color: c.text, flex: 1 }]}>{guide.phase === "ride" ? `¿Ya vas en el ${leg.shortName}?` : `Llegó tu bus: ¿ya vas en el ${leg.shortName}?`}</Text>
             </View>
-            <Text style={[type.body, { color: c.muted }]}>{riding ? `Te avisamos al llegar a ${placeText(leg.alight)}. El viaje sigue con el paso siguiente al bajarte.` : `Te seguimos dentro del bus y te avisamos para bajarte en ${placeText(leg.alight)}.`}</Text>
-            {riding
-              ? <PrimaryButton label="Ver mi viaje en el bus" symbol="bus.fill" onPress={() => router.push({ pathname: "/ride/[id]", params: { id: rideBus! } })} a11y={`Abrir el viaje en el ${leg.shortName}`} />
-              : <PrimaryButton label="Voy en este bus" symbol="bus.fill" onPress={() => void board()} a11y={`Ya voy en el ${leg.shortName}: seguir el bus y avisarme para bajarme en ${placeText(leg.alight)}`} />}
+            <Text style={[type.body, { color: c.muted }]}>Te seguimos dentro del bus y te avisamos para bajarte en {placeText(leg.alight)}.</Text>
+            <PrimaryButton label="Voy en este bus" symbol="bus.fill" onPress={() => void board()} a11y={`Ya voy en el ${leg.shortName}: seguir el bus y avisarme para bajarme en ${placeText(leg.alight)}`} />
           </Card>
         ) : null}
 

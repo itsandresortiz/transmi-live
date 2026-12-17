@@ -169,3 +169,8 @@ Contexto: las caminatas de «Cómo llegar» iban en línea recta. Se descartó (
 
 ## 2026-12-16 · Orden de paradas aprendido: encendido sin correcciones pendientes
 Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopFixes` no propone ninguna corrección (ni con umbrales flojos). Encenderlo hoy no cambia nada y deja que una ruta que cambie de orden se corrija sola con evidencia fuerte (40 buses, 3 días, 70 %). Alternativa descartada: dejarlo apagado hasta revisar cada corrección a mano (no hay nada que revisar).
+
+## 2026-12-17 · Una sola pantalla para el viaje de «Cómo llegar» cuando vas en el bus
+- **Contexto**: al seguir un viaje y subirse al bus había dos pantallas («Viaje en curso» y «Voy en este bus») y el dueño no sabía cuál era la final.
+- **Decisión**: solo cuando el bus es un tramo de un viaje que se sigue, todo va en la pantalla del viaje (bloque «Vas en el bus» arriba); la pantalla del bus de ese tramo redirige al viaje. «Voy en este bus» suelto conserva su pantalla completa (marcar parada tocando la lista, compartir, avisos de GPS).
+- **Descartado**: quitar la pantalla del bus del todo (se usa sin viaje, para marcar la parada de bajada a mano) o meter el viaje dentro de la pantalla del bus (el viaje tiene caminatas y trasbordos que no caben ahí).
