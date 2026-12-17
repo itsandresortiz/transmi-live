@@ -53,9 +53,12 @@ export const HOP_EXTRA_BY: readonly number[] | null = null;
  *  **Pico de la tarde** (posición 3), medido el 2026-12-16 de 5:40 a 6:10 p. m. (112.602 / 170.013 / 174.212 pronósticos a 1 / 2 / 3
  *  paradas): los buses van más lentos que lo que dice la app (sin corrección: sesgo −54 / −38 / −52 s, mediana 68 / 65 / 85 s). La mejor
  *  fila probada es +25 y luego +15: mediana 62 / 64 / 84 s, p90 541 / 664 s, sesgo −29 / −23 / −37 (aún llega antes de lo dicho; la tabla
- *  no probaba más de +25: subir si la próxima medición lo confirma). Mañana y noche siguen como el valle hasta medirlas. */
-export const HOP_SPLIT_NEXT: readonly number[] | null = [15, 15, 15, 25, 15];
-export const HOP_SPLIT_LATER: readonly number[] | null = [0, 0, 0, 15, 0];
+ *  no probaba más de +25: subir si la próxima medición lo confirma).
+ *  **Noche** (posición 4), medida el 2026-12-16 de 8:50 a 9:20 p. m. (45.398 / 87.020 / 99.181 pronósticos): sin corrección sesgo −46 / −24 /
+ *  −24 s, mediana 56 / 41 / 48 s. Con +25 y luego +15: mediana 49 / 40 / 48 s, p90 595 / 319 / 351 s, sesgo −21 / −9 / −9 (+40 en la
+ *  primera deja el sesgo en −6 pero sube la mediana a 52). La mañana sigue como el valle hasta medirla. */
+export const HOP_SPLIT_NEXT: readonly number[] | null = [15, 15, 15, 25, 25];
+export const HOP_SPLIT_LATER: readonly number[] | null = [0, 0, 0, 15, 15];
 const MIN_S = 8, MAX_S = 900;
 
 export class HopProfile {
