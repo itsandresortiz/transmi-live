@@ -20,22 +20,24 @@ interface TripState {
   busId: string | null;
   /** A dónde va la persona, para poder buscar otra opción desde donde esté. */
   place: PlanPlace | null;
+  /** Tramo en el que dijo «No voy en este bus» (se guarda: al reabrir la app no se le vuelve a subir solo a ese bus). */
+  declined: number;
   start(it: Itinerary, dest: PlanPlace | null): void;
   update(guide: GuideState, shift: number, busId: string | null): void;
   stop(): void;
 }
-const NONE = { it: null, dest: "", guide: { leg: 0, phase: "done" } as GuideState, shift: 0, busId: null, place: null };
+const NONE = { it: null, dest: "", guide: { leg: 0, phase: "done" } as GuideState, shift: 0, busId: null, place: null, declined: -1 };
 /** Los trazados no hacen falta para guiar y pesan mucho: no se guardan. */
 const light = (it: Itinerary): Itinerary => ({ ...it, legs: it.legs.map((l) => ({ ...l, line: [] })) });
 
 export const useTrip = create<TripState>()(persist((set) => ({
   ...NONE,
-  start: (it, place) => set({ it: light(it), dest: place?.name ?? "", place, guide: startGuide(it), shift: 0, busId: null }),
+  start: (it, place) => set({ it: light(it), dest: place?.name ?? "", place, guide: startGuide(it), shift: 0, busId: null, declined: -1 }),
   update: (guide, shift, busId) => set({ guide, shift, busId }),
   stop: () => set(NONE),
 }), {
   name: "tm.trip.v1", storage: createJSONStorage(() => AsyncStorage),
-  partialize: (s) => ({ it: s.it, dest: s.dest, guide: s.guide, shift: s.shift, place: s.place }),
+  partialize: (s) => ({ it: s.it, dest: s.dest, guide: s.guide, shift: s.shift, place: s.place, declined: s.declined }),
   // un viaje guardado que ya debió terminar hace rato no se retoma
   onRehydrateStorage: () => (s) => { if (s?.it && Date.now() / 1000 > s.it.arriveAt + s.shift + 1800) s.stop(); },
 }));
@@ -65,7 +67,10 @@ export function boardFromTrip(here: GeoPoint | null): string | null {
   if (!cur) return null;
   const st = useTrip.getState(), now = nowMs() / 1000;
   const near = here ? busForLeg(transit, cur.leg, "ride", here, now) : undefined;
-  let id = near ?? st.busId ?? null;
+  // el bus que venía a tu parada solo si sigue junto a ti (si no, era otro: el tuyo no sale en los datos y se te sigue con tu GPS)
+  const waited = st.busId ? transit.fleet.get(st.busId) : undefined;
+  const keep = waited && (!here || hav(here, waited.position) <= 300) ? waited.id : null;
+  let id = near ?? keep;
   if (!id) { const sh = legShape(transit, cur.leg); if (sh) id = virtualRideId(cur.leg.routeId, sh.shapeIndex, sh.fromIndex); }
   if (!id) return null;
   useRide.getState().set(id, cur.leg.alight.id, cur.leg.stops);
@@ -74,11 +79,8 @@ export function boardFromTrip(here: GeoPoint | null): string | null {
   return id;
 }
 
-/** Tramo en el que dijiste «No voy en este bus» (de este viaje): ahí no se vuelve a pasar solo a «Vas en el bus». */
-let declined = "";
-const legKey = (leg: number): string => { const it = useTrip.getState().it; return it ? `${it.departAt}|${it.arriveAt}|${leg}` : ""; };
-/** ¿Dijiste «No voy en este bus» en este tramo del viaje actual? (otro viaje con el mismo número de tramo no cuenta) */
-export const declinedLeg = (leg: number): boolean => declined !== "" && declined === legKey(leg);
+/** ¿Dijiste «No voy en este bus» en este tramo del viaje actual? (va en el viaje guardado: otro viaje empieza sin marca) */
+export const declinedLeg = (leg: number): boolean => useTrip.getState().declined === leg;
 /**
  * La guía ya te da por subido (te alejaste de la parada con el bus, o pasó la hora): se pasa de una vez a «Vas en el bus», sin
  * preguntar «¿Ya vas en el …?» (el dueño: «si ya reconoció que va en ese, no preguntarle»). Si dijiste que no, se respeta.
@@ -88,6 +90,8 @@ export function autoBoard(here: GeoPoint | null): string | null {
   const st = useTrip.getState(), cur = currentRideLeg();
   if (!cur || st.guide.phase !== "ride" || ridingTripLeg() || declinedLeg(cur.index)) return null;
   if (here && hav(here, cur.leg.board.position) <= STILL_AT_STOP_M) return null;
+  // sin bus identificado ni ubicación no hay con qué seguirte (quedaría quieto en la parada de subida): mejor preguntar
+  if (!here && !st.busId) return null;
   return boardFromTrip(here);
 }
 /** Hasta esta distancia de la parada de subida se considera que sigues esperando (igual que la guía: 250 m). */
@@ -96,9 +100,9 @@ const STILL_AT_STOP_M = 250;
 export function notOnThisBus(): void {
   const cur = currentRideLeg();
   if (!cur) return;
-  declined = legKey(cur.index);
   useRide.getState().clear();
   const st = useTrip.getState();
+  useTrip.setState({ declined: cur.index });
   st.update({ leg: cur.index, phase: "wait" }, st.shift, null);
 }
 

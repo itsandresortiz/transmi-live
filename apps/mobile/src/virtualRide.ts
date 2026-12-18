@@ -76,6 +76,8 @@ export function rideAlightAt(busId: string, alightId: string, at = nowMs()): num
   const ai = seq.shape.stopIds.indexOf(alightId, Math.max(0, seq.index));
   if (ai < 0) return null;
   const mine = rideSnapOf(busId, at), snap = mine && mine.shape === seq.shape ? mine : null;
+  // viaje con GPS sin lectura reciente: el «bus» se queda en la última parada y su hora se correría sin fin; mejor no decir nada
+  if (isVirtualRide(busId) && !snap) return null;
   const eta = rideShownArrival(transit, v, seq.shape, seq.index, snap, ai, at);
   return eta > 0 ? eta : null;
 }

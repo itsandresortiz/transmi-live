@@ -11,6 +11,7 @@ import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { transit } from "@/composition-root";
 import { useNow, useTransitVersion } from "@/hooks";
 import { hm } from "@/planner/format";
+import { rideVehicle } from "@/virtualRide";
 import { autoBoard, boardFromTrip, notOnThisBus, placeText, useTrip } from "@/trip";
 import { useMapFocus } from "@/map/focus";
 import { usePlanner } from "@/planner/store";
@@ -94,7 +95,7 @@ export default function Trip() {
   const riding = leg?.kind === "ride" && !!rideBus && rideAlight === leg.alight.id;
   const askBoard = leg?.kind === "ride" && !riding && boardingNow(transit, leg, guide.phase, busId, now, shift);
   // hasta qué parada va el tramo actual: con el bus en el que vas (o el del tramo), si no con tu ubicación, si no con la hora
-  const busPos = (riding && rideBus ? transit.fleet.get(rideBus)?.position : undefined) ?? (busId ? transit.fleet.get(busId)?.position : undefined) ?? null;
+  const busPos = (riding && rideBus ? rideVehicle(rideBus)?.position : undefined) ?? (busId ? transit.fleet.get(busId)?.position : undefined) ?? null;
   const progress = leg?.kind === "ride" ? legProgress(leg, guide.phase, busPos ?? here, now, shift) : { passed: -1, byPosition: false };
   const board = async () => {
     let here: { lat: number; lon: number } | null = null;

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
@@ -21,11 +21,18 @@ const FRESH_MS = 5 * 60_000;
  *  y deja programados los avisos de lo que falta. Con la app en segundo plano los avisos salen a la hora estimada (no se usa la ubicación en segundo plano). */
 export function TripWatcher() {
   const it = useTrip((s) => s.it);
+  // el viaje guardado se lee del teléfono un instante después de abrir: antes de eso «sin viaje» no significa que terminó
+  // (si no, al abrir se borraban los avisos y la pantalla de bloqueo, y se volvían a programar avisos que ya habían sonado)
+  const [hydrated, setHydrated] = useState(() => useTrip.persist.hasHydrated());
+  useEffect(() => { if (!hydrated) return useTrip.persist.onFinishHydration(() => setHydrated(true)); }, [hydrated]);
 
   useEffect(() => {
+    if (!hydrated) return;
     if (!it) { void cancelTrip(); void endTripActivity(); return; }
     let here: { lat: number; lon: number } | null = null, hereAt = 0, gone = false, lastKey = "", actKey = "", lateFor = -1;
     let late: { id: string; at: number; title: string; body: string } | null = null;
+    // tramos que hiciste con «Voy en este bus»: ese viaje ya avisó «Prepárate» y «Bájate aquí»; al terminar no se repiten con la hora del plan
+    const rode = new Set<number>();
     let sub: Location.LocationSubscription | undefined;
     void (async () => {
       try {
@@ -67,7 +74,9 @@ export function TripWatcher() {
       if (g.phase === "done") { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); st.stop(); return; }
       if (g.leg !== st.guide.leg || g.phase !== st.guide.phase) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       const moved = g.leg !== st.guide.leg || g.phase !== st.guide.phase;
-      if (moved || shift !== st.shift || busId !== st.busId) st.update(g, moved ? shift : shift, moved ? null : busId);
+      // al subir (esperar → en el bus, mismo tramo) se conserva el bus que esperabas: es en el que vas; solo al cambiar de tramo se olvida
+      const newLeg = g.leg !== st.guide.leg;
+      if (moved || shift !== st.shift || busId !== st.busId) st.update(g, shift, newLeg ? null : moved ? busId ?? st.busId : busId);
       // la guía ya te da por subido: de una vez «Vas en el bus» (seguir el bus y avisar la bajada), sin preguntar
       if (g.phase === "ride" && autoBoard(fresh)) { st = useTrip.getState(); lastKey = ""; }
       const key = `${g.leg}${g.phase}${Math.round(shift / 20)}${riding ? "r" : ""}`;
@@ -75,7 +84,9 @@ export function TripWatcher() {
         lastKey = key;
         if (late && late.at < Date.now() / 1000) late = null;
         // yendo en el bus con «Voy en este bus», ese viaje ya avisa «Prepárate» y «Bájate aquí» con la hora del bus: no se repiten
-        const list = pendingAlerts(it, g, placeText, shift).filter((a) => !(riding && a.leg === g.leg));
+        if (riding) rode.add(g.leg);
+        if (declinedLeg(g.leg)) rode.delete(g.leg);      // dijiste que no ibas en ese bus: vuelven los avisos del viaje
+        const list = pendingAlerts(it, g, placeText, shift).filter((a) => !((riding || rode.has(a.leg)) && a.leg === g.leg && (a.kind === "ready" || a.kind === "off")));
         void scheduleTrip(late ? [...list, late] : list);
       }
       // el mismo paso, en la pantalla de bloqueo y la isla dinámica (si el teléfono lo permite y la app trae el widget).
@@ -95,7 +106,7 @@ export function TripWatcher() {
     tick();
     const timer = setInterval(() => { if (AppState.currentState === "active") tick(); }, EVERY_MS);
     return () => { gone = true; clearInterval(timer); sub?.remove(); };
-  }, [it]);
+  }, [it, hydrated]);
 
   return null;
 }
