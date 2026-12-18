@@ -195,3 +195,8 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - **Contexto**: la guía decía «Vas en el L25» (por ubicación o por hora) y a la vez preguntaba «¿Ya vas en el L25?»; al dueño le pareció raro.
 - **Descartado**: seguir preguntando (doble mensaje) o pasar solo si hay GPS (sin GPS volvería la pregunta).
 - **Por qué**: se entra de una vez al tablero de a bordo con el bus del tramo (o con tu ubicación si el bus no reporta). Si se equivocó (perdiste el bus), «No voy en este bus» vuelve a «Espera el …» y ese tramo ya no se sube solo.
+
+## 2026-12-18 · Cruzar al otro lado de la estación en un trasbordo: por el sentido de los buses
+- **Contexto**: en NQS - Calle 75 pasar del L25 (hacia el sur) al B12 (hacia el norte) obliga a subir el puente (2–3 min); el GTFS pone las dos paradas a 40 m y las llama vagón «A» las dos. El dueño pidió que valga para todas las estaciones.
+- **Descartado**: usar el número de puertas del nombre («2 ó 5» / «4 ó 6») como costado: en 81 de 126 estaciones no coincide con el sentido de los buses. Tampoco una lista a mano de todas las estaciones (no hay de dónde sacarla).
+- **Por qué**: el sentido en que van los buses en cada parada sale de los recorridos y es fiable; cambiar de sentido en la misma estación es cruzar. Puente si las paradas están a ≥30 m en el GTFS o la estación está en `BRIDGE_STATIONS` (confirmadas en la calle); si no, «otro costado». Costo: el umbral de 30 m es una estimación **(?)**; el número de vagón del otro sentido puede no coincidir con el de la estación (solo se corrigió NQS - Calle 75).

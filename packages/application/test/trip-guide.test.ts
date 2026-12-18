@@ -73,9 +73,13 @@ describe("guía paso a paso de un viaje", () => {
     expect(riding.body).toBe("Bájate en Estación 5. Trasbordo: camina 2 min hasta Paradero 5b y toma el Z2.");
     expect(guideNow(trip, { leg: 2, phase: "walk" }, place).title).toBe("Trasbordo al Z2");
     // trasbordo en el mismo vagón: no dice «camina hasta» el mismo sitio donde te bajaste
-    const same = () => "NQS - Calle 75, vagón 1";
-    expect(guideNow(trip, { leg: 1, phase: "ride" }, same).body).toBe("Bájate en NQS - Calle 75, vagón 1. Trasbordo: ahí mismo toma el Z2.");
-    expect(guideNow(trip, { leg: 2, phase: "walk" }, same).body).toBe("En NQS - Calle 75, vagón 1 toma el Z2.");
+    const same = () => "Calle 85, vagón 1", near = { ...trip, legs: trip.legs.map((l, i) => (i === 2 ? { ...l, meters: 10 } : l)) };
+    expect(guideNow(near, { leg: 1, phase: "ride" }, same).body).toBe("Bájate en Calle 85, vagón 1. Trasbordo: ahí mismo toma el Z2.");
+    expect(guideNow(near, { leg: 2, phase: "walk" }, same).body).toBe("En Calle 85, vagón 1 toma el Z2.");
+    // pasar al otro lado de la estación (otro sentido): se dice que hay que subir al puente
+    const cross = { ...trip, legs: trip.legs.map((l, i) => (i === 2 ? { ...l, cross: "bridge" as const } : l)) };
+    expect(guideNow(cross, { leg: 2, phase: "walk" }, place).body).toBe("Sube al puente y cruza al otro lado de la estación hasta Paradero 5b (2 min). Allí tomas el Z2.");
+    expect(guideNow(cross, { leg: 1, phase: "ride" }, place).body).toBe("Bájate en Estación 5. Trasbordo: sube al puente y cruza al otro lado de la estación hasta Paradero 5b (2 min) y toma el Z2.");
     expect(guideNow(trip, { leg: 4, phase: "walk" }, place).title).toBe("Camina hasta tu destino");
   });
 

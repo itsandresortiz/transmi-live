@@ -29,6 +29,9 @@ export const STOP_NAMES: Readonly<Record<string, string>> = {
   cable_jpablo: "Juan Pablo II",
   cable_manitas: "Manitas",
   cable_paraiso: "Mirador del Paraíso",
+  // NQS - Calle 75: el B12 (y la E32) hacia el norte paran en el vagón 3, al otro lado del puente (lo vio el dueño en la estación,
+  // 2026-12-18); el GTFS los trae como «A» (vagón 1), igual que el vagón 1 del otro sentido. El vagón de «B - 4 ó 6» (4, C25, D22) no se sabe (?).
+  "62017": "NQS - Calle 75 C - 4 ó 6",
 };
 
 /** Plataformas de portal que el GTFS pone donde no son (lo que se vio en el sitio). Se mueve el punto a donde se sube la gente y se ajustan

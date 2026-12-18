@@ -30,7 +30,11 @@ export interface PlanPlace {
 }
 export interface StopRef { id: string; name: string; position: GeoPoint }
 
-export interface WalkLeg { kind: "walk"; from: GeoPoint; to: GeoPoint; fromName: string; toName: string; meters: number; seconds: number; line: GeoPoint[] }
+export interface WalkLeg {
+  kind: "walk"; from: GeoPoint; to: GeoPoint; fromName: string; toName: string; meters: number; seconds: number; line: GeoPoint[];
+  /** En un trasbordo dentro de una estación: hay que pasar al otro lado (subir al puente o cruzar al otro costado). */
+  cross?: "bridge" | "side";
+}
 export interface RideLeg {
   kind: "ride"; routeId: string; shortName: string; longName: string; headsign: string; system: SystemType;
   board: StopRef; alight: StopRef; stops: number;
@@ -130,6 +134,8 @@ interface Index {
   grid: Map<string, number[]>;
   neighbors: Map<number, { s: number; sec: number }[]>;
   byRoute: Map<string, number[]>;
+  /** Estación de la troncal a la que pertenece cada parada ("" si no es un vagón) y hacia dónde van los buses ahí (radianes; NaN si no se sabe). */
+  station: string[]; head: Float64Array;
 }
 const CELL = 0.003;                                   // ~330 m
 const cellKey = (lat: number, lon: number) => `${Math.floor(lat / CELL)},${Math.floor(lon / CELL)}`;
@@ -170,7 +176,18 @@ function buildIndex(state: TransitState): Index {
   patterns.forEach((pt, p) => pt.stops.forEach((s, i) => atStop[s]!.push({ p, i })));
   const grid = new Map<string, number[]>();
   stopIds.forEach((_, i) => { const k = cellKey(lat[i]!, lon[i]!); (grid.get(k) ?? grid.set(k, []).get(k)!).push(i); });
-  const out: Index = { timeKey: "", stopIds, stopIdx, lat: Float64Array.from(lat), lon: Float64Array.from(lon), patterns, atStop, grid, neighbors: new Map(), byRoute };
+  // hacia dónde van los buses en cada parada (suma de los rumbos hacia la parada siguiente de cada recorrido que pasa por ahí)
+  const hx = new Float64Array(stopIds.length), hy = new Float64Array(stopIds.length);
+  for (const pt of patterns) for (let k = 0; k < pt.stops.length; k++) {
+    const a = pt.stops[k]!, b = pt.stops[k + 1] ?? -1, z = pt.stops[k - 1] ?? -1;
+    const [from, to] = b >= 0 ? [a, b] : z >= 0 ? [z, a] : [-1, -1];
+    if (from < 0) continue;
+    const dy = lat[to]! - lat[from]!, dx = (lon[to]! - lon[from]!) * Math.cos((lat[from]! * Math.PI) / 180), n = Math.hypot(dx, dy);
+    if (n > 0) { hx[a] += dx / n; hy[a] += dy / n; }
+  }
+  const head = Float64Array.from(stopIds, (_, i) => (Math.hypot(hx[i]!, hy[i]!) >= 0.5 ? Math.atan2(hx[i]!, hy[i]!) : NaN));
+  const station = stopIds.map((id) => { const st = state.stopById(id), l = st ? state.labelOf(st) : undefined; return l?.wagon != null ? l.title : ""; });
+  const out: Index = { timeKey: "", stopIds, stopIdx, lat: Float64Array.from(lat), lon: Float64Array.from(lon), patterns, atStop, grid, neighbors: new Map(), byRoute, station, head };
   indexCache.set(state.network, out);
   return out;
 }
@@ -204,11 +221,32 @@ function stopsNear(ix: Index, p: GeoPoint, meters: number): { s: number; m: numb
     }
   return out;
 }
+/**
+ * Pasar al otro lado de una estación en un trasbordo (de un sentido al otro). Se sabe con el sentido en que van los buses en cada parada:
+ * si en la misma estación van en sentidos opuestos, hay que cruzar. Si las dos paradas quedan separadas (≥ 30 m en el GTFS: plataformas
+ * aparte) se sube al puente y se cruza (el dueño, NQS - Calle 75: 2–3 min aunque en el mapa queden a 40 m); si quedan juntas, es pasar al
+ * otro costado. `BRIDGE_STATIONS`: estaciones donde ya se confirmó en la calle que hay que usar el puente (aunque el GTFS las ponga juntas).
+ */
+export const BRIDGE_STATIONS: ReadonlySet<string> = new Set(["NQS - Calle 75"]);
+const BRIDGE_M = 30, BRIDGE_S = 120, SIDE_S = 30;
+export type Crossing = "bridge" | "side";
+function crossingOf(ix: Index, a: number, b: number): Crossing | null {
+  const st = ix.station[a];
+  if (!st || st !== ix.station[b]) return null;
+  const ha = ix.head[a]!, hb = ix.head[b]!;
+  if (!Number.isFinite(ha) || !Number.isFinite(hb)) return null;
+  let d = Math.abs(ha - hb) % (2 * Math.PI); if (d > Math.PI) d = 2 * Math.PI - d;
+  if (d < (2 * Math.PI) / 3) return null;                                   // mismo sentido: mismo lado de la estación
+  const m = hav({ lat: ix.lat[a]!, lon: ix.lon[a]! }, { lat: ix.lat[b]!, lon: ix.lon[b]! });
+  return BRIDGE_STATIONS.has(st) || m >= BRIDGE_M ? "bridge" : "side";
+}
+const crossSeconds = (c: Crossing | null) => (c === "bridge" ? BRIDGE_S : c === "side" ? SIDE_S : 0);
+
 function neighborsOf(ix: Index, s: number): { s: number; sec: number }[] {
   let n = ix.neighbors.get(s);
   if (!n) {
     const here = { lat: ix.lat[s]!, lon: ix.lon[s]! };
-    n = stopsNear(ix, here, TRANSFER_WALK_M).filter((x) => x.s !== s).map((x) => ({ s: x.s, sec: walkSeconds(x.m) + 20 }));
+    n = stopsNear(ix, here, TRANSFER_WALK_M).filter((x) => x.s !== s).map((x) => ({ s: x.s, sec: walkSeconds(x.m) + 20 + crossSeconds(crossingOf(ix, s, x.s)) }));
     ix.neighbors.set(s, n);
   }
   return n;
@@ -406,7 +444,8 @@ function build(state: TransitState, ix: Index, live: Live, run: RunResult, k: nu
     }
     if (par.t === "walk") {
       const a = stopRef(state, ix, par.from), b = stopRef(state, ix, s);
-      rev.push({ ...walkLeg(a.position, b.position, a.name, b.name), seconds: par.sec });
+      const cross = crossingOf(ix, par.from, s);
+      rev.push({ ...walkLeg(a.position, b.position, a.name, b.name), seconds: par.sec, ...(cross ? { cross } : {}) });
       s = par.from; continue;
     }
     const pat = ix.patterns[par.p]!;
@@ -682,22 +721,26 @@ export interface TransferPoint {
   fromWagon?: string; toWagon?: string;
   fromRoute: string; toRoute: string;
   meters: number; seconds: number;
+  /** Hay que pasar al otro lado de la estación: subir al puente («bridge») o cruzar al otro costado («side»). */
+  cross?: "bridge" | "side";
+  /** Te bajas y te subes en la misma parada (mismo vagón y costado). */
+  same?: boolean;
   /** Índice del tramo del segundo bus en `legs` (para pintar el aviso de trasbordo justo antes). */
   legIndex: number;
 }
 /** Los trasbordos de un viaje, para decir claro dónde hay que cambiar de bus. */
 export function transfersOf(state: TransitState, it: Itinerary): TransferPoint[] {
   const out: TransferPoint[] = [];
-  let lastRide: RideLeg | null = null, walkM = 0, walkS = 0;
+  let lastRide: RideLeg | null = null, walkM = 0, walkS = 0, cross: WalkLeg["cross"];
   it.legs.forEach((l, i) => {
-    if (l.kind === "walk") { if (lastRide) { walkM += l.meters; walkS += l.seconds; } return; }
+    if (l.kind === "walk") { if (lastRide) { walkM += l.meters; walkS += l.seconds; cross = l.cross ?? cross; } return; }
     if (lastRide) {
       const a = state.stopById(lastRide.alight.id), b = state.stopById(l.board.id);
       const la = a ? state.labelOf(a) : undefined, lb = b ? state.labelOf(b) : undefined;
       const station = la?.title ?? lastRide.alight.name, boardStation = lb?.title ?? l.board.name;
-      out.push({ station, boardStation, fromWagon: la?.wagon != null ? `vagón ${la.wagon}` : la?.platform, toWagon: lb?.wagon != null ? `vagón ${lb.wagon}` : lb?.platform, fromRoute: lastRide.shortName, toRoute: l.shortName, meters: walkM, seconds: walkS, legIndex: i });
+      out.push({ station, boardStation, fromWagon: la?.wagon != null ? `vagón ${la.wagon}` : la?.platform, toWagon: lb?.wagon != null ? `vagón ${lb.wagon}` : lb?.platform, fromRoute: lastRide.shortName, toRoute: l.shortName, meters: walkM, seconds: walkS, legIndex: i, ...(cross ? { cross } : {}), ...(lastRide.alight.id === l.board.id ? { same: true } : {}) });
     }
-    lastRide = l; walkM = 0; walkS = 0;
+    lastRide = l; walkM = 0; walkS = 0; cross = undefined;
   });
   return out;
 }
