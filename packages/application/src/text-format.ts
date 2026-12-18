@@ -74,7 +74,8 @@ export function transferDetail(t: TransferPoint): string {
   // «Quédate» solo si de verdad es la misma parada; en otra estación se dice cuál; al otro lado, «del otro lado»
   const wagons = !f || !g ? "" : t.same ? `Quédate en el ${f}` : other ? `Del ${f} de ${t.station} al ${g} de ${t.boardStation}`
     : t.cross ? (f === g ? `Al ${g} del otro lado` : `Del ${f} al ${g}, al otro lado`) : f === g ? `Quédate en el ${f}` : `Del ${f} al ${g}`;
-  const walk = t.cross === "bridge" ? `sube al puente y cruza (${durText(t.seconds)})` : t.cross === "side" ? `pasa al otro costado (${durText(t.seconds)})`
+  // de una estación a otra (caminata larga) el puente es parte del camino: se dice la caminata
+  const walk = other && t.meters > 150 ? `camina ${durText(t.seconds)} (${metersText(t.meters)})` : t.cross === "bridge" ? `sube al puente y cruza (${durText(t.seconds)})` : t.cross === "side" ? `pasa al otro costado (${durText(t.seconds)})`
     : t.meters > 20 ? `camina ${durText(t.seconds)} (${metersText(t.meters)})` : "";
   const d = [wagons, walk, `toma el ${t.toRoute}`].filter(Boolean).join(" · ");
   return d.charAt(0).toUpperCase() + d.slice(1);

@@ -470,10 +470,21 @@ function build(state: TransitState, ix: Index, live: Live, run: RunResult, k: nu
     s = par.from; round--;
     if (round < 0) return null;
   }
-  const all = [...rev.reverse(), ...legs.reverse()];
+  const raw = [...rev.reverse(), ...legs.reverse()];
+  // caminatas encadenadas (de una parada a otra y luego a otra) se dicen como una sola: «camina 8 min hasta …», no dos pasos seguidos
+  const all: Leg[] = [];
+  for (const l of raw) {
+    const prev = all[all.length - 1];
+    if (l.kind === "walk" && prev?.kind === "walk") {
+      const cross = prev.cross === "bridge" || l.cross === "bridge" ? "bridge" : prev.cross ?? l.cross;
+      all[all.length - 1] = { ...prev, to: l.to, toName: l.toName, meters: prev.meters + l.meters, seconds: prev.seconds + l.seconds, line: [...prev.line, ...l.line.slice(1)], ...(cross ? { cross } : {}) };
+    } else all.push(l);
+  }
   const shift = firstRide ? boardNearer(state, ix, all, firstRide, origin, nowSec) : 0;
   const rides = all.filter((l): l is RideLeg => l.kind === "ride");
   if (!rides.length) return null;
+  // bajarse de una ruta para volver a tomar la misma (o su otro sentido) es ir y devolverse: no sirve
+  for (let q = 1; q < rides.length; q++) if (state.routeFamily(rides[q - 1]!.routeId).includes(rides[q]!.routeId) || rides[q - 1]!.shortName === rides[q]!.shortName) return null;
   // cambiar de bus para avanzar una sola parada no tiene sentido… salvo que esa parada quede lejos (un expreso que salta varias estaciones,
   // o el tramo que ahorra una caminata larga hasta el destino): solo se descarta si el salto es corto
   // un tramo de una parada muy corto no justifica cambiar de bus (se camina)… salvo el último, si te deja en la estación que elegiste:
