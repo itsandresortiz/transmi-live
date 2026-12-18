@@ -74,5 +74,26 @@ export function boardFromTrip(here: GeoPoint | null): string | null {
   return id;
 }
 
+/** Tramo en el que dijiste «No voy en este bus»: ahí no se vuelve a pasar solo a «Vas en el bus». */
+let declinedLeg = -1;
+/**
+ * La guía ya te da por subido (te alejaste de la parada con el bus, o pasó la hora): se pasa de una vez a «Vas en el bus», sin
+ * preguntar «¿Ya vas en el …?» (el dueño: «si ya reconoció que va en ese, no preguntarle»). Si dijiste que no, se respeta.
+ */
+export function autoBoard(here: GeoPoint | null): string | null {
+  const st = useTrip.getState(), cur = currentRideLeg();
+  if (!cur || st.guide.phase !== "ride" || ridingTripLeg() || declinedLeg === cur.index) return null;
+  return boardFromTrip(here);
+}
+/** «No voy en este bus»: se deja de seguir ese bus y el paso vuelve a «espera el bus» (con la pregunta, por si luego sí te subes). */
+export function notOnThisBus(): void {
+  const cur = currentRideLeg();
+  if (!cur) return;
+  declinedLeg = cur.index;
+  useRide.getState().clear();
+  const st = useTrip.getState();
+  st.update({ leg: cur.index, phase: "wait" }, st.shift, null);
+}
+
 /** ¿Ya vas en el bus de este tramo con «Voy en este bus»? */
 export const ridingTripLeg = (): boolean => { const cur = currentRideLeg(), r = useRide.getState(); return !!cur && !!r.busId && r.alightId === cur.leg.alight.id; };

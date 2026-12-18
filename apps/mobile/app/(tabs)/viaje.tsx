@@ -10,7 +10,7 @@ import { router, useIsFocused } from "expo-router";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { SymbolView } from "@/ui/Symbol";
 import * as Haptics from "expo-haptics";
-import { TRAVEL_MODES, type Itinerary, type PlanPlace, type PlanSort, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf, tripGeometry } from "@transmi/application";
+import { TRAVEL_MODES, type Itinerary, type PlanPlace, type PlanSort, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
 import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { placeText } from "@/trip";
 import { NextBus } from "@/ui/NextBus";
@@ -346,16 +346,13 @@ function Results() {
 /** El paso del trasbordo: en qué estación, de qué vagón a cuál, cuánto caminas y qué bus tomas. */
 function TransferRow({ t }: { t: TransferPoint }) {
   const c = useColors();
-  const where = t.boardStation !== t.station ? `${t.station} → ${t.boardStation}` : t.station;
-  const wagons = t.fromWagon && t.toWagon ? (t.fromWagon === t.toWagon ? `Quédate en el ${t.fromWagon}` : `Del ${t.fromWagon} al ${t.toWagon}`) : "";
-  const walk = t.meters > 20 ? `camina ${durText(t.seconds)} (${meters(t.meters)})` : "";
-  const detail = [wagons, walk, `toma el ${t.toRoute}`].filter(Boolean).join(" · ");
+  const title = transferTitle(t), detail = transferDetail(t);
   return (
-    <View style={[styles.tpRow, { backgroundColor: c.cardAlt }]} accessible accessibilityLabel={`Trasbordo en ${where}. ${detail}`}>
+    <View style={[styles.tpRow, { backgroundColor: c.cardAlt }]} accessible accessibilityLabel={`${title}. ${detail}`}>
       <SymbolView name="arrow.triangle.swap" tintColor={c.accent} size={18} />
       <View style={{ flex: 1 }}>
-        <Text style={[type.headline, { color: c.text }]}>Trasbordo en {where}</Text>
-        <Text style={[type.caption, { color: c.muted }]}>{detail.charAt(0).toUpperCase() + detail.slice(1)}</Text>
+        <Text style={[type.headline, { color: c.text }]}>{title}</Text>
+        <Text style={[type.caption, { color: c.muted }]}>{detail}</Text>
       </View>
     </View>
   );

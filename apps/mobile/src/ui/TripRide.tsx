@@ -67,9 +67,10 @@ export function TripRide({ busId, alightId, now, step }: { busId: string; alight
           {seq.shape.headsign ? <Text style={[type.body, { color: c.muted, flex: 1 }]} numberOfLines={1}>hacia {seq.shape.headsign}</Text> : <View style={{ flex: 1 }} />}
         </View>
         <Text style={[type.title, { color: c.text }]} numberOfLines={2}>
-          {arrived ? "¡Bájate aquí!" : next ? `Llegando a ${transit.labelOf(nextStop ?? { id: next.id, code: "", name: next.id, position: v.position }).title}` : "En camino"}
+          {arrived ? "¡Bájate aquí!" : next ? `Próxima parada: ${transit.labelOf(nextStop ?? { id: next.id, code: "", name: next.id, position: v.position }).title}` : "En camino"}
         </Text>
-        {next && !arrived ? <Eta at={next.at} style={[type.number, { color: c.text }]} /> : null}
+        {/* antes decía «Llegando a …» y debajo otra vez «llegando»: ahora el título nombra la parada y la cifra dice cuándo */}
+        {next && !arrived ? <Eta at={next.at} format={(t) => (t === "llegando" ? "Llegando" : t)} style={[type.number, { color: c.text }]} /> : null}
       </View>
 
       <View style={{ marginHorizontal: -space[5] }}>

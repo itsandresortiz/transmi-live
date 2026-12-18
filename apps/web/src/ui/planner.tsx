@@ -1,4 +1,4 @@
-import { durText, hm, metersText as meters, mins, transfersText } from "@transmi/application";
+import { durText, hm, metersText as meters, mins, transferDetail, transferTitle, transfersText } from "@transmi/application";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
 import { type Itinerary, type Leg, type PlanPlace, type RideLeg, type WalkLeg, type LegDeparture, diagnosePlan, nextDepartures, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf, TRAVEL_MODES } from "@transmi/application";
@@ -363,15 +363,22 @@ function Card({ it, i, on, th, act, select, nowS }: { it: Itinerary; i: number; 
 
 function Steps({ it, th, act, nowS }: { it: Itinerary; th: MapTheme; act: Actions; nowS: number }) {
   const setTab = useUi((u) => u.setTab);
+  // la caminata entre dos buses es el trasbordo: se dice dónde y entre qué vagones, no «camina» a secas
+  const tpAt = new Map(transfersOf(transit, it).map((t) => [t.legIndex, t]));
   return (
     <ol className="steps" aria-label="Pasos del viaje">
       <li className="steps-h" aria-hidden="true">Paso a paso</li>
-      {it.legs.map((l, i) => isWalk(l) ? (
+      {it.legs.map((l, i) => isWalk(l) ? (tpAt.get(i + 1) && i > 0 ? (
+        <li key={i} className="step walk">
+          <span className="sico" style={{ color: "var(--accent)" }}><Swap /></span>
+          <div><b>{transferTitle(tpAt.get(i + 1)!)}</b><div className="sd">{transferDetail(tpAt.get(i + 1)!)}</div></div>
+        </li>
+      ) : (
         <li key={i} className="step walk">
           <span className="sico"><Walk /></span>
           <div><b>Camina {durText(l.seconds)}</b> <small>({meters(l.meters)})</small><div className="sd">hasta {l.toName}</div></div>
         </li>
-      ) : (
+      )) : (
         <li key={i} className="step ride" style={{ ["--c" as string]: routeBadgeColor(th, transit.routeById(l.routeId), l.system) }}>
           <span className="rb sm">{l.shortName}</span>
           <div>

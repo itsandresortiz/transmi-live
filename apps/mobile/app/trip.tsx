@@ -3,7 +3,7 @@ import { Alert, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "@/ui/Symbol";
-import { boardingNow, guideNow, guideSteps, tripGeometry } from "@transmi/application";
+import { type TransferPoint, boardingNow, guideNow, guideSteps, legProgress, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
 import * as Location from "expo-location";
 import * as Haptics from "expo-haptics";
 import { useRide } from "@/ride";
@@ -11,7 +11,7 @@ import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { transit } from "@/composition-root";
 import { useNow, useTransitVersion } from "@/hooks";
 import { hm } from "@/planner/format";
-import { boardFromTrip, placeText, useTrip } from "@/trip";
+import { autoBoard, boardFromTrip, notOnThisBus, placeText, useTrip } from "@/trip";
 import { useMapFocus } from "@/map/focus";
 import { usePlanner } from "@/planner/store";
 import { Card, PrimaryButton, RoundButton, SecondaryButton, Tap } from "@/ui/kit";
@@ -43,6 +43,19 @@ export default function Trip() {
   const fitAll = () => { if (geo) map.current?.fit(geo.legs.flatMap((l) => l.line), 46, 0); };
   useEffect(() => { const id = setTimeout(fitAll, 500); return () => clearTimeout(id); }, [geo]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // al abrir la pantalla con la guía ya «en el bus»: de una vez el tablero de a bordo, sin preguntar (el vigilante del viaje hace lo mismo)
+  const legNow = it?.legs[guide.leg], ridingNow = legNow?.kind === "ride" && !!rideBus && rideAlight === legNow.alight.id;
+  useEffect(() => { if (legNow?.kind === "ride" && guide.phase === "ride" && !ridingNow) autoBoard(null); }, [guide.leg, guide.phase, ridingNow]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // tu ubicación (la última conocida, cada 15 s) para ir marcando en la lista las paradas por las que ya pasaste
+  const [here, setHere] = useState<{ lat: number; lon: number } | null>(null);
+  useEffect(() => {
+    if (guide.phase !== "ride") return;
+    let gone = false;
+    const read = async () => { try { if (!(await Location.getForegroundPermissionsAsync()).granted) return; const p = await Location.getLastKnownPositionAsync({ maxAge: 60_000 }); if (!gone && p) setHere({ lat: p.coords.latitude, lon: p.coords.longitude }); } catch { /* sin ubicación: por la hora */ } };
+    void read();
+    const id = setInterval(read, 15_000);
+    return () => { gone = true; clearInterval(id); };
+  }, [guide.phase]);
   if (!it) return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <CloseToolbar />
@@ -56,7 +69,13 @@ export default function Trip() {
     </View>
   );
 
-  const steps = guideSteps(it, placeText), nowDo = guideNow(it, guide, placeText);
+  // los trasbordos, dichos igual que en «Cómo llegar»: «Trasbordo en NQS - Calle 75» y «Del vagón 2 al vagón 1 · camina 1 min · toma el B12»
+  const tpAt = new Map(transfersOf(transit, it).map((t) => [t.legIndex, t] as [number, TransferPoint]));
+  const steps = guideSteps(it, placeText).map((s) => {
+    const t = s.transfer ? tpAt.get(s.kind === "walk" ? s.leg + 1 : s.leg) : undefined;
+    return t && s.kind === "walk" ? { ...s, title: transferTitle(t), detail: transferDetail(t) } : s;
+  });
+  const nowDo = guideNow(it, guide, placeText);
   const mapH = Math.round(Math.min(300, height * 0.3));
   const leg = it.legs[guide.leg];
   // hora que más importa en este momento: cuándo llega el bus (esperando) o cuándo te bajas (a bordo)
@@ -64,6 +83,9 @@ export default function Trip() {
   // ¿llegó el bus de este tramo? Entonces se ofrece pasar a «Voy en este bus», con la parada de bajada del viaje ya marcada
   const riding = leg?.kind === "ride" && !!rideBus && rideAlight === leg.alight.id;
   const askBoard = leg?.kind === "ride" && !riding && boardingNow(transit, leg, guide.phase, busId, now, shift);
+  // hasta qué parada va el tramo actual: con el bus en el que vas (o el del tramo), si no con tu ubicación, si no con la hora
+  const busPos = (riding && rideBus ? transit.fleet.get(rideBus)?.position : undefined) ?? (busId ? transit.fleet.get(busId)?.position : undefined) ?? null;
+  const progress = leg?.kind === "ride" ? legProgress(leg, guide.phase, busPos ?? here, now, shift) : { passed: -1, byPosition: false };
   const board = async () => {
     let here: { lat: number; lon: number } | null = null;
     try {
@@ -123,7 +145,7 @@ export default function Trip() {
                 <View style={[styles.stripLeg, { opacity: done ? 0.4 : 1, backgroundColor: current ? c.cardAlt : "transparent" }]}>
                   {done ? <SymbolView name="checkmark" tintColor="#16a34a" size={12} /> : null}
                   {l.kind === "ride" ? (r ? <RouteBadge route={r} /> : <Text style={[type.caption, { color: c.text, fontWeight: "700" }]}>{l.shortName}</Text>)
-                    : <><SymbolView name="figure.walk" tintColor={current ? c.accent : c.muted} size={15} /><Text style={[type.caption, { color: current ? c.accent : c.muted }]}>{mins}</Text></>}
+                    : <><SymbolView name={steps[i]?.transfer ? "arrow.triangle.swap" : "figure.walk"} tintColor={current ? c.accent : c.muted} size={15} /><Text style={[type.caption, { color: current ? c.accent : c.muted }]}>{mins}</Text></>}
                 </View>
               </View>
             );
@@ -131,7 +153,15 @@ export default function Trip() {
         </View>
 
         {/* AHORA: lo único que hay que hacer en este momento, con la cuenta regresiva en grande. Si ya vas en el bus, el tablero de a bordo */}
-        {riding && leg?.kind === "ride" ? <TripRide busId={rideBus!} alightId={leg.alight.id} now={now} step={`PASO ${guide.leg + 1} DE ${steps.length}`} /> : (
+        {riding && leg?.kind === "ride" ? (
+          <View style={{ gap: space[2] }}>
+            <TripRide busId={rideBus!} alightId={leg.alight.id} now={now} step={`PASO ${guide.leg + 1} DE ${steps.length}`} />
+            {/* por si la app se equivocó al darte por subido */}
+            <Tap onPress={notOnThisBus} accessibilityRole="button" accessibilityLabel={`No voy en el ${leg.shortName}: dejar de seguir este bus`} style={[styles.link, { alignSelf: "center" }]}>
+              <Text style={[type.caption, { color: c.muted, fontSize: 14 }]}>No voy en este bus</Text>
+            </Tap>
+          </View>
+        ) : (
           <Card style={{ gap: space[2] }}>
             <View style={styles.eyeRow}>
               <Text style={[type.eyebrow, { color: c.accent, flex: 1 }]}>AHORA · PASO {Math.min(guide.leg + 1, steps.length)} DE {steps.length}</Text>
@@ -190,7 +220,11 @@ export default function Trip() {
             const body = (
               <View style={{ flex: 1, paddingBottom: space[4] }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
-                  <Text style={[type.headline, { color: c.text, flex: 1 }]}>{s.title}</Text>
+                  <View style={{ flex: 1 }}>
+                    {/* el trasbordo se nombra aparte: es donde más se pierde la gente */}
+                    {s.transfer ? <Text style={[type.eyebrow, { color: c.accent }]}>TRASBORDO</Text> : null}
+                    <Text style={[type.headline, { color: c.text }]}>{s.title}</Text>
+                  </View>
                   {current ? <View style={[styles.pill, { backgroundColor: c.accent }]}><Text style={[type.caption, { color: c.onAccent, fontWeight: "700" }]}>Ahora</Text></View> : null}
                 </View>
                 <Text style={[type.caption, { color: c.muted }]}>{s.detail}</Text>
@@ -209,15 +243,19 @@ export default function Trip() {
                   <View>
                     {all.map((st, k) => {
                       const edge = k === 0 || k === all.length - 1;
+                      // en el tramo de ahora se van marcando las paradas por las que ya pasó el bus (tenues, con visto) y la próxima
+                      const passedK = done || (current && k <= progress.passed), nextK = current && progress.passed >= 0 && k === progress.passed + 1;
                       return (
-                        <View key={`${st.id}-${k}`} style={styles.stopRow}>
+                        <View key={`${st.id}-${k}`} style={[styles.stopRow, { opacity: passedK && !done ? 0.45 : 1 }]}>
                           <View style={styles.rail}>
                             {k > 0 ? <View style={[styles.railLine, { top: 0, bottom: "50%", backgroundColor: rail }]} /> : null}
                             {k < all.length - 1 ? <View style={[styles.railLine, { top: "50%", bottom: 0, backgroundColor: rail }]} /> : null}
-                            <View style={[edge ? styles.dotBig : styles.dot, { borderColor: rail, backgroundColor: edge ? rail : c.card }]} />
+                            {passedK && !done ? <View style={[styles.dot, { borderColor: rail, backgroundColor: rail }]} />
+                              : <View style={[edge || nextK ? styles.dotBig : styles.dot, { borderColor: rail, backgroundColor: edge ? rail : c.card }]} />}
                           </View>
-                          <Text style={[edge ? type.headline : type.body, { color: edge ? c.text : c.muted, flex: 1, fontSize: edge ? 15 : 14 }]} numberOfLines={1}>{placeText(st)}</Text>
-                          {edge ? <Text style={[type.caption, { color: c.muted }]}>{k === 0 ? "Subes" : "Bajas"}</Text> : null}
+                          <Text style={[edge || nextK ? type.headline : type.body, { color: edge || nextK ? c.text : c.muted, flex: 1, fontSize: edge || nextK ? 15 : 14 }]} numberOfLines={1}>{placeText(st)}</Text>
+                          {nextK && k !== all.length - 1 ? <Text style={[type.caption, { color: c.accent, fontWeight: "700" }]}>Próxima</Text>
+                            : edge ? <Text style={[type.caption, { color: c.muted }]}>{k === 0 ? (passedK && current ? "Subiste" : "Subes") : "Bajas"}</Text> : null}
                         </View>
                       );
                     })}
@@ -230,6 +268,7 @@ export default function Trip() {
                 <View style={styles.icon}>
                   {done ? <SymbolView name="checkmark.circle.fill" tintColor="#16a34a" size={20} />
                     : r ? <RouteBadge route={r} />
+                    : s.transfer ? <View style={[styles.swap, { backgroundColor: c.accent + "22" }]}><SymbolView name="arrow.triangle.swap" tintColor={c.accent} size={14} /></View>
                     : <SymbolView name="figure.walk" tintColor={current ? c.accent : c.muted} size={20} />}
                 </View>
                 {/* la línea que une un paso con el siguiente: del color del bus en los tramos en bus, gris en las caminatas */}
@@ -265,6 +304,7 @@ export default function Trip() {
 }
 
 const styles = StyleSheet.create({
+  swap: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   screen: { padding: space[5], paddingTop: space[4], gap: space[3] },
   head: { flexDirection: "row", alignItems: "flex-start", gap: space[3] },
   pill: { paddingHorizontal: space[2], paddingVertical: 2, borderRadius: radius.pill, marginTop: 2 },

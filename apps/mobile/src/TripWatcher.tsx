@@ -6,7 +6,7 @@ import { advanceGuide, busForLeg, guideNow, legTimes, liveShift, pendingAlerts }
 import { transit } from "./composition-root";
 import { nowMs } from "./clock";
 import { cancelTrip, scheduleTrip } from "./notify";
-import { placeText, ridingTripLeg, useTrip } from "./trip";
+import { autoBoard, placeText, ridingTripLeg, useTrip } from "./trip";
 import { useRide } from "./ride";
 import { endTripActivity, showTripActivity } from "../modules/tripactivity/src";
 import { SYSTEM_COLOR } from "./ui/theme";
@@ -62,6 +62,8 @@ export function TripWatcher() {
       if (g.leg !== st.guide.leg || g.phase !== st.guide.phase) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       const moved = g.leg !== st.guide.leg || g.phase !== st.guide.phase;
       if (moved || shift !== st.shift || busId !== st.busId) st.update(g, moved ? shift : shift, moved ? null : busId);
+      // la guía ya te da por subido: de una vez «Vas en el bus» (seguir el bus y avisar la bajada), sin preguntar
+      if (g.phase === "ride" && autoBoard(fresh)) { st = useTrip.getState(); lastKey = ""; }
       const key = `${g.leg}${g.phase}${Math.round(shift / 20)}${riding ? "r" : ""}`;
       if (key !== lastKey) {
         lastKey = key;

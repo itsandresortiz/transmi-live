@@ -23,6 +23,11 @@ describe("guía paso a paso de un viaje", () => {
     expect(steps[0]!.title).toBe("Camina 5 min hasta Estación 1, vagón 2");
     expect(steps[1]!.title).toBe("Toma el X1 hacia Portal Norte");
     expect(steps[1]!.detail).toContain("baja en Estación 5");
+    // la caminata entre los dos buses es el trasbordo, y se dice de dónde a dónde
+    expect(steps[2]!.transfer).toBe(true);
+    expect(steps[2]!.title).toBe("Trasbordo al Z2");
+    expect(steps[2]!.detail).toBe("Bájate en Estación 5 y camina 2 min (150 m) hasta Paradero 5b");
+    expect(steps[0]!.transfer).toBeUndefined();
   });
 
   it("con ubicación: avanza al llegar a la parada, al alejarse en el bus y al acercarse a donde se baja", () => {
@@ -56,7 +61,8 @@ describe("guía paso a paso de un viaje", () => {
     expect(guideNow(trip, { leg: 0, phase: "walk" }, place).title).toBe("Camina hasta Estación 1, vagón 2");
     expect(guideNow(trip, { leg: 1, phase: "wait" }, place).title).toBe("Espera el X1 hacia Portal Norte");
     const riding = guideNow(trip, { leg: 1, phase: "ride" }, place);
-    expect(riding.body).toBe("Bájate en Estación 5. Camina 2 min hasta Paradero 5b y toma el Z2.");
+    expect(riding.body).toBe("Bájate en Estación 5. Trasbordo: camina 2 min hasta Paradero 5b y toma el Z2.");
+    expect(guideNow(trip, { leg: 2, phase: "walk" }, place).title).toBe("Trasbordo al Z2");
     expect(guideNow(trip, { leg: 4, phase: "walk" }, place).title).toBe("Camina hasta tu destino");
   });
 
@@ -65,7 +71,7 @@ describe("guía paso a paso de un viaje", () => {
     expect(all.map((a) => a.id)).toEqual(["g0-go", "g1-board", "g1-ready", "g1-off", "g3-board", "g3-ready", "g3-off"]);
     const off1 = all.find((a) => a.id === "g1-off")!, off3 = all.find((a) => a.id === "g3-off")!;
     expect(off1.title).toBe("Bájate aquí: Estación 5");
-    expect(off1.body).toBe("Camina 2 min hasta Paradero 5b y toma el Z2.");
+    expect(off1.body).toBe("Trasbordo: camina 2 min hasta Paradero 5b y toma el Z2.");
     expect(off3.body).toContain("hasta tu destino");
     expect(all.find((a) => a.id === "g1-board")!.body).toBe("Súbete en Estación 1, vagón 2, hacia Portal Norte.");
     for (let i = 1; i < all.length; i++) expect(all[i]!.at).toBeGreaterThanOrEqual(all[i - 1]!.at);
@@ -166,5 +172,20 @@ describe("lo que falta hasta la parada de bajada", () => {
     expect(geo.points[0]).toMatchObject({ kind: "dest", name: "Te bajas: Calle 3" });
     // la parada ya quedó atrás (o no está en ese recorrido): nada que pintar
     expect(rideAhead(shape, 0, pts[0]!, { ...alight, id: "Z" }, "troncal", "R", "B11")).toBeNull();
+  });
+});
+
+import { legProgress } from "@transmi/application";
+describe("paradas por las que ya pasó el bus en el viaje", () => {
+  const leg: RideLeg = { ...(trip.legs[1] as RideLeg), between: [2, 3, 4].map((i) => ({ id: "S" + i, name: "Estación " + i, position: P(i) })) };
+  it("esperando el bus no hay ninguna", () => expect(legProgress(leg, "wait", P(1), T0 + 500).passed).toBe(-1));
+  it("con posición: la que ya dejó atrás", () => {
+    expect(legProgress(leg, "ride", P(3), T0 + 500)).toEqual({ passed: 2, byPosition: true });            // en la estación 3
+    expect(legProgress(leg, "ride", P(3.6), T0 + 500).passed).toBe(2);                                   // entre la 3 y la 4
+    expect(legProgress(leg, "ride", P(2.4), T0 + 500).passed).toBe(1);                                   // pasó la 2, va hacia la 3
+  });
+  it("sin posición: por la hora prevista, corrida por el atraso", () => {
+    expect(legProgress(leg, "ride", null, T0 + 420 + 300)).toEqual({ passed: 2, byPosition: false });     // a mitad del tramo
+    expect(legProgress(leg, "ride", null, T0 + 420 + 300, 300).passed).toBe(0);                          // va 5 min tarde: recién sale
   });
 });

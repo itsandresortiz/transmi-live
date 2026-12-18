@@ -1,5 +1,5 @@
 import { type Delay, type Stop, type StopLabel, delayLabel, stopLabelText } from "@transmi/domain";
-import type { Leg, RideLeg, WalkLeg } from "./planner";
+import type { Leg, RideLeg, TransferPoint, WalkLeg } from "./planner";
 import type { TransitState } from "./transit-state";
 
 /**
@@ -66,3 +66,12 @@ export const metersText = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).r
 export const transfersText = (n: number) => (n <= 0 ? "Sin trasbordos" : n === 1 ? "1 trasbordo" : `${n} trasbordos`);
 export const isRide = (l: Leg): l is RideLeg => l.kind === "ride";
 export const isWalk = (l: Leg): l is WalkLeg => l.kind === "walk";
+
+/** Trasbordo, dicho igual en «Cómo llegar» y en el viaje que sigues: «Trasbordo en NQS - Calle 75» y «Del vagón 2 al vagón 1 · camina 1 min (50 m) · toma el B12». */
+export const transferTitle = (t: TransferPoint) => `Trasbordo en ${t.boardStation !== t.station ? `${t.station} → ${t.boardStation}` : t.station}`;
+export function transferDetail(t: TransferPoint): string {
+  const wagons = t.fromWagon && t.toWagon ? (t.fromWagon === t.toWagon ? `Quédate en el ${t.fromWagon}` : `Del ${t.fromWagon} al ${t.toWagon}`) : "";
+  const walk = t.meters > 20 ? `camina ${durText(t.seconds)} (${metersText(t.meters)})` : "";
+  const d = [wagons, walk, `toma el ${t.toRoute}`].filter(Boolean).join(" · ");
+  return d.charAt(0).toUpperCase() + d.slice(1);
+}

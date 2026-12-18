@@ -11,7 +11,9 @@ import type { TransitState } from "./transit-state";
 export type GuidePhase = "walk" | "wait" | "ride" | "done";
 export interface GuideState { leg: number; phase: GuidePhase }
 export interface GuideAlert { id: string; leg: number; kind: "go" | "board" | "ready" | "off"; at: number; title: string; body: string }
-export interface GuideStep { leg: number; kind: "walk" | "ride"; start: number; end: number; title: string; detail: string }
+/** `transfer`: el paso es un trasbordo (caminar de un bus a otro, o tomar el siguiente bus justo donde te bajaste): se marca aparte
+ *  para que no se confunda con una caminata cualquiera. */
+export interface GuideStep { leg: number; kind: "walk" | "ride"; start: number; end: number; title: string; detail: string; transfer?: boolean }
 /** Cómo nombrar una parada («Calle 100, vagón 2»): lo decide la app, que conoce vagones y plataformas. */
 export type PlaceText = (stop: StopRef) => string;
 
@@ -66,9 +68,14 @@ export function advanceGuide(it: Itinerary, prev: GuideState, here: GeoPoint | n
 export function guideSteps(it: Itinerary, place: PlaceText): GuideStep[] {
   const times = legTimes(it);
   return it.legs.map((l, i) => {
-    const next = it.legs[i + 1];
-    if (l.kind === "walk") return { leg: i, kind: "walk", ...times[i]!, title: `Camina ${mins(l.seconds)} min hasta ${next?.kind === "ride" ? place(next.board) : l.toName}`, detail: dist(l.meters) };
-    return { leg: i, kind: "ride", ...times[i]!, title: `Toma el ${bus(l)}`, detail: `Sube en ${place(l.board)} · ${stopsText(l.stops)} · baja en ${place(l.alight)}` };
+    const next = it.legs[i + 1], prev = it.legs[i - 1];
+    if (l.kind === "walk") {
+      // entre dos buses: es el trasbordo, y se dice así (de dónde a dónde), no como una caminata más
+      if (prev?.kind === "ride" && next?.kind === "ride")
+        return { leg: i, kind: "walk", ...times[i]!, transfer: true, title: `Trasbordo al ${next.shortName}`, detail: `Bájate en ${place(prev.alight)} y camina ${mins(l.seconds)} min (${dist(l.meters)}) hasta ${place(next.board)}` };
+      return { leg: i, kind: "walk", ...times[i]!, title: `Camina ${mins(l.seconds)} min hasta ${next?.kind === "ride" ? place(next.board) : l.toName}`, detail: dist(l.meters) };
+    }
+    return { leg: i, kind: "ride", ...times[i]!, ...(prev?.kind === "ride" ? { transfer: true } : {}), title: `Toma el ${bus(l)}`, detail: `Sube en ${place(l.board)} · ${stopsText(l.stops)} · baja en ${place(l.alight)}` };
   });
 }
 
@@ -76,8 +83,8 @@ export function guideSteps(it: Itinerary, place: PlaceText): GuideStep[] {
 function after(it: Itinerary, i: number, place: PlaceText): string {
   const a = it.legs[i + 1], b = it.legs[i + 2];
   if (!a) return "Llegaste a tu destino.";
-  if (a.kind === "ride") return `Ahora toma el ${bus(a)} en ${place(a.board)}.`;
-  if (b?.kind === "ride") return `Camina ${mins(a.seconds)} min hasta ${place(b.board)} y toma el ${bus(b)}.`;
+  if (a.kind === "ride") return `Trasbordo: toma el ${bus(a)} en ${place(a.board)}.`;
+  if (b?.kind === "ride") return `Trasbordo: camina ${mins(a.seconds)} min hasta ${place(b.board)} y toma el ${bus(b)}.`;
   return `Camina ${mins(a.seconds)} min (${dist(a.meters)}) hasta tu destino.`;
 }
 
@@ -85,6 +92,9 @@ function after(it: Itinerary, i: number, place: PlaceText): string {
 export function guideNow(it: Itinerary, s: GuideState, place: PlaceText): { title: string; body: string } {
   const l = it.legs[s.leg], next = it.legs[s.leg + 1];
   if (!l || s.phase === "done") return { title: "Llegaste", body: "Fin del viaje." };
+  const prev = it.legs[s.leg - 1];
+  if (l.kind === "walk" && prev?.kind === "ride" && next?.kind === "ride")
+    return { title: `Trasbordo al ${next.shortName}`, body: `Camina ${mins(l.seconds)} min (${dist(l.meters)}) hasta ${place(next.board)}. Allí tomas el ${bus(next)}.` };
   if (l.kind === "walk") return next?.kind === "ride"
     ? { title: `Camina hasta ${place(next.board)}`, body: `${mins(l.seconds)} min (${dist(l.meters)}). Allí tomas el ${bus(next)}.` }
     : { title: "Camina hasta tu destino", body: `${mins(l.seconds)} min (${dist(l.meters)}).` };
@@ -205,6 +215,29 @@ export function boardingNow(state: TransitState, leg: RideLeg, phase: GuidePhase
   const v = busId ? state.fleet.get(busId) : undefined;
   if (v && hav(v.position, leg.board.position) <= 120) return true;
   return nowSec >= leg.departAt + shift - 60;
+}
+
+/**
+ * En un tramo en bus, hasta qué parada vas (índice en [subida, …intermedias, bajada]; -1 = aún no te subes), para ir marcando las
+ * paradas por las que ya pasó el bus. Manda la posición (la del bus en el que vas o, si no, tu ubicación) cuando está cerca del
+ * recorrido; si no hay, se estima con la hora prevista (corrida por el atraso medido, `shift`).
+ */
+export function legProgress(leg: RideLeg, phase: GuidePhase, pos: GeoPoint | null, nowSec: number, shift = 0): { passed: number; byPosition: boolean } {
+  const all = [leg.board, ...(leg.between ?? []), leg.alight];
+  if (phase !== "ride") return { passed: -1, byPosition: false };
+  if (pos) {
+    let k = -1, best = Infinity;
+    all.forEach((st, i) => { const d = hav(pos, st.position); if (d < best) { best = d; k = i; } });
+    if (k >= 0 && best <= 800) {
+      // ¿ya dejó atrás la más cercana? Si está en ella (≤ 80 m) o más cerca de la siguiente que la propia parada, cuenta como pasada
+      const nx = all[k + 1];
+      const past = best <= 80 || (nx != null && hav(pos, nx.position) < hav(all[k]!.position, nx.position));
+      return { passed: Math.max(0, past ? k : k - 1), byPosition: true };
+    }
+  }
+  const span = leg.arriveAt - leg.departAt;
+  const frac = span > 0 ? (nowSec - (leg.departAt + shift)) / span : 0;
+  return { passed: Math.min(all.length - 1, Math.max(0, Math.floor(frac * (all.length - 1)))), byPosition: false };
 }
 
 /* ---------- «Voy en este bus»: lo que falta hasta la parada de bajada ---------- */

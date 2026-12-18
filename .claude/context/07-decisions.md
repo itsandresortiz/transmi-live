@@ -190,3 +190,8 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - **Contexto**: los cambios de paradas ya llegaban con la red del día, pero el texto del aviso iba compilado en la app; para las versiones publicadas había que repetirlo en `mensajes.json`.
 - **Descartado**: mezclar los avisos del archivo con los compilados (un aviso corregido o quitado reaparecería desde la app).
 - **Por qué**: si la red trae `notices`, manda ella (aunque venga vacía); si no (red vieja o GTFS reducido), se usan los compilados. Costo: las versiones ya en las tiendas no leen el campo y siguen dependiendo de `mensajes.json` hasta que la gente actualice.
+
+## 2026-12-18 · Pasar solo a «Vas en el bus» cuando la guía te da por subido
+- **Contexto**: la guía decía «Vas en el L25» (por ubicación o por hora) y a la vez preguntaba «¿Ya vas en el L25?»; al dueño le pareció raro.
+- **Descartado**: seguir preguntando (doble mensaje) o pasar solo si hay GPS (sin GPS volvería la pregunta).
+- **Por qué**: se entra de una vez al tablero de a bordo con el bus del tramo (o con tu ubicación si el bus no reporta). Si se equivocó (perdiste el bus), «No voy en este bus» vuelve a «Espera el …» y ese tramo ya no se sube solo.
