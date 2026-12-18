@@ -10,10 +10,10 @@ import { router, useIsFocused } from "expo-router";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { SymbolView } from "@/ui/Symbol";
 import * as Haptics from "expo-haptics";
-import { TRAVEL_MODES, type Itinerary, type LegDeparture, type PlanPlace, type PlanSort, type RideLeg, type TransferPoint, nextDepartures, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf, tripGeometry } from "@transmi/application";
+import { TRAVEL_MODES, type Itinerary, type PlanPlace, type PlanSort, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf, tripGeometry } from "@transmi/application";
 import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { placeText } from "@/trip";
-import { Eta } from "@/ui/Eta";
+import { NextBus } from "@/ui/NextBus";
 import { usePlaceIndex } from "@/lugaresOficiales";
 import { SYSTEM_LABEL } from "@transmi/domain";
 import { transit } from "@/composition-root";
@@ -342,29 +342,6 @@ function Results() {
   );
 }
 
-/** «G509 hacia San Bernardino» y cuándo pasa: «llega en 4 min 10 s» en vivo, «llega en 9 min» según el horario, y los siguientes. */
-function NextBus({ leg, now, compact = false }: { leg: RideLeg; now: number; compact?: boolean }) {
-  const c = useColors();
-  const deps = useMemo(() => nextDepartures(transit, leg, now * 1000, 3), [leg, Math.floor(now / 15)]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const d0 = deps[0];
-  if (!d0) return null;
-  const live = d0.kind === "live";
-  const later = deps.slice(1).map((d) => Math.max(1, Math.round((d.at - now) / 60)));
-  const laterText = later.length ? `Luego en ${later.length === 2 ? `${later[0]} y ${later[1]}` : later[0]} min${deps.slice(1).every((d) => d.kind === "live") ? "" : deps.slice(1).some((d) => d.kind === "schedule") ? " (horario)" : " (aprox.)"}` : "";
-  const tone = live ? "#16a34a" : c.muted;
-  return (
-    <View style={{ marginTop: compact ? 0 : space[2], gap: 2 }}>
-      {!compact ? <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{leg.shortName}{leg.headsign ? ` hacia ${leg.headsign}` : ""}</Text> : null}
-      <View style={styles.nextRow}>
-        {live ? <Eta at={d0.at} format={(t) => (t === "llegando" ? "ya está llegando" : `llega en ${t}`)} style={[type.caption, { color: tone, fontWeight: "700" }]} />
-          : <Text style={[type.caption, { color: c.text, fontWeight: "700" }]}>{d0.at - now < 60 ? "sale ya" : `llega en ${Math.round((d0.at - now) / 60)} min`}</Text>}
-        <Text style={[type.caption, { color: tone }]}>{departureNote(d0)}</Text>
-      </View>
-      {laterText ? <Text style={[type.caption, { color: c.muted }]}>{laterText}</Text> : null}
-    </View>
-  );
-}
-const departureNote = (d: LegDeparture) => (d.kind === "live" ? "· en vivo" : d.kind === "schedule" ? `· según horario (${hm(d.at)})` : "· aprox.");
 
 /** El paso del trasbordo: en qué estación, de qué vagón a cuál, cuánto caminas y qué bus tomas. */
 function TransferRow({ t }: { t: TransferPoint }) {
@@ -483,7 +460,6 @@ const styles = StyleSheet.create({
   handle: { width: 40, height: 5, borderRadius: 3 },
   feed: { position: "absolute", left: space[4], right: space[4], alignItems: "flex-start" },
   mapBtn: { position: "absolute", right: space[4] },
-  nextRow: { flexDirection: "row", alignItems: "center", gap: space[1], flexWrap: "wrap" },
   tpRow: { flexDirection: "row", alignItems: "flex-start", gap: space[3], padding: space[3], borderRadius: radius.md, borderCurve: "continuous" },
 });
 

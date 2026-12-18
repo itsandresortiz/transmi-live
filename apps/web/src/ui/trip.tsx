@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { safeStorage } from "../storage";
-import { type GuideState, type Itinerary, type StopRef, advanceGuide, busForLeg, guideNow, liveShift, startGuide } from "@transmi/application";
+import { type GuideState, type Itinerary, type StopRef, advanceGuide, busForLeg, guideNow, liveShift, nextDepartures, startGuide } from "@transmi/application";
 import { transit } from "../composition-root";
 import { nowMs } from "../clock";
 import type { MapTheme } from "../map/theme";
@@ -77,12 +77,16 @@ export function TripBar({ th }: { th: MapTheme }) {
   const leg = it.legs[guide.leg], nowDo = guideNow(it, guide, placeText);
   const key = leg?.kind === "ride" ? (guide.phase === "wait" ? leg.departAt : leg.arriveAt) + shift : null;
   const r = leg?.kind === "ride" ? transit.routeById(leg.routeId) : undefined;
+  // caminando hacia un bus: cuándo pasa el próximo que alcanzas (en vivo si viene uno)
+  const nextLeg = leg?.kind === "walk" ? it.legs[guide.leg + 1] : undefined;
+  const dep = nextLeg?.kind === "ride" ? nextDepartures(transit, { ...nextLeg, departAt: nextLeg.departAt + shift }, now, 1)[0] : undefined;
+  const depText = dep && nextLeg?.kind === "ride" ? ` El próximo ${nextLeg.shortName} llega en ${etaText(dep.at, now / 1000)}${dep.kind === "live" ? " (en vivo)" : dep.kind === "schedule" ? " (según horario)" : " (aprox.)"}.` : "";
   return (
     <div className="followbar ridebar glass" role="status" aria-live="polite">
       <span className="rb sm" style={{ ["--c" as string]: leg?.kind === "ride" ? routeBadgeColor(th, r, leg.system) : "var(--accent)" }}>{leg?.kind === "ride" ? leg.shortName : "A pie"}</span>
       <div className="fm">
         <b>{nowDo.title}</b>
-        <span>{nowDo.body}{key && key > now / 1000 ? ` ${guide.phase === "wait" ? "Llega en" : "Te bajas en"} ${etaText(key, now / 1000)}${busId ? " (en vivo)" : " (aprox.)"}.` : ""}</span>
+        <span>{nowDo.body}{key && key > now / 1000 ? ` ${guide.phase === "wait" ? "Llega en" : "Te bajas en"} ${etaText(key, now / 1000)}${busId ? " (en vivo)" : " (aprox.)"}.` : ""}{depText}</span>
         <em>Paso {guide.leg + 1} de {it.legs.length}{dest ? ` · hacia ${dest}` : ""}</em>
       </div>
       <button className="fab sm" aria-label="Terminar el viaje" onClick={() => { haptic(); if (window.confirm("¿Terminar el viaje? Dejaremos de guiarte paso a paso.")) stop(); }}><Close /></button>

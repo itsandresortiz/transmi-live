@@ -21,6 +21,7 @@ import { RouteBadge } from "@/ui/RouteBadge";
 import { SYSTEM_COLOR, radius, space, type, useColors } from "@/ui/theme";
 import { Eta } from "@/ui/Eta";
 import { TripRide } from "@/ui/TripRide";
+import { NextBus } from "@/ui/NextBus";
 
 /** El viaje que estás siguiendo, paso a paso: qué hacer ahora, qué sigue y a qué hora llegas. Los avisos salen aunque cierres esta ventana. */
 export default function Trip() {
@@ -132,6 +133,8 @@ export default function Trip() {
                   <Text style={[type.headline, { color: c.text }]}>{s.title}</Text>
                   <Text style={[type.caption, { color: c.muted }]}>{s.detail}</Text>
                   <Text style={[type.caption, { color: current ? c.accent : c.muted, marginTop: 2 }]}>{current ? "Vas aquí" : `${hm(s.start + shift)} – ${hm(s.end + shift)}`}</Text>
+                  {/* un bus que aún no tomas: cuándo pasa el próximo que alcanzas (en vivo si viene uno) y los siguientes */}
+                  {l.kind === "ride" && !done && !(current && guide.phase === "ride") ? <NextBus leg={l} now={now} shift={shift} compact prefix={`El próximo ${l.shortName}`} /> : null}
                 </View>
               </View>
             );
