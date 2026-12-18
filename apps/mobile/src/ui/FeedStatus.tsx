@@ -23,13 +23,15 @@ export function FeedStatus({ tint, light = false }: { tint?: string; light?: boo
   const demo = useDemo((d) => d.on);
   // de noche, sin datos o con datos viejos, la razón es que el servicio terminó: se dice eso y no «sin datos» ni «con retraso»
   const down = liveDownText(nowMs(), isOffline(transit, nowMs())), closed = !live && down.closed, offline = down.offline;
-  const title = demo ? "Demostración" : offline ? down.short : closed ? down.title : level === "none" ? "Sin datos en vivo" : level === "late" ? "Datos con retraso" : "En vivo";
-  const detail = demo ? "buses de ejemplo" : offline ? "se ve lo guardado" : closed ? "vuelve 4:30 a. m." : level === "few" ? `${n} ${n === 1 ? "bus" : "buses"} a esta hora` : st.ageSeconds != null ? (live ? `hace ${agoShort(st.ageSeconds)}` : `último dato hace ${agoShort(st.ageSeconds)}`) : "";
+  // recién abierta la app aún no llega la primera respuesta: no es que falten datos, es que vienen en camino
+  const waiting = !demo && !offline && !closed && level === "none" && transit.lastBatchAt == null && transit.lastPollOkAt == null && transit.pollFailures === 0;
+  const title = demo ? "Demostración" : offline ? down.short : closed ? down.title : waiting ? "Buscando buses" : level === "none" ? "Sin datos en vivo" : level === "late" ? "Datos con retraso" : "En vivo";
+  const detail = demo ? "buses de ejemplo" : waiting ? "" : offline ? "se ve lo guardado" : closed ? "vuelve 4:30 a. m." : level === "few" ? `${n} ${n === 1 ? "bus" : "buses"} a esta hora` : st.ageSeconds != null ? (live ? `hace ${agoShort(st.ageSeconds)}` : `último dato hace ${agoShort(st.ageSeconds)}`) : "";
   // un mensaje del dueño (accidente, manifestación…) va al lado de «En vivo · hace N s», en la misma línea, deslizándose si es largo: así
   // nunca se deja de ver si los datos están en vivo
   const messages = useActiveMessages(), msg = demo ? undefined : messages[0];
   const { width } = useWindowDimensions();
-  const dotColor = demo ? "#8b5cf6" : offline ? "#dc2626" : live ? "#22c55e" : closed ? "#94a3b8" : "#f59e0b";
+  const dotColor = demo ? "#8b5cf6" : offline ? "#dc2626" : live ? "#22c55e" : closed || waiting ? "#94a3b8" : "#f59e0b";
   return (
     <Glass tint={tint} scheme={light ? "light" : undefined} style={styles.glass}>
       <View accessible accessibilityRole={msg ? "alert" : undefined} accessibilityLabel={`${title}${detail ? `, ${detail}` : ""}${msg ? `. Aviso de TransMi LIVE: ${msg.text}` : ""}`} style={styles.pill}>

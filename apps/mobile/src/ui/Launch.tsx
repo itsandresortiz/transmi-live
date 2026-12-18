@@ -16,7 +16,8 @@ export const useLaunch = create<{ done: boolean }>(() => ({ done: false }));
 
 const MIN_MS = 1500;       // no parpadea si todo carga muy rápido
 const MAX_MS = 8000;       // si ni siquiera cargan las rutas, igual se entra a la app
-const WAIT_LIVE_MS = 4500; // con las rutas ya cargadas, cuánto se espera a los primeros buses antes de entrar (se cuenta desde que cargan las rutas)
+const WAIT_LIVE_MS = 1500; // con las rutas ya cargadas, cuánto se espera a los primeros buses antes de entrar (se cuenta desde que cargan las rutas). Era 4,5 s:
+                           // la app se sentía lenta; si los buses tardan más, llegan solos al mapa y al inicio, que ya dicen «Buscando buses»
 const BUSES = [
   { sprite: "top-troncal-l", dir: "R", lane: 3, dur: 5200, offset: 0.1 },
   { sprite: "top-dual-l", dir: "R", lane: 3, dur: 6400, offset: 0.62 },
@@ -57,7 +58,7 @@ function Dashes({ width, y, still }: { width: number; y: number; still: boolean 
   return <Animated.View style={[styles.dashes, { top: y }, style]}>{Array.from({ length: n }, (_, i) => <View key={i} style={[styles.dash, { backgroundColor: c.line }]} />)}</Animated.View>;
 }
 
-const R0 = 44, BORDER = 520, DIAMETER = 2 * (R0 + BORDER), TOTAL_MS = 1700, OPEN_AT = 0.45;
+const R0 = 44, BORDER = 520, DIAMETER = 2 * (R0 + BORDER), TOTAL_MS = 1100, OPEN_AT = 0.45;
 const clamp01 = (x: number) => { "worklet"; return x < 0 ? 0 : x > 1 ? 1 : x; };
 
 /** El número sube hasta su valor en vez de aparecer de golpe. */
@@ -129,7 +130,7 @@ export function Launch() {
   if (phase === "gone") return null;
 
   // «Sin datos en vivo» solo si el servidor ya contestó y de verdad no trajo buses; mientras no se sepa, sigue «Buscando buses en vivo»
-  const answeredEmpty = transit.lastPollOkAt != null && sinceRoutes >= 3000;
+  const answeredEmpty = transit.lastPollOkAt != null && sinceRoutes >= 800;
   const stage = !routes ? "rutas" : buses > 0 ? "buses" : answeredEmpty ? "sin" : "buscando";
   const line = stage === "rutas" ? "Preparando rutas y paradas" : stage === "buscando" ? (downText().offline ? "Sin conexión; abrimos con lo guardado" : "Buscando buses en vivo") : stage === "sin" ? (downText().closed ? "Servicio finalizado; puedes ver rutas y horarios" : "Sin datos en vivo; usamos los horarios") : `${count.toLocaleString("es-CO")} buses en la calle ahora`;
   const mid = { left: width / 2 - R0, top: height / 2 - R0, width: R0 * 2, height: R0 * 2, borderRadius: R0 } as const;

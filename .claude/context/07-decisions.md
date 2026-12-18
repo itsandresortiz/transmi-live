@@ -174,3 +174,9 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - **Contexto**: al seguir un viaje y subirse al bus había dos pantallas («Viaje en curso» y «Voy en este bus») y el dueño no sabía cuál era la final.
 - **Decisión**: solo cuando el bus es un tramo de un viaje que se sigue, todo va en la pantalla del viaje (bloque «Vas en el bus» arriba); la pantalla del bus de ese tramo redirige al viaje. «Voy en este bus» suelto conserva su pantalla completa (marcar parada tocando la lista, compartir, avisos de GPS).
 - **Descartado**: quitar la pantalla del bus del todo (se usa sin viaje, para marcar la parada de bajada a mano) o meter el viaje dentro de la pantalla del bus (el viaje tiene caminatas y trasbordos que no caben ahí).
+
+## 2026-12-18 · Abrir con la copia vencida y actualizar por detrás
+- **Contexto**: la app tardaba 4 s o más en abrir; la primera vez de cada día esperaba bajar la red y los horarios (copias de más de 12 h / 6 h), y la pantalla de arranque esperaba hasta 4,5 s a los buses más una animación de 1,7 s.
+- **Decisión**: abrir con la copia del teléfono si tiene menos de 3 días (red) o 2 días (horarios), bajar la nueva por detrás y cargarla al llegar; entrar a la app 1,5 s después de cargar las rutas aunque no hayan llegado los buses.
+- **Descartado**: seguir esperando la descarga (lento con señal mala) o usar la copia sin límite de edad (rutas muy viejas).
+- **Costo**: los primeros segundos pueden verse cierres o horarios del día anterior; al cargar la red nueva el teléfono se ocupa un momento (~½ s) unos segundos después de abrir.

@@ -24,11 +24,17 @@ const zipSource = new GtfsLiteNetworkSource({ url: `${CONFIG.dataBase}gtfs-lite.
 const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 /** Primero la red ya procesada (`network.json.gz`, ~2 MB: la arma el workflow «GTFS diario»): el teléfono solo la descomprime y la lee, sin procesar 50 MB de tablas.
  *  Es lo que más pesa al abrir, sobre todo en teléfonos modestos. Si no está o falla, se usa el GTFS reducido como antes. */
+/** Si se abrió con una copia vencida de la red (ver `cachedBytes`), aquí avisa cuando la nueva quedó guardada: el arranque la vuelve a cargar. */
+let newer: Promise<Uint8Array | null> | null = null;
+export const networkNewer = () => newer;
 export const networkSource: NetworkSourcePort = {
   async load() {
+    newer = null;
     try {
-      // formato compacto (la mitad de peso y más rápido de leer); si aún no está publicado, el de siempre
-      const hit2 = await cachedBytes(`${CONFIG.dataBase}network2.json.gz`, "network2.json.gz", 12 * 3_600_000, 10_000);      // espera corta: sin señal y sin copia de este, se sigue con la copia del de siempre
+      // formato compacto (la mitad de peso y más rápido de leer); si aún no está publicado, el de siempre.
+      // Una copia de hasta 3 días se usa al instante y la del día se baja por detrás (antes, cada mañana se esperaba la descarga al abrir)
+      const hit2 = await cachedBytes(`${CONFIG.dataBase}network2.json.gz`, "network2.json.gz", 12 * 3_600_000, 10_000, 3 * 86_400_000);      // espera corta: sin señal y sin copia de este, se sigue con la copia del de siempre
+      if (hit2?.fresh) newer = hit2.fresh;
       if (hit2) {
         // en pasos, soltando el hilo entre cada uno (~50–80 ms cada paso en un teléfono modesto): la pantalla sigue respondiendo y
         // pintándose mientras se arma la red, en vez de quedarse congelada ~½ s de una sola vez al abrir
