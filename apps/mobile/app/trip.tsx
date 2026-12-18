@@ -132,9 +132,10 @@ export default function Trip() {
                 <View style={{ flex: 1 }}>
                   <Text style={[type.headline, { color: c.text }]}>{s.title}</Text>
                   <Text style={[type.caption, { color: c.muted }]}>{s.detail}</Text>
-                  <Text style={[type.caption, { color: current ? c.accent : c.muted, marginTop: 2 }]}>{current ? "Vas aquí" : `${hm(s.start + shift)} – ${hm(s.end + shift)}`}</Text>
-                  {/* un bus que aún no tomas: cuándo pasa el próximo que alcanzas (en vivo si viene uno) y los siguientes */}
-                  {l.kind === "ride" && !done && !(current && guide.phase === "ride") ? <NextBus leg={l} now={now} shift={shift} compact prefix={`El próximo ${l.shortName}`} /> : null}
+                  <Text style={[type.caption, { color: current ? c.accent : c.muted, marginTop: 2 }]}>{current ? "Vas aquí" : done ? `${hm(s.start)} – ${hm(s.end)}` : `${hm(s.start + shift)} – ${hm(s.end + shift)}`}</Text>
+                  {/* un bus de un paso que viene después: cuándo pasa el próximo que alcanzas (en vivo si viene uno) y los siguientes. El del paso
+                      actual ya lo dice la tarjeta «Ahora» de arriba */}
+                  {l.kind === "ride" && !done && !current ? <NextBus leg={l} now={now} shift={shift} compact prefix={`El próximo ${l.shortName}`} /> : null}
                 </View>
               </View>
             );
