@@ -114,3 +114,13 @@ export function savedRouteFamilies(state: TransitState, saved: readonly string[]
   }
   return out;
 }
+
+/** Lo que dice el horario programado de un recorrido ahora: las próximas salidas desde su primera parada y la próxima hora de paso por
+ *  cada parada (segundos del día de servicio; `secs` es la hora actual en esa misma cuenta). Sirve para que una ruta sin datos en vivo no
+ *  quede en blanco: TransMilenio solo reporta los buses que ya salieron, y a veces deja de enviar ubicaciones. */
+export function shapeSchedule(state: TransitState, sh: RouteShape, nowMs: number, n = 2): { starts: number[]; at: Map<string, number>; secs: number } | null {
+  if (!state.departures.size || sh.stopIds.length < 2) return null;
+  const day = state.serviceEnds.dayAt(nowMs);
+  const r = state.departures.passesAlong(sh.routeId, sh.stopIds, day.type, day.secs, n);
+  return r ? { ...r, secs: day.secs } : null;
+}

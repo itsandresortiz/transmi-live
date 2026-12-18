@@ -79,6 +79,41 @@ export class Departures {
     return out.sort((a, b) => a.time - b.time);
   }
 
+  /** Horario de un recorrido visto desde sus paradas: la próxima hora programada de paso por cada una (desde `secs`) y las próximas `n`
+   *  salidas desde la primera. Las claves de sentido del horario no son las del GTFS: se busca el sentido de la ruta que recorre esas
+   *  paradas en ese orden (el que más comparte). Devuelve `null` si no hay horario para ese recorrido ese tipo de día. */
+  passesAlong(routeId: string, stopIds: readonly string[], type: DayType, secs: number, n = 2): { starts: number[]; at: Map<string, number> } | null {
+    let best: { stops: string[]; off: number[] } | null = null, bestDir = "", bestHit = 0;
+    for (const [direction, e] of Object.entries(this.data[routeId] ?? {})) {
+      let hit = 0, j = 0;
+      for (const s of stopIds) { const k = e.stops.indexOf(s, j); if (k >= 0) { hit++; j = k + 1; } }       // solo cuenta en orden
+      if (hit >= 2 && hit > bestHit) { best = e; bestDir = direction; bestHit = hit; }
+    }
+    if (!best) return null;
+    const starts = this.startsOf(routeId, bestDir, type);
+    if (!starts.length) return null;
+    const firstAfter = (off: number): number | undefined => {
+      let lo = 0, hi = starts.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid]! + off < secs - 30) lo = mid + 1; else hi = mid; }
+      return lo < starts.length ? starts[lo]! + off : undefined;
+    };
+    const at = new Map<string, number>();
+    let j = 0;
+    for (const s of stopIds) {
+      const k = best.stops.indexOf(s, j);
+      if (k < 0) continue;
+      j = k + 1;
+      const off = best.off[k];
+      if (off == null) continue;
+      const t = firstAfter(off);
+      if (t != null) at.set(s, t);
+    }
+    const k0 = best.stops.indexOf(stopIds[0] ?? ""), off0 = k0 >= 0 ? best.off[k0] ?? 0 : 0;
+    let lo = 0, hi = starts.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid]! + off0 < secs - 30) lo = mid + 1; else hi = mid; }
+    return { starts: starts.slice(lo, lo + n).map((x) => x + off0), at };
+  }
+
   /** Próximas `n` horas de paso de cada ruta y sentido por la parada, desde `secs` (segundos del día de servicio). */
   nextAt(stopId: string, type: DayType, secs: number, n = 3): ScheduledPass[] {
     const out: ScheduledPass[] = [];

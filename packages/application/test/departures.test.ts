@@ -25,3 +25,24 @@ describe("horas de paso programadas", () => {
     expect(d.headwayAt("R1", "sa", 5 * 3600)).toBeUndefined();
   });
 });
+
+describe("horario de un recorrido parada por parada", () => {
+  const d = new Departures(); d.load(data);
+  it("encuentra el sentido del horario por sus paradas (sus claves no son las del GTFS) y da la próxima hora en cada una", () => {
+    const r = d.passesAlong("R1", ["A", "B", "C"], "wk", 5 * 3600 + 8 * 60)!;      // 05:08
+    expect(r.starts).toEqual([18000 + 600, 18000 + 1200]);                         // salen 05:10 y 05:20
+    expect(r.at.get("A")).toBe(18000 + 600);
+    expect(r.at.get("B")).toBe(18000 + 300 + 600);                                  // 05:15
+    expect(r.at.get("C")).toBe(18000 + 720);                                        // el de 05:00 llega a C a las 05:12
+  });
+  it("el sentido contrario usa su propio horario", () => {
+    const r = d.passesAlong("R1", ["C", "B", "A"], "wk", 6 * 3600)!;
+    expect(r.starts).toEqual([25200]);
+    expect(r.at.get("A")).toBe(25200 + 720);
+  });
+  it("sin horario ese día o sin recorrido conocido no inventa nada", () => {
+    expect(d.passesAlong("R1", ["A", "B", "C"], "sa", 5 * 3600)).toBeNull();
+    expect(d.passesAlong("R1", ["X", "Y"], "wk", 5 * 3600)).toBeNull();
+    expect(d.passesAlong("R9", ["A", "B"], "wk", 5 * 3600)).toBeNull();
+  });
+});

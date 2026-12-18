@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-n
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "@/ui/Symbol";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { directionBuses, isRouteSaved, pickDirection, routeDetail, routeDirections } from "@transmi/application";
+import { directionBuses, isRouteSaved, pickDirection, routeDetail, routeDirections, shapeSchedule } from "@transmi/application";
 import { SYSTEM_LABEL,  routeOfficialName, routeTitle } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs } from "@/clock";
@@ -60,12 +60,11 @@ export default function RouteScreen() {
 
   // los buses de esta ruta que van en el sentido que se ve, con su próxima parada y la hora a la que llegan a ella
   const buses = useMemo(() => (sel ? directionBuses(transit, sel, nowMs()) : []), [sel, transit.version, Math.floor(now / 5)]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // próximas salidas programadas de este sentido desde su primera parada (para cuando aún no hay ningún bus en la calle)
-  const nextStarts = useMemo(() => {
-    if (!cur?.stopIds[0] || !transit.departures.size) return [];
-    const dd = transit.serviceEnds.dayAt(nowMs());
-    return transit.departures.nextAt(cur.stopIds[0], dd.type, dd.secs, 2).find((p) => p.routeId === rid && p.direction === cur.direction)?.times ?? [];
-  }, [rid, cur, Math.floor(now / 30)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // lo que dice el horario de este sentido: próximas salidas desde la primera parada y la próxima hora de paso por cada parada (para cuando
+  // no hay buses en vivo: un bus solo aparece en los datos cuando ya salió, y a veces TransMilenio deja de enviar ubicaciones)
+  const plan = useMemo(() => (cur ? shapeSchedule(transit, cur, nowMs()) : null), [cur, transit.departures.size, Math.floor(now / 30)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const nextStarts = plan?.starts ?? [];
+  const inMin = (t: number) => { const m = Math.round((t - (plan?.secs ?? t)) / 60); return m <= 0 ? "ya" : m < 60 ? `en ${m} min` : null; };
 
   if (!d) return <View style={[styles.empty, { backgroundColor: c.bg }]}><CloseToolbar />{transit.network.routes.size ? <><Text style={[type.headline, { color: c.text }]}>Ruta no encontrada</Text><Text style={[type.body, { color: c.muted }]}>Ya no aparece en el servicio.</Text></> : <Text style={[type.headline, { color: c.text }]}>Cargando la ruta…</Text>}</View>;
   const route = d.route, color = SYSTEM_COLOR[route.system];
@@ -148,7 +147,7 @@ export default function RouteScreen() {
           </Card>
         ) : <Card><Text style={[type.headline, { color: c.text }]}>{liveDown() ? downText().title : "Sin buses en este sentido ahora"}</Text><Text style={[type.body, { color: c.muted, marginTop: space[1] }]}>{liveDown() ? downText().detail : "Ningún bus de esta ruta va en este sentido en este momento."}</Text>
           {/* un bus solo aparece en los datos cuando ya salió: antes de eso, lo único que se sabe es a qué hora debería salir */}
-          {nextStarts.length ? <Text style={[type.body, { color: c.text, marginTop: space[2] }]}>Según el horario, {nextStarts.length > 1 ? "los próximos salen" : "el próximo sale"} de {stopText(transit.stopById(cur!.stopIds[0]), "su primera parada")} a las {nextStarts.map(clockOfDay).join(" y ")}.</Text> : null}
+          {nextStarts.length ? <Text style={[type.body, { color: c.text, marginTop: space[2] }]}>Según el horario, {nextStarts.length > 1 ? "los próximos salen" : "el próximo sale"} de {stopText(transit.stopById(cur!.stopIds[0]), "su primera parada")} a las {nextStarts.map(clockOfDay).join(" y ")}. En cada parada de abajo está la hora programada.</Text> : null}
           </Card>}
 
         {cur && cur.stopIds.length ? (
@@ -158,15 +157,18 @@ export default function RouteScreen() {
               {cur.stopIds.map((sid, i) => {
                 const here = heading(i), first = i === 0, last = i === cur.stopIds.length - 1;
                 const soon = here[0]?.at;
+                // sin buses en vivo en este sentido, cada parada dice a qué hora pasa el próximo según el horario (rotulado como programado)
+                const prog = !buses.length ? plan?.at.get(sid) : undefined, progIn = prog != null ? inMin(prog) : null;
                 return (
-                  <Tap key={sid + i} onPress={() => router.push({ pathname: "/stop/[id]", params: { id: sid, route: rid } })} accessibilityRole="button" accessibilityLabel={`${stopText(transit.stopById(sid), sid)}${here.length ? `, ${here.length} ${here.length === 1 ? "bus va" : "buses van"} hacia aquí` : ""}`} style={styles.tl}>
+                  <Tap key={sid + i} onPress={() => router.push({ pathname: "/stop/[id]", params: { id: sid, route: rid } })} accessibilityRole="button" accessibilityLabel={`${stopText(transit.stopById(sid), sid)}${here.length ? `, ${here.length} ${here.length === 1 ? "bus va" : "buses van"} hacia aquí` : prog != null ? `, programado a las ${clockOfDay(prog)}` : ""}`} style={styles.tl}>
                     <View style={styles.tlRail}>
                       <View style={[styles.tlLine, { backgroundColor: color, top: first ? "50%" : 0, bottom: last ? "50%" : 0 }]} />
                       <View style={[styles.tlDot, { backgroundColor: here.length ? color : c.card, borderColor: color }]} />
                     </View>
                     <View style={{ flex: 1, paddingVertical: space[2] }}>
                       <Text style={[type.body, { color: c.text, fontWeight: here.length ? "700" : "400" }]} numberOfLines={2}>{stopText(transit.stopById(sid), sid)}</Text>
-                      {here.length ? <Text style={[type.caption, { color }]}>{here.length === 1 ? "1 bus va hacia aquí" : `${here.length} buses van hacia aquí`}{soon ? ` · ${etaText(soon, now)}` : ""}</Text> : null}
+                      {here.length ? <Text style={[type.caption, { color }]}>{here.length === 1 ? "1 bus va hacia aquí" : `${here.length} buses van hacia aquí`}{soon ? ` · ${etaText(soon, now)}` : ""}</Text>
+                        : prog != null ? <Text style={[type.caption, { color: c.muted }]}>Programado · {clockOfDay(prog)}{progIn ? ` (${progIn})` : ""}</Text> : null}
                     </View>
                     <SymbolView name="chevron.right" tintColor={c.muted} size={12} />
                   </Tap>

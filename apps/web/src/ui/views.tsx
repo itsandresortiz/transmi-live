@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import {
   arrivalAtIndex, busStopTimes, upcomingAtStop, kpis, listVehicles, normalize, routeDetail, routesAtStop, searchAlerts, searchRoutes, searchStopGroups, siblingStops,
-  pickDirection, routeDirections,
+  pickDirection, routeDirections, shapeSchedule,
 } from "@transmi/application";
 import { useRide } from "./ride";
 import { nowMode } from "./plannerStore";
@@ -364,6 +364,9 @@ export function RouteDetailView({ id, th, act }: { id: string } & Props) {
   // la parada a la que va ahora (el reporte llega con ~1 min de atraso: las que ya debió pasar salen como pasadas) y sus horas
   const times = bus && cur && k >= 0 ? busStopTimes(transit, bus, cur, k, nowSec * 1000) : null;
   const next = times?.nextIndex ?? -1;
+  // sin buses en vivo en este sentido, cada parada dice a qué hora pasa el próximo según el horario (rotulado como programado)
+  const liveHere = !bus && cur ? vehicles.some((v) => { const q = transit.sequenceOf(v)?.shape; return q === cur || (!!q && !!curDir?.shapes.includes(q)); }) : true;
+  const plan = !bus && cur && !liveHere ? shapeSchedule(transit, cur, nowSec * 1000) : null;
   useEffect(() => {
     const el = nextRef.current, box = el?.closest(".view") as HTMLElement | null;
     if (!el || !box) return;
@@ -399,12 +402,13 @@ export function RouteDetailView({ id, th, act }: { id: string } & Props) {
       {routeAlertViews(transit, id).map(({ alert, view: v }) => <div key={`${alert.id}-${alert.startsAt ?? 0}`} className="card"><span className="pill warn">{v.tag}{v.untilText ? ` · ${v.untilText}` : ""}</span><div className="ct" style={{ marginTop: 8 }}>{v.title}</div><div className="cs">{v.body}</div>{(v.reason || v.when) && <div className="cs" style={{ fontSize: 12, marginTop: 4, opacity: .7 }}>{[v.reason, v.when].filter(Boolean).join(" · ")}</div>}</div>)}
       {cur && cur.stopIds.length > 0 && (
         <>
-          <div className="sec">{bus ? "Por dónde va este bus" : "Paradas"}</div>
+          <div className="sec">{bus ? "Por dónde va este bus" : plan ? "Paradas · hora programada" : "Paradas"}</div>
           <ul className="tl" style={{ ["--rc" as string]: color }}>
             {cur.stopIds.map((sid, i) => {
               const s = transit.stopById(sid);
               const isNext = next >= 0 && i === next, passed = next >= 0 && i < next, at = times?.at.get(i);
-              const tag = at == null ? null : `${isNext ? "Próxima parada · " : "aprox. "}${etaText(at, nowSec)}`;
+              const prog = plan?.at.get(sid), progMin = prog != null && plan ? Math.round((prog - plan.secs) / 60) : 0;
+              const tag = at != null ? `${isNext ? "Próxima parada · " : "aprox. "}${etaText(at, nowSec)}` : prog != null ? `programado ${clockOfDay(prog)}${progMin > 0 && progMin < 60 ? ` (en ${progMin} min)` : ""}` : null;
               // vista general de la ruta: buses que van hacia esta parada (es la siguiente de cada uno)
               const heading = !bus ? vehicles.filter((v) => { const q = transit.sequenceOf(v); return q?.shape === cur && q.index + 1 === i; }) : [];
               return (
