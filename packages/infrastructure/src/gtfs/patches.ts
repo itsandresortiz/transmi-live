@@ -218,6 +218,13 @@ export function applyTempStopChanges(dto: NetworkDto, nowMs = Date.now(), change
 export interface TempNotice { title: string; text: string; routes: string[]; stops: string[]; from: string; to: string }
 export const TEMP_NOTICES: readonly TempNotice[] = [
   {
+    // anuncio de TransMilenio (2026-12-18); aún no vienen en el GTFS: cuando lleguen, la app las mostrará y calculará sola
+    title: "Nuevas rutas D80 y M80 por la Calle 80",
+    text: "Desde el 21 de diciembre, rutas duales nuevas por la Calle 80 (lunes a viernes). D80, 3 a 8 p. m.: de la Calle 90 con Av. 15, por la Carrera 7, a la Carrera 119. M80, 5 a 9 a. m.: de la Carrera 119 a la Calle 79 con Carrera 7. Paran en Polo, Boyacá y Granja - Cra. 77.",
+    routes: ["D80", "M80"], stops: ["61490", "61491", "61492", "61494", "61496", "61497", "61498", "61499", "61479", "61481", "73779", "73780", "61521", "61523", "73569", "73570", "73571", "73572", "73653"],
+    from: "2026-12-18", to: "2027-01-31",
+  },
+  {
     title: "SENA reabre: vagón sur, hacia el norte",
     text: "Desde el 19 de diciembre la estación SENA abre en sentido sur-norte: vagón 1 y acceso sur (Autopista Sur con Av. 1.° de Mayo). Paran las rutas 4, D22 y K53. La zonal G536 conecta los alrededores con Santa Isabel.",
     routes: ["4", "D22", "K53", "G536"], stops: ["TL-SENA-A"], from: "2026-12-19", to: "2027-01-31",
