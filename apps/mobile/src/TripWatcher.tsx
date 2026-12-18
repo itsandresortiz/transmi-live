@@ -43,9 +43,23 @@ export function TripWatcher() {
       } catch { /* sin ubicación: la guía avanza con la hora prevista */ }
     })();
 
+    // quieto (en un trancón, en la parada) el GPS no avisa nada nuevo: se pide la última posición del sistema cada minuto. Si no, tras
+    // 5 min sin noticias la guía se quedaba «sin ubicación», volvía a la hora prevista y te daba por bajado con el bus aún en camino.
+    let asking = false;
+    const refresh = () => {
+      if (asking || gone || Date.now() - hereAt < 60_000) return;
+      asking = true;
+      Location.getForegroundPermissionsAsync()
+        .then((p) => (p.granted ? Location.getLastKnownPositionAsync({ maxAge: 90_000 }) : null))
+        .then((p) => { if (p && !gone && p.timestamp > hereAt) { here = { lat: p.coords.latitude, lon: p.coords.longitude }; hereAt = p.timestamp; } })
+        .catch(() => undefined)
+        .finally(() => { asking = false; });
+    };
+
     const tick = () => {
       let st = useTrip.getState();
       if (!st.it) return;
+      refresh();
       const now = nowMs() / 1000, leg = it.legs[st.guide.leg];
       const fresh = here && Date.now() - hereAt < FRESH_MS ? here : null;
       // ¿ya vas en este bus con «Voy en este bus»? Entonces el paso es «vas en el bus» y el bus es el que marcaste

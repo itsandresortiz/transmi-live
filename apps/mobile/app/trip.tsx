@@ -3,7 +3,7 @@ import { Alert, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "@/ui/Symbol";
-import { type TransferPoint, boardingNow, guideNow, guideSteps, legProgress, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
+import { type TransferPoint, boardingNow, hav, guideNow, guideSteps, legProgress, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
 import * as Location from "expo-location";
 import * as Haptics from "expo-haptics";
 import { useRide } from "@/ride";
@@ -60,7 +60,7 @@ export default function Trip() {
   // tu ubicación (la última conocida, cada 15 s) para ir marcando en la lista las paradas por las que ya pasaste
   const [here, setHere] = useState<{ lat: number; lon: number } | null>(null);
   useEffect(() => {
-    if (guide.phase !== "ride") return;
+    if (guide.phase !== "ride" && guide.phase !== "wait") return;      // esperando: para notar si te fuiste lejos de la parada
     let gone = false;
     const read = async () => { try { if (!(await Location.getForegroundPermissionsAsync()).granted) return; const p = await Location.getLastKnownPositionAsync({ maxAge: 60_000 }); if (!gone && p) setHere({ lat: p.coords.latitude, lon: p.coords.longitude }); } catch { /* sin ubicación: por la hora */ } };
     void read();
@@ -198,6 +198,14 @@ export default function Trip() {
                 <Text style={[type.headline, { color: c.text }]}>{guide.phase === "ride" ? `¿Ya vas en el ${leg.shortName}?` : `Llegó tu bus: ¿ya vas en el ${leg.shortName}?`}</Text>
                 <Text style={[type.caption, { color: c.muted, fontSize: 14 }]}>Te seguimos dentro del bus y te avisamos para bajarte en {placeText(leg.alight)}.</Text>
                 <PrimaryButton label="Voy en este bus" symbol="bus.fill" onPress={() => void board()} a11y={`Ya voy en el ${leg.shortName}: seguir el bus y avisarme para bajarme en ${placeText(leg.alight)}`} />
+              </View>
+            ) : null}
+            {/* esperando un bus pero lejos de su parada (te pasaste del trasbordo, tomaste otro camino): ofrecer otra opción desde donde estás */}
+            {leg?.kind === "ride" && guide.phase === "wait" && here && hav(here, leg.board.position) > 500 && place ? (
+              <View style={[styles.ask, { borderTopColor: c.line }]}>
+                <Text style={[type.headline, { color: c.text }]}>Estás lejos de {placeText(leg.board)}</Text>
+                <Text style={[type.caption, { color: c.muted, fontSize: 14 }]}>Si te pasaste o cambiaste de camino, busca otra forma de llegar desde donde estás.</Text>
+                <PrimaryButton label="Buscar otra opción" symbol="arrow.triangle.2.circlepath" onPress={() => { usePlanner.getState().setOrigin(null); usePlanner.getState().setDest(place); router.back(); router.navigate("/viaje"); }} a11y="Buscar otra forma de llegar desde donde estás" />
               </View>
             ) : null}
             {/* ya pasó la hora del bus y no te subiste (o no lo notamos): cuándo vienen los siguientes de esa ruta a tu parada */}

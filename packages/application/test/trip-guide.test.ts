@@ -40,7 +40,8 @@ describe("guía paso a paso de un viaje", () => {
     s = advanceGuide(trip, s, P(2), T0 + 500);
     expect(s).toEqual({ leg: 1, phase: "ride" });                       // se alejó: va en el bus
     s = advanceGuide(trip, s, P(5), T0 + 1000);
-    expect(s).toEqual({ leg: 2, phase: "walk" });                       // llegó a donde se baja: camina al siguiente
+    expect(s).toMatchObject({ leg: 2, phase: "walk" });                 // llegó a donde se baja: camina al siguiente
+    expect(advanceGuide(trip, s, P(5.1), T0 + 1010)).toMatchObject({ leg: 2, phase: "walk" });     // el trasbordo se deja ver un rato
     s = advanceGuide(trip, s, P(5.1), T0 + 1100);
     expect(s).toEqual({ leg: 3, phase: "wait" });
   });
@@ -50,6 +51,10 @@ describe("guía paso a paso de un viaje", () => {
     expect(advanceGuide(trip, { leg: 1, phase: "ride" }, P(3), T0 + 1020 + 600)).toEqual({ leg: 1, phase: "ride" });
     // si ya no estás sobre el recorrido (te bajaste en otro lado), la hora sí manda
     expect(advanceGuide(trip, { leg: 1, phase: "ride" }, { lat: 4.7, lon: -74.07 }, T0 + 1020 + 400).leg).toBeGreaterThan(1);
+    // esperando el segundo bus pero lejos de su recorrido (seguiste en el primero y te pasaste del trasbordo): no te da por subido
+    expect(advanceGuide(trip, { leg: 3, phase: "wait" }, { lat: 4.6, lon: -74.05 }, T0 + 1300 + 900)).toEqual({ leg: 3, phase: "wait" });
+    // subiste al segundo bus: lejos de la parada pero sobre su recorrido, sí
+    expect(advanceGuide(trip, { leg: 3, phase: "wait" }, P(6.5), T0 + 1300)).toEqual({ leg: 3, phase: "ride" });
     // esperando: aún junto a la parada, la hora sola no te sube (el bus pudo pasar sin ti)
     expect(advanceGuide(trip, { leg: 1, phase: "wait" }, P(1), T0 + 420 + 900)).toEqual({ leg: 1, phase: "wait" });
   });
@@ -61,7 +66,7 @@ describe("guía paso a paso de un viaje", () => {
 
   it("sin ubicación: avanza con la hora prevista, corrida por el atraso medido", () => {
     expect(advanceGuide(trip, startGuide(trip), null, T0 + 310)).toEqual({ leg: 1, phase: "wait" });
-    expect(advanceGuide(trip, startGuide(trip), null, T0 + 1030)).toEqual({ leg: 2, phase: "walk" });
+    expect(advanceGuide(trip, startGuide(trip), null, T0 + 1030)).toMatchObject({ leg: 2, phase: "walk" });
     expect(advanceGuide(trip, startGuide(trip), null, T0 + 1030, 120)).toEqual({ leg: 1, phase: "ride" });      // el bus va 2 min tarde: aún no se baja
     expect(advanceGuide(trip, startGuide(trip), null, T0 + 5000).phase).toBe("done");
   });

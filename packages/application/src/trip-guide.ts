@@ -9,7 +9,8 @@ import type { TransitState } from "./transit-state";
  *  («ya casi llega tu bus», «prepárate para bajar», «bájate aquí y camina hasta…», «toma el siguiente en el vagón…»).
  *  Es lógica pura: la app le pasa la ubicación (si la hay) y la hora; con la app en segundo plano los avisos salen a la hora estimada. */
 export type GuidePhase = "walk" | "wait" | "ride" | "done";
-export interface GuideState { leg: number; phase: GuidePhase }
+/** `at`: cuándo empezó este paso (s), solo en las caminatas de un trasbordo: para no darlas por hechas en el mismo instante en que te bajas. */
+export interface GuideState { leg: number; phase: GuidePhase; at?: number }
 export interface GuideAlert { id: string; leg: number; kind: "go" | "board" | "ready" | "off"; at: number; title: string; body: string }
 /** `transfer`: el paso es un trasbordo (caminar de un bus a otro, o tomar el siguiente bus justo donde te bajaste): se marca aparte
  *  para que no se confunda con una caminata cualquiera. */
@@ -44,6 +45,12 @@ function offRide(l: RideLeg, p: GeoPoint): number {
   return pts.length > 1 ? best : hav(p, l.alight.position);
 }
 
+/** ¿Vas sobre el recorrido de este bus y ya avanzando en su sentido (más cerca de la parada siguiente a la de subida que esta)? */
+function onTheWay(l: RideLeg, p: GeoPoint): boolean {
+  const nx = (l.between ?? [])[0]?.position ?? l.alight.position;
+  return offRide(l, p) <= ON_RIDE_M && hav(p, nx) < hav(l.board.position, nx);
+}
+
 const mins = (s: number) => Math.max(1, Math.round(s / 60));
 const dist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
 const bus = (l: RideLeg) => `${l.shortName}${l.headsign ? ` hacia ${l.headsign}` : ""}`;
@@ -76,17 +83,26 @@ export function advanceGuide(it: Itinerary, prev: GuideState, here: GeoPoint | n
     const late = (t: number, end = false) => nowSec >= t + shift + (here ? GRACE_S : 0) + (end && last ? FINISH_WAIT_S : 0);
     let next: GuideState | null = null;
     if (l.kind === "walk") {
-      if ((here && hav(here, l.to) <= NEAR_STOP_M) || late(times[s.leg]!.end, true)) next = enter(it, s.leg + 1);
+      // en un trasbordo las dos paradas pueden quedar muy juntas en el mapa (40 m) aunque haya que subir al puente: el paso «cruza»
+      // se deja ver un rato (la mitad de lo previsto, hasta 90 s) antes de pasar a «espera el bus»; si no, se saltaba con el bus llegando
+      const shown = !here || s.at == null || nowSec - s.at >= Math.min(90, l.seconds / 2);
+      if (shown && ((here && hav(here, l.to) <= NEAR_STOP_M) || late(times[s.leg]!.end, true))) next = enter(it, s.leg + 1);
     } else if (s.phase === "wait") {
       // con ubicación y todavía junto a la parada, la hora sola no te sube al bus (puede venir tarde o haberse pasado sin ti)
       const atStop = !!here && hav(here, l.board.position) <= LEFT_STOP_M;
       if (here && hav(here, l.alight.position) <= NEAR_ALIGHT_M && hav(here, l.board.position) > NEAR_ALIGHT_M) next = enter(it, s.leg + 1);
-      else if ((here && !atStop && nowSec >= l.departAt + shift - 120) || (!atStop && late(l.departAt + 30))) next = { leg: s.leg, phase: "ride" };
+      // y lejos de la parada pero fuera del recorrido de este bus no vas en él (p. ej. seguiste en el bus anterior y te pasaste del trasbordo):
+      // se queda esperando, con «¿Se te pasó?», en vez de darte por subido a un bus que no tomaste
+      // y además hay que ir hacia donde va ese bus (más cerca de su siguiente parada que la propia parada de subida): ir en otro bus por la
+      // misma avenida en sentido contrario no cuenta
+      else if (!atStop && (!here || onTheWay(l, here)) && ((here && nowSec >= l.departAt + shift - 120) || late(l.departAt + 30))) next = { leg: s.leg, phase: "ride" };
     } else if (here && hav(here, l.alight.position) <= NEAR_ALIGHT_M) next = enter(it, s.leg + 1);
     // con ubicación y aún sobre el recorrido del bus, la hora sola no te baja: el bus puede ir mucho más lento que lo previsto
     // (antes la guía pasaba al trasbordo y al bus siguiente mientras seguías en el primero). Solo muy tarde, por si el GPS se trabó.
     else if (here && offRide(l, here) <= ON_RIDE_M ? late(l.arriveAt + RIDE_STUCK_S, true) : late(l.arriveAt, true)) next = enter(it, s.leg + 1);
     if (!next) return s;
+    // marca de cuándo empezó una caminata de trasbordo (entre dos buses)
+    if (next.phase === "walk" && it.legs[next.leg - 1]?.kind === "ride" && it.legs[next.leg + 1]?.kind === "ride") next = { ...next, at: nowSec };
     s = next;
   }
   return s;
