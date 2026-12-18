@@ -94,6 +94,16 @@ export function PrimaryButton({ label, onPress, symbol, tone = "accent", disable
   );
 }
 
+/** Botón secundario: contorno fino sobre el fondo de tarjeta, para acciones que no son la principal de la pantalla («Buscar otra opción»). */
+export function SecondaryButton({ label, onPress, symbol, a11y }: { label: string; onPress: () => void; symbol?: SFSymbol; a11y?: string }) {
+  const c = useColors();
+  return (
+    <Tap onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y ?? label} style={[styles.secondary, { backgroundColor: c.card, borderColor: c.line }]}>
+      <View style={styles.primaryRow}>{symbol ? <SymbolView name={symbol} tintColor={c.accent} size={16} /> : null}<Text style={[type.headline, { color: c.accent }]}>{label}</Text></View>
+    </Tap>
+  );
+}
+
 /** Botón de cerrar de una hoja: arriba a la derecha, de vidrio, con área de toque grande. */
 export function SheetClose({ onPress }: { onPress: () => void }) {
   return <View style={styles.close}><RoundButton symbol="xmark" label="Cerrar" onPress={onPress} size={40} /></View>;
@@ -136,6 +146,7 @@ export function IconDot({ symbol, tint, bg }: { symbol: SFSymbol; tint: string; 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.lg, borderCurve: "continuous", padding: space[4], shadowOpacity: 0.07, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, ...lift(6, 18, 0.08) },
   primary: { minHeight: 54, borderRadius: radius.pill, borderCurve: "continuous", overflow: "hidden", justifyContent: "center", alignItems: "center" },
+  secondary: { minHeight: 50, borderRadius: radius.pill, borderCurve: "continuous", borderWidth: 1, justifyContent: "center", alignItems: "center" },
   primaryRow: { flexDirection: "row", alignItems: "center", gap: space[2], paddingHorizontal: space[5], minHeight: 54 },
   round: { alignItems: "center", justifyContent: "center", overflow: "hidden" },
   chip: { paddingHorizontal: space[4], minHeight: 44, borderRadius: radius.pill, borderCurve: "continuous", alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth },
