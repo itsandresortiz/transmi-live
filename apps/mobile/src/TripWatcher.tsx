@@ -2,11 +2,11 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
-import { advanceGuide, busForLeg, guideNow, legTimes, liveShift, pendingAlerts } from "@transmi/application";
+import { advanceGuide, busForLeg, guideNow, hav, legTimes, liveShift, pendingAlerts } from "@transmi/application";
 import { transit } from "./composition-root";
 import { nowMs } from "./clock";
 import { cancelTrip, scheduleTrip } from "./notify";
-import { autoBoard, placeText, ridingTripLeg, useTrip } from "./trip";
+import { autoBoard, declinedLeg, placeText, ridingTripLeg, useTrip } from "./trip";
 import { useRide } from "./ride";
 import { endTripActivity, showTripActivity } from "../modules/tripactivity/src";
 import { SYSTEM_COLOR } from "./ui/theme";
@@ -57,7 +57,10 @@ export function TripWatcher() {
           lastKey = "";
         }
       }
-      const g = advanceGuide(it, st.guide, fresh, now, shift);
+      let g = advanceGuide(it, st.guide, fresh, now, shift);
+      // dijiste «No voy en este bus»: la hora sola no te vuelve a subir a ese tramo (sigue «espera el bus» con los próximos);
+      // sí se avanza si te subes a mano, si tu ubicación ya se alejó de la parada (tomaste el siguiente) o si llegas a tu parada de bajada
+      if (declinedLeg(st.guide.leg) && st.guide.phase === "wait" && g.leg === st.guide.leg && g.phase === "ride" && leg?.kind === "ride" && !(fresh && hav(fresh, leg.board.position) > 250)) g = st.guide;
       if (g.phase === "done") { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); st.stop(); return; }
       if (g.leg !== st.guide.leg || g.phase !== st.guide.phase) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       const moved = g.leg !== st.guide.leg || g.phase !== st.guide.phase;

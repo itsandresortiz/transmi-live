@@ -45,7 +45,17 @@ export default function Trip() {
 
   // al abrir la pantalla con la guía ya «en el bus»: de una vez el tablero de a bordo, sin preguntar (el vigilante del viaje hace lo mismo)
   const legNow = it?.legs[guide.leg], ridingNow = legNow?.kind === "ride" && !!rideBus && rideAlight === legNow.alight.id;
-  useEffect(() => { if (legNow?.kind === "ride" && guide.phase === "ride" && !ridingNow) autoBoard(null); }, [guide.leg, guide.phase, ridingNow]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (legNow?.kind !== "ride" || guide.phase !== "ride" || ridingNow) return;
+    let gone = false;
+    // con tu última ubicación: si sigues junto a la parada de subida, no se da por subido
+    void (async () => {
+      let pos: { lat: number; lon: number } | null = null;
+      try { if ((await Location.getForegroundPermissionsAsync()).granted) { const p = await Location.getLastKnownPositionAsync({ maxAge: 60_000 }); if (p) pos = { lat: p.coords.latitude, lon: p.coords.longitude }; } } catch { /* sin ubicación: por la hora */ }
+      if (!gone) autoBoard(pos);
+    })();
+    return () => { gone = true; };
+  }, [guide.leg, guide.phase, ridingNow]);   // eslint-disable-line react-hooks/exhaustive-deps
   // tu ubicación (la última conocida, cada 15 s) para ir marcando en la lista las paradas por las que ya pasaste
   const [here, setHere] = useState<{ lat: number; lon: number } | null>(null);
   useEffect(() => {

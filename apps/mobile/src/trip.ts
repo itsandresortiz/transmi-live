@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { type GuideState, type Itinerary, type PlanPlace, type RideLeg, type StopRef, busForLeg, legShape, startGuide } from "@transmi/application";
+import { type GuideState, type Itinerary, type PlanPlace, type RideLeg, type StopRef, busForLeg, hav, legShape, startGuide } from "@transmi/application";
 import type { GeoPoint } from "@transmi/domain";
 import { useRide } from "./ride";
 import { virtualRideId } from "./virtualRide";
@@ -74,22 +74,29 @@ export function boardFromTrip(here: GeoPoint | null): string | null {
   return id;
 }
 
-/** Tramo en el que dijiste «No voy en este bus»: ahí no se vuelve a pasar solo a «Vas en el bus». */
-let declinedLeg = -1;
+/** Tramo en el que dijiste «No voy en este bus» (de este viaje): ahí no se vuelve a pasar solo a «Vas en el bus». */
+let declined = "";
+const legKey = (leg: number): string => { const it = useTrip.getState().it; return it ? `${it.departAt}|${it.arriveAt}|${leg}` : ""; };
+/** ¿Dijiste «No voy en este bus» en este tramo del viaje actual? (otro viaje con el mismo número de tramo no cuenta) */
+export const declinedLeg = (leg: number): boolean => declined !== "" && declined === legKey(leg);
 /**
  * La guía ya te da por subido (te alejaste de la parada con el bus, o pasó la hora): se pasa de una vez a «Vas en el bus», sin
  * preguntar «¿Ya vas en el …?» (el dueño: «si ya reconoció que va en ese, no preguntarle»). Si dijiste que no, se respeta.
+ * Si tu ubicación dice que sigues junto a la parada de subida, no se da por subido (el bus pudo pasar sin ti): queda la pregunta.
  */
 export function autoBoard(here: GeoPoint | null): string | null {
   const st = useTrip.getState(), cur = currentRideLeg();
-  if (!cur || st.guide.phase !== "ride" || ridingTripLeg() || declinedLeg === cur.index) return null;
+  if (!cur || st.guide.phase !== "ride" || ridingTripLeg() || declinedLeg(cur.index)) return null;
+  if (here && hav(here, cur.leg.board.position) <= STILL_AT_STOP_M) return null;
   return boardFromTrip(here);
 }
-/** «No voy en este bus»: se deja de seguir ese bus y el paso vuelve a «espera el bus» (con la pregunta, por si luego sí te subes). */
+/** Hasta esta distancia de la parada de subida se considera que sigues esperando (igual que la guía: 250 m). */
+const STILL_AT_STOP_M = 250;
+/** «No voy en este bus»: se deja de seguir ese bus y el paso vuelve a «espera el bus» (con «¿Se te pasó?» y los próximos). */
 export function notOnThisBus(): void {
   const cur = currentRideLeg();
   if (!cur) return;
-  declinedLeg = cur.index;
+  declined = legKey(cur.index);
   useRide.getState().clear();
   const st = useTrip.getState();
   st.update({ leg: cur.index, phase: "wait" }, st.shift, null);
