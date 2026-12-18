@@ -54,20 +54,27 @@ export function Launch() {
   if (routes && routesAt.current == null) routesAt.current = Date.now();
   const sinceRoutes = routesAt.current == null ? 0 : Date.now() - routesAt.current;
   const ready = (routes && (buses > 0 || sinceRoutes >= WAIT_LIVE_MS) && elapsed >= MIN_MS) || (!routes && elapsed >= MAX_MS);
+  // La salida se lanza una sola vez y sus esperas solo se cancelan si la pantalla se desmonta. (Antes dependía de `phase`: al pasar a
+  // «saliendo» React limpiaba el efecto y cancelaba la espera de dos cuadros, y la pantalla se quedaba en el bus para siempre.)
+  const started = useRef(false);
+  const timers = useRef<{ raf: number; ids: ReturnType<typeof setTimeout>[] }>({ raf: 0, ids: [] });
+  useEffect(() => () => { cancelAnimationFrame(timers.current.raf); timers.current.ids.forEach(clearTimeout); }, []);
   useEffect(() => {
-    if (!ready || phase !== "on") return;
+    if (!ready || started.current) return;
+    started.current = true;
     setPhase("leaving");
     const ms = reduceMotion ? 300 : TOTAL_MS;
+    const finish = () => { setPhase("gone"); useLaunch.setState({ done: true }); };
     // se espera un par de cuadros antes de arrancar: justo al estar lista la app dibuja el mapa y los primeros buses, y si la salida
     // empieza en ese mismo instante se pierden cuadros (se veía a saltos y lenta)
-    let buzz: ReturnType<typeof setTimeout> | undefined, id: ReturnType<typeof setTimeout> | undefined;
-    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => {
+    timers.current.raf = requestAnimationFrame(() => { timers.current.raf = requestAnimationFrame(() => {
       t.value = withTiming(1, { duration: ms, easing: Easing.linear });
-      if (!reduceMotion) buzz = setTimeout(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium), ms * PUSH);   // un toque justo cuando el bus se lanza
-      id = setTimeout(() => { setPhase("gone"); useLaunch.setState({ done: true }); }, ms + 40);
+      if (!reduceMotion) timers.current.ids.push(setTimeout(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium), ms * PUSH));   // un toque justo cuando el bus se lanza
+      timers.current.ids.push(setTimeout(finish, ms + 40));
     }); });
-    return () => { cancelAnimationFrame(raf); if (id) clearTimeout(id); if (buzz) clearTimeout(buzz); };
-  }, [ready, phase, reduceMotion, t]);
+    // por si el teléfono no llega a pintar esos cuadros (p. ej. la app pasó a segundo plano): se entra igual
+    timers.current.ids.push(setTimeout(finish, ms + 1500));
+  }, [ready, reduceMotion, t]);
 
   // tamaño del bus en cada momento: 1 → 0,82 (impulso, frenando suave) → END_SCALE (acelerando, como si se viniera encima)
   const still = reduceMotion;

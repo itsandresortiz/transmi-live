@@ -32,6 +32,7 @@
 - Android: no usar `transformOrigin` junto con `perspective` (Android gira sobre el centro): ver `groundStyles` en `RideScene.tsx`. Las ventanas en Android llevan `AppHeader` (se pone solo desde `_layout.tsx`); no usar el encabezado blanco del sistema.
 - Android: las sombras se ponen con `lift(y, desenfoque, opacidad)` de `theme.ts` junto a las de iPhone (las de iPhone no existen en Android; no usar `elevation` para tarjetas, da una sombra dura).
 - App: un tiempo con segundos dentro de una lista que se recalcula cada 5 s va con `<Eta at=… />` (su propio reloj de 1 s), no con `etaText(…, now)` del reloj lento. Los tiempos que corren usan el efecto de rodillo (`RollingText` en la app, `Rolling` en la web), no fundidos.
+- App: un efecto que lanza una animación no debe depender del estado que él mismo cambia (p. ej. `phase`): al cambiarlo, React limpia el efecto y cancela sus esperas (así se quedó trabada la pantalla de arranque el 2026-12-18). Usar una marca `useRef` y limpiar solo al desmontar.
 - App: interruptores con `Toggle` (de `kit.tsx`), no con `Switch` directo (en iOS 26 queda descentrado).
 - App: las filas que se deslizan de lado deben llegar a los bordes de la pantalla (`marginHorizontal` negativo + `paddingHorizontal` en el contenido); si no, las fichas se recortan en seco en el margen.
 - App: nada pesado en el primer instante tras abrir (la carga de datos arranca con un pequeño retraso en `_layout.tsx`): si se ocupa el hilo antes del primer cuadro, la pantalla de arranque no se pinta y se ve negro.
