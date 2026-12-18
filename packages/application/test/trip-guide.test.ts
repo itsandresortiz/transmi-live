@@ -63,6 +63,10 @@ describe("guía paso a paso de un viaje", () => {
     const riding = guideNow(trip, { leg: 1, phase: "ride" }, place);
     expect(riding.body).toBe("Bájate en Estación 5. Trasbordo: camina 2 min hasta Paradero 5b y toma el Z2.");
     expect(guideNow(trip, { leg: 2, phase: "walk" }, place).title).toBe("Trasbordo al Z2");
+    // trasbordo en el mismo vagón: no dice «camina hasta» el mismo sitio donde te bajaste
+    const same = () => "NQS - Calle 75, vagón 1";
+    expect(guideNow(trip, { leg: 1, phase: "ride" }, same).body).toBe("Bájate en NQS - Calle 75, vagón 1. Trasbordo: ahí mismo toma el Z2.");
+    expect(guideNow(trip, { leg: 2, phase: "walk" }, same).body).toBe("En NQS - Calle 75, vagón 1 toma el Z2.");
     expect(guideNow(trip, { leg: 4, phase: "walk" }, place).title).toBe("Camina hasta tu destino");
   });
 

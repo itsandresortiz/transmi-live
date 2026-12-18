@@ -1,4 +1,5 @@
 import type { RouteShape } from "@transmi/domain";
+import { rideShownArrival } from "@transmi/application";
 import { Vehicle } from "@transmi/domain";
 import { transit } from "./composition-root";
 import { nowMs } from "./clock";
@@ -63,3 +64,18 @@ export const linkRide = (virtualId: string, busId: string): void => { linked.set
 export const linkedBusOf = (virtualId: string): string | undefined => linked.get(virtualId);
 /** ¿Este bus vino de enlazar un viaje con GPS? */
 export const wasLinked = (busId: string): boolean => [...linked.values()].includes(busId);
+
+/**
+ * A qué hora (segundos) llega a `alightId` el bus en el que vas: la misma cuenta que muestra «Vas en el bus» (con tu GPS si el bus no
+ * reporta). La usa el viaje que sigues para correr su hora prevista; si no, la pantalla de bloqueo decía «Te bajas en 1 min» con
+ * la hora del plan mientras adentro faltaban 16 min.
+ */
+export function rideAlightAt(busId: string, alightId: string, at = nowMs()): number | null {
+  const v = rideVehicle(busId, at), seq = v ? rideSequence(v) : undefined;
+  if (!v || !seq) return null;
+  const ai = seq.shape.stopIds.indexOf(alightId, Math.max(0, seq.index));
+  if (ai < 0) return null;
+  const mine = rideSnapOf(busId, at), snap = mine && mine.shape === seq.shape ? mine : null;
+  const eta = rideShownArrival(transit, v, seq.shape, seq.index, snap, ai, at);
+  return eta > 0 ? eta : null;
+}

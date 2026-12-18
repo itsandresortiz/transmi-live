@@ -8,6 +8,7 @@ import { nowMs } from "./clock";
 import { cancelTrip, scheduleTrip } from "./notify";
 import { autoBoard, declinedLeg, placeText, ridingTripLeg, useTrip } from "./trip";
 import { useRide } from "./ride";
+import { rideAlightAt } from "./virtualRide";
 import { endTripActivity, showTripActivity } from "../modules/tripactivity/src";
 import { SYSTEM_COLOR } from "./ui/theme";
 
@@ -47,7 +48,9 @@ export function TripWatcher() {
       let shift = st.shift, busId: string | null = null;
       if (leg?.kind === "ride") {
         busId = (mine && !mine.startsWith("gps:") && transit.fleet.get(mine) ? mine : busForLeg(transit, leg, st.guide.phase, fresh, now, st.busId ?? undefined)) ?? null;
-        const live = liveShift(transit, leg, st.guide.phase, busId ?? undefined, nowMs());
+        // yendo en el bus: la hora de bajada es la que ve la persona en «Vas en el bus» (también con su GPS si el bus no reporta)
+        const onBoard = mine ? rideAlightAt(mine, leg.alight.id) : null;
+        const live = onBoard != null ? Math.round(onBoard - leg.arriveAt) : liveShift(transit, leg, st.guide.phase, busId ?? undefined, nowMs());
         if (live != null) shift = live;
         // el bus que esperas viene bastante más tarde de lo previsto: se avisa una vez por tramo
         if (st.guide.phase === "wait" && live != null && live >= 300 && lateFor !== st.guide.leg) {
