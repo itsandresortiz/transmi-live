@@ -45,6 +45,15 @@ describe("guía paso a paso de un viaje", () => {
     expect(s).toEqual({ leg: 3, phase: "wait" });
   });
 
+  it("con ubicación sobre el recorrido, la hora sola no te baja del bus ni salta al trasbordo", () => {
+    // 10 min después de la hora prevista de bajada, aún a mitad de camino (el bus va lento): sigue en el primer bus
+    expect(advanceGuide(trip, { leg: 1, phase: "ride" }, P(3), T0 + 1020 + 600)).toEqual({ leg: 1, phase: "ride" });
+    // si ya no estás sobre el recorrido (te bajaste en otro lado), la hora sí manda
+    expect(advanceGuide(trip, { leg: 1, phase: "ride" }, { lat: 4.7, lon: -74.07 }, T0 + 1020 + 400).leg).toBeGreaterThan(1);
+    // esperando: aún junto a la parada, la hora sola no te sube (el bus pudo pasar sin ti)
+    expect(advanceGuide(trip, { leg: 1, phase: "wait" }, P(1), T0 + 420 + 900)).toEqual({ leg: 1, phase: "wait" });
+  });
+
   it("no da por tomado el bus solo porque la ubicación saltó antes de la hora", () => {
     const s = advanceGuide(trip, { leg: 1, phase: "wait" }, P(1.5), T0 + 100);
     expect(s).toEqual({ leg: 1, phase: "wait" });

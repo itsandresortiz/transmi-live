@@ -25,6 +25,25 @@ const GRACE_S = 300;
  *  quieto en el bolsillo): se espera esto más. Antes el viaje se cerraba solo a la hora prevista y, al volver a la app, ya no estaba. */
 const FINISH_WAIT_S = 900;           // con ubicación, si pasa esto de la hora prevista sin detectar el cambio, se avanza igual
 
+/** Hasta esta distancia del recorrido (entre sus paradas) se considera que sigues en el bus. */
+const ON_RIDE_M = 400;
+/** Yendo sobre el recorrido, cuánto más tarde de lo previsto se espera antes de dar el tramo por hecho solo por la hora. */
+const RIDE_STUCK_S = 1800;
+/** Distancia (m) de un punto al recorrido de un tramo en bus, aproximado por los segmentos entre sus paradas. */
+function offRide(l: RideLeg, p: GeoPoint): number {
+  const pts = [l.board.position, ...(l.between ?? []).map((x) => x.position), l.alight.position];
+  const kx = 111_320 * Math.cos((p.lat * Math.PI) / 180), ky = 110_540;
+  let best = Infinity;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i]!, b = pts[i + 1]!;
+    const ax = (a.lon - p.lon) * kx, ay = (a.lat - p.lat) * ky, bx = (b.lon - p.lon) * kx, by = (b.lat - p.lat) * ky;
+    const dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+    const t = len > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return pts.length > 1 ? best : hav(p, l.alight.position);
+}
+
 const mins = (s: number) => Math.max(1, Math.round(s / 60));
 const dist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
 const bus = (l: RideLeg) => `${l.shortName}${l.headsign ? ` hacia ${l.headsign}` : ""}`;
@@ -55,9 +74,14 @@ export function advanceGuide(it: Itinerary, prev: GuideState, here: GeoPoint | n
     if (l.kind === "walk") {
       if ((here && hav(here, l.to) <= NEAR_STOP_M) || late(times[s.leg]!.end, true)) next = enter(it, s.leg + 1);
     } else if (s.phase === "wait") {
+      // con ubicación y todavía junto a la parada, la hora sola no te sube al bus (puede venir tarde o haberse pasado sin ti)
+      const atStop = !!here && hav(here, l.board.position) <= LEFT_STOP_M;
       if (here && hav(here, l.alight.position) <= NEAR_ALIGHT_M && hav(here, l.board.position) > NEAR_ALIGHT_M) next = enter(it, s.leg + 1);
-      else if ((here && hav(here, l.board.position) > LEFT_STOP_M && nowSec >= l.departAt + shift - 120) || late(l.departAt + 30)) next = { leg: s.leg, phase: "ride" };
-    } else if ((here && hav(here, l.alight.position) <= NEAR_ALIGHT_M) || late(l.arriveAt, true)) next = enter(it, s.leg + 1);
+      else if ((here && !atStop && nowSec >= l.departAt + shift - 120) || (!atStop && late(l.departAt + 30))) next = { leg: s.leg, phase: "ride" };
+    } else if (here && hav(here, l.alight.position) <= NEAR_ALIGHT_M) next = enter(it, s.leg + 1);
+    // con ubicación y aún sobre el recorrido del bus, la hora sola no te baja: el bus puede ir mucho más lento que lo previsto
+    // (antes la guía pasaba al trasbordo y al bus siguiente mientras seguías en el primero). Solo muy tarde, por si el GPS se trabó.
+    else if (here && offRide(l, here) <= ON_RIDE_M ? late(l.arriveAt + RIDE_STUCK_S, true) : late(l.arriveAt, true)) next = enter(it, s.leg + 1);
     if (!next) return s;
     s = next;
   }
