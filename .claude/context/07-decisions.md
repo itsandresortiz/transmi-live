@@ -185,3 +185,8 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - **Contexto**: SENA reabre el 19-dic (vagón sur, sentido sur-norte) y el GTFS la trae sin vagones; TransMilenio lo anuncia solo en su web y redes.
 - **Descartado**: esperar a que TransMilenio actualice el GTFS (puede tardar semanas y «Cómo llegar» no la propondría) o cambiar el código de la app (haría falta versión nueva).
 - **Por qué**: `TEMP_NEW_STOPS` en `patches.ts` entra en la red publicada cada madrugada: llega a todas las apps sin compilar. Se ancla a la parada siguiente del recorrido para no meterla en el sentido contrario, y se apaga sola si el GTFS trae el vagón oficial (`skipIfStopName`). Costo: la posición del vagón es aproximada.
+
+## 2026-12-18 · Los avisos de cierres viajan en la red, no en la app
+- **Contexto**: los cambios de paradas ya llegaban con la red del día, pero el texto del aviso iba compilado en la app; para las versiones publicadas había que repetirlo en `mensajes.json`.
+- **Descartado**: mezclar los avisos del archivo con los compilados (un aviso corregido o quitado reaparecería desde la app).
+- **Por qué**: si la red trae `notices`, manda ella (aunque venga vacía); si no (red vieja o GTFS reducido), se usan los compilados. Costo: las versiones ya en las tiendas no leen el campo y siguen dependiendo de `mensajes.json` hasta que la gente actualice.

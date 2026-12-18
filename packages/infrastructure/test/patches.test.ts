@@ -79,3 +79,18 @@ describe("vagones que abren antes de estar en el GTFS", () => {
     applyTempNewStops(b, day("2026-12-20"), [add]); expect(b.shapes[0]!.stopIds).toEqual(["A", "B", "C"]);
   });
 });
+
+import { buildNetwork } from "../src/gtfs/parse";
+describe("avisos que viajan en la red", () => {
+  const n = { title: "Del archivo", text: "x", routes: ["H15"], stops: ["B"], from: "2000-01-01", to: "2999-12-31" };
+  it("usa los avisos de la red publicada y descarta los mal formados", () => {
+    const d = dto(["A", "B", "C"]); d.notices = [n, { title: 3 } as never];
+    const net = buildNetwork(d);
+    expect(net.notices.map((a) => a.title)).toEqual(["Del archivo"]);
+    expect(net.notices[0]!.routeIds).toEqual(["1"]);
+  });
+  it("una red vacía de avisos no muestra los que trae la app", () => {
+    const d = dto(["A", "B", "C"]); d.notices = [];
+    expect(buildNetwork(d).notices).toEqual([]);
+  });
+});

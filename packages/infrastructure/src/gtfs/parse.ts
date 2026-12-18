@@ -1,4 +1,4 @@
-import { STOP_POSITIONS, applyStopPatches, applyTempNewStops, applyTempStopChanges, tempNoticeAlerts } from "./patches";
+import { STOP_POSITIONS, TEMP_NOTICES, applyStopPatches, applyTempNewStops, applyTempStopChanges, tempNoticeAlerts, type TempNotice } from "./patches";
 import JSZip from "jszip";
 import { type GeoPoint, TransitNetwork, classifyRoute, isYellowZonal, routeCodes } from "@transmi/domain";
 import { csvRows } from "./csv";
@@ -9,6 +9,9 @@ export interface NetworkDto {
   stops: { id: string; code: string; name: string; lat: number; lon: number }[];
   headsigns: Record<string, string[]>;
   shapes: { routeId: string; direction: string; headsign: string; pts: number[]; stopIds: string[] }[];
+  /** Avisos de cierres y aperturas que viajan en la red publicada (desde 2026-12-18): así llegan a la app sin versión nueva. Si la red no
+   *  los trae (archivo viejo o leído del GTFS reducido), se usan los que vienen dentro de la app. */
+  notices?: TempNotice[];
 }
 
 const MAX_SHAPE_POINTS = 400;
@@ -88,6 +91,14 @@ export async function parseGtfsLite(data: ArrayBuffer | Uint8Array): Promise<Net
   return dto;
 }
 
+/** Los avisos que trae la red publicada, descartando los mal formados (un error en el archivo no debe cerrar la app). */
+function fileNotices(dto: NetworkDto): TempNotice[] | undefined {
+  if (!Array.isArray(dto.notices)) return undefined;
+  const str = (x: unknown) => typeof x === "string";
+  const strs = (x: unknown) => Array.isArray(x) && x.every(str);
+  return dto.notices.filter((n) => n && str(n.title) && str(n.text) && str(n.from) && str(n.to) && strs(n.routes) && strs(n.stops));
+}
+
 /** Convierte lo leído en la entidad de dominio. */
 export function buildNetwork(dto: NetworkDto): TransitNetwork {
   applyStopPatches(dto);
@@ -113,6 +124,6 @@ export function buildNetwork(dto: NetworkDto): TransitNetwork {
       routeId: sh.routeId, direction: sh.direction, headsign: sh.headsign, points, stopIds: sh.stopIds,
     });
   }
-  net.notices = tempNoticeAlerts(Date.now(), (sn) => [...net.routes.values()].filter((r) => r.shortName === sn).map((r) => r.id));
+  net.notices = tempNoticeAlerts(Date.now(), (sn) => [...net.routes.values()].filter((r) => r.shortName === sn).map((r) => r.id), fileNotices(dto) ?? TEMP_NOTICES);
   return net;
 }

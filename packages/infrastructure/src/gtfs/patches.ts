@@ -210,7 +210,8 @@ export function applyTempStopChanges(dto: NetworkDto, nowMs = Date.now(), change
   return used;
 }
 
-/** Lo que se le dice a la gente de cada cierre temporal (aparece en «Avisos», en la estación y en las rutas afectadas). */
+/** Lo que se le dice a la gente de cada cierre temporal (aparece en «Avisos», en la estación y en las rutas afectadas). Viaja en la red
+ *  publicada (`NetworkDto.notices`): basta cambiarlo aquí y esperar la red de la madrugada (o lanzar «GTFS diario»). */
 export interface TempNotice { title: string; text: string; routes: string[]; stops: string[]; from: string; to: string }
 export const TEMP_NOTICES: readonly TempNotice[] = [
   {

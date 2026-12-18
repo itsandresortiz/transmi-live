@@ -10,7 +10,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { applyStopPatches, applyTempNewStops, applyTempStopChanges, compactNetwork, parseGtfsLite } from "@transmi/infrastructure";
+import { TEMP_NOTICES, applyStopPatches, applyTempNewStops, applyTempStopChanges, bogotaDate, compactNetwork, parseGtfsLite } from "@transmi/infrastructure";
 import { applyLearnedStopFixes, type LearnedStopFix } from "@transmi/application";
 
 const [src, out] = process.argv.slice(2);
@@ -35,6 +35,11 @@ void (async () => {
   }
   for (const a of applyTempNewStops(dto)) console.log(`vagón nuevo: ${a.stop.name} (${a.routes.map((r) => r.route).join(", ")})`);
   for (const c of applyTempStopChanges(dto)) console.log(`cambio temporal: ${c.route} ${c.stop}${c.replaceWith ? ` → ${c.replaceWith}` : " (se salta)"}`);
+  // los avisos de cierres y aperturas van dentro de la red: la app muestra los de este archivo (no los que trae compilados), así uno nuevo
+  // o corregido les llega a todos sin versión nueva. Solo los que no han vencido; la app filtra por fecha los que aún no empiezan.
+  const today = bogotaDate(Date.now());
+  dto.notices = TEMP_NOTICES.filter((n) => n.to >= today).map((n) => ({ ...n }));
+  console.log(`avisos en la red: ${dto.notices.length}`);
   for (const s of dto.stops) { s.lat = r5(s.lat); s.lon = r5(s.lon); }
   for (const sh of dto.shapes) sh.pts = sh.pts.map(r5);
   const gz = gzipSync(JSON.stringify({ v: 1, ...dto }), { level: 9 });
