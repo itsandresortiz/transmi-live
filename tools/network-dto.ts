@@ -10,7 +10,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { applyStopPatches, applyTempStopChanges, compactNetwork, parseGtfsLite } from "@transmi/infrastructure";
+import { applyStopPatches, applyTempNewStops, applyTempStopChanges, compactNetwork, parseGtfsLite } from "@transmi/infrastructure";
 import { applyLearnedStopFixes, type LearnedStopFix } from "@transmi/application";
 
 const [src, out] = process.argv.slice(2);
@@ -33,6 +33,7 @@ void (async () => {
       for (const f of applyLearnedStopFixes(dto.shapes, (id) => names.get(id), (id) => known.has(id), fixes)) console.log(`orden aprendido: ${f.why}`);
     } catch (e) { console.log("correcciones aprendidas ilegibles, se ignoran:", (e as Error).message); }
   }
+  for (const a of applyTempNewStops(dto)) console.log(`vagón nuevo: ${a.stop.name} (${a.routes.map((r) => r.route).join(", ")})`);
   for (const c of applyTempStopChanges(dto)) console.log(`cambio temporal: ${c.route} ${c.stop}${c.replaceWith ? ` → ${c.replaceWith}` : " (se salta)"}`);
   for (const s of dto.stops) { s.lat = r5(s.lat); s.lon = r5(s.lon); }
   for (const sh of dto.shapes) sh.pts = sh.pts.map(r5);

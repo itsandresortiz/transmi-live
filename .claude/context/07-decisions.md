@@ -180,3 +180,8 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - **Decisión**: abrir con la copia del teléfono si tiene menos de 3 días (red) o 2 días (horarios), bajar la nueva por detrás y cargarla al llegar; entrar a la app 1,5 s después de cargar las rutas aunque no hayan llegado los buses.
 - **Descartado**: seguir esperando la descarga (lento con señal mala) o usar la copia sin límite de edad (rutas muy viejas).
 - **Costo**: los primeros segundos pueden verse cierres o horarios del día anterior; al cargar la red nueva el teléfono se ocupa un momento (~½ s) unos segundos después de abrir.
+
+## 2026-12-18 · Estaciones que abren antes de estar en el GTFS
+- **Contexto**: SENA reabre el 19-dic (vagón sur, sentido sur-norte) y el GTFS la trae sin vagones; TransMilenio lo anuncia solo en su web y redes.
+- **Descartado**: esperar a que TransMilenio actualice el GTFS (puede tardar semanas y «Cómo llegar» no la propondría) o cambiar el código de la app (haría falta versión nueva).
+- **Por qué**: `TEMP_NEW_STOPS` en `patches.ts` entra en la red publicada cada madrugada: llega a todas las apps sin compilar. Se ancla a la parada siguiente del recorrido para no meterla en el sentido contrario, y se apaga sola si el GTFS trae el vagón oficial (`skipIfStopName`). Costo: la posición del vagón es aproximada.

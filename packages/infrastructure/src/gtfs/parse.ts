@@ -1,4 +1,4 @@
-import { STOP_POSITIONS, applyStopPatches, applyTempStopChanges, tempNoticeAlerts } from "./patches";
+import { STOP_POSITIONS, applyStopPatches, applyTempNewStops, applyTempStopChanges, tempNoticeAlerts } from "./patches";
 import JSZip from "jszip";
 import { type GeoPoint, TransitNetwork, classifyRoute, isYellowZonal, routeCodes } from "@transmi/domain";
 import { csvRows } from "./csv";
@@ -91,6 +91,7 @@ export async function parseGtfsLite(data: ArrayBuffer | Uint8Array): Promise<Net
 /** Convierte lo leído en la entidad de dominio. */
 export function buildNetwork(dto: NetworkDto): TransitNetwork {
   applyStopPatches(dto);
+  applyTempNewStops(dto);
   applyTempStopChanges(dto);
   const net = new TransitNetwork();
   for (const r of dto.routes) {

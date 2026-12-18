@@ -141,6 +141,54 @@ export const TEMP_STOP_CHANGES: readonly TempStopChange[] = [
   { why: ZONA_IND_2026_11, route: "B28", stop: "61718", from: "2026-11-17", to: "2026-11-23" },
 ];
 
+/** Vagón que abre antes de que TransMilenio lo agregue al GTFS (p. ej. una estación que reabre tras obras). Se crea la parada y las rutas
+ *  indicadas paran ahí, justo antes de `before` (una parada de su recorrido en ese sentido, así no se cuela en el sentido contrario).
+ *  Si el GTFS ya trae una parada con `skipIfStopName`, no se hace nada: manda el dato oficial y no queda repetida. */
+export interface TempNewStop {
+  why: string;
+  stop: { id: string; code: string; name: string; lat: number; lon: number };
+  routes: { route: string; before: string }[];
+  skipIfStopName: RegExp;
+  from: string;
+  to: string;
+}
+
+const SENA_2026_12 = "Reapertura parcial de la estación SENA (troncal NQS Sur): vagón sur, solo sentido sur-norte, rutas 4, D22 y K53, desde el 19 de diciembre de 2026";
+export const TEMP_NEW_STOPS: readonly TempNewStop[] = [
+  {
+    // El GTFS trae la estación SENA (7009) sin vagones. El vagón sur queda en la Autopista Sur con Av. 1.° de Mayo: se pone ~80 m al sur del
+    // centro de la estación, sobre la NQS (posición aproximada (?)). 61764 = Santa Isabel A - 4 ó 6, la siguiente parada hacia el norte.
+    why: SENA_2026_12,
+    stop: { id: "TL-SENA-A", code: "SENA-A", name: "SENA A - 4 ó 6", lat: 4.59707, lon: -74.1113 },
+    routes: [{ route: "4", before: "61764" }, { route: "D22", before: "61764" }, { route: "K53", before: "61764" }],
+    skipIfStopName: /^SENA [A-D] -/i,
+    from: "2026-12-19", to: "2027-12-31",
+  },
+];
+
+/** Crea los vagones nuevos vigentes hoy y pone a parar ahí sus rutas. Repetirlo no cambia nada. */
+export function applyTempNewStops(dto: NetworkDto, nowMs = Date.now(), adds: readonly TempNewStop[] = TEMP_NEW_STOPS): TempNewStop[] {
+  const today = bogotaDate(nowMs), used: TempNewStop[] = [];
+  for (const a of adds) {
+    if (today < a.from || today > a.to) continue;
+    if (dto.stops.some((s) => s.id !== a.stop.id && a.skipIfStopName.test(s.name))) continue;
+    if (!dto.stops.some((s) => s.id === a.stop.id)) dto.stops.push({ ...a.stop });
+    let any = false;
+    for (const r of a.routes) {
+      const ids = new Set(dto.routes.filter((x) => x.shortName === r.route).map((x) => x.id));
+      for (const sh of dto.shapes) {
+        if (!ids.has(sh.routeId) || sh.stopIds.includes(a.stop.id)) continue;
+        const i = sh.stopIds.indexOf(r.before);
+        if (i <= 0) continue;   // sin la parada siguiente (otro sentido) o si sería la primera del recorrido: no se toca
+        sh.stopIds.splice(i, 0, a.stop.id);
+        any = true;
+      }
+    }
+    if (any) used.push(a);
+  }
+  return used;
+}
+
 /** Fecha de Bogotá (AAAA-MM-DD) de una hora en milisegundos. */
 export const bogotaDate = (ms: number): string => new Date(ms - 5 * 3600_000).toISOString().slice(0, 10);
 
@@ -165,6 +213,11 @@ export function applyTempStopChanges(dto: NetworkDto, nowMs = Date.now(), change
 /** Lo que se le dice a la gente de cada cierre temporal (aparece en «Avisos», en la estación y en las rutas afectadas). */
 export interface TempNotice { title: string; text: string; routes: string[]; stops: string[]; from: string; to: string }
 export const TEMP_NOTICES: readonly TempNotice[] = [
+  {
+    title: "SENA reabre: vagón sur, hacia el norte",
+    text: "Desde el 19 de diciembre la estación SENA abre en sentido sur-norte: vagón 1 y acceso sur (Autopista Sur con Av. 1.° de Mayo). Paran las rutas 4, D22 y K53. La zonal G536 conecta los alrededores con Santa Isabel.",
+    routes: ["4", "D22", "K53", "G536"], stops: ["TL-SENA-A"], from: "2026-12-19", to: "2027-01-31",
+  },
   {
     title: "De La Sabana: vagón 1 cerrado hacia el oriente",
     text: "Del 17 al 23 de noviembre el vagón 1 de De La Sabana está cerrado en sentido occidente-oriente por obras en la vía. Las rutas A60 y C19 paran en el vagón 2 de San Facón - Cra. 22. La J23 no para en De La Sabana.",

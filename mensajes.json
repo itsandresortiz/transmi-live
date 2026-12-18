@@ -1,15 +1,9 @@
 {
   "mensajes": [
     {
-      "texto": "Calle 26: por una manifestación en la Calle 26 con Carrera 33, los buses troncales no tienen paso y van en contraflujo. Las estaciones Concejo de Bogotá y Centro Memoria dejan de operar temporalmente.",
-      "desde": "2026-11-25 00:00",
-      "tipo": "importante",
-      "hasta": "2026-11-25 23:59"
-    },
-    {
-      "texto": "Hoy hay partido en El Campín (Santa Fe vs. Once Caldas): las rutas zonales SE14, AH605, A002, 97 y A003 tienen desvíos en la zona.",
-      "desde": "2026-11-25 00:00",
-      "hasta": "2026-11-25 23:59",
+      "texto": "Desde el 19 de diciembre la estación SENA abre en sentido sur-norte: vagón 1 y acceso sur (Autopista Sur con Av. 1.° de Mayo). Paran las rutas 4, D22 y K53. La zonal G536 conecta los alrededores con Santa Isabel.",
+      "desde": "2026-12-19 00:00",
+      "hasta": "2026-12-31 23:59",
       "tipo": "aviso"
     }
   ],

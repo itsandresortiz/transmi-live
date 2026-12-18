@@ -62,3 +62,20 @@ describe("red en formato compacto", () => {
     back.shapes[0]!.pts.forEach((x, i) => expect(Math.abs(x - d.shapes[0]!.pts[i]!)).toBeLessThan(1e-6));
   });
 });
+
+import { applyTempNewStops, type TempNewStop } from "../src/gtfs/patches";
+describe("vagones que abren antes de estar en el GTFS", () => {
+  const add: TempNewStop = { why: "prueba", stop: { id: "N", code: "N", name: "Nueva A - 4", lat: 4.6, lon: -74.1 }, routes: [{ route: "H15", before: "C" }], skipIfStopName: /^Nueva [A-D] -/, from: "2026-12-19", to: "2027-12-31" };
+  const day = (d: string) => Date.parse(`${d}T12:00:00-05:00`);
+  it("crea la parada y la pone antes de la indicada, solo en la ruta y desde la fecha", () => {
+    const a = dto(["A", "B", "C"]); applyTempNewStops(a, day("2026-12-18"), [add]); expect(a.shapes[0]!.stopIds).toEqual(["A", "B", "C"]);
+    const b = dto(["A", "B", "C"]); applyTempNewStops(b, day("2026-12-19"), [add]); applyTempNewStops(b, day("2026-12-19"), [add]);
+    expect(b.shapes[0]!.stopIds).toEqual(["A", "B", "N", "C"]); expect(b.shapes[1]!.stopIds).toEqual(["A", "B", "C"]);
+    expect(b.stops.filter((s) => s.id === "N")).toHaveLength(1);
+  });
+  it("no toca el otro sentido ni repite si el GTFS ya trae el vagón", () => {
+    const a = dto(["C", "B", "A"]); applyTempNewStops(a, day("2026-12-20"), [add]); expect(a.shapes[0]!.stopIds).toEqual(["C", "B", "A"]);
+    const b = dto(["A", "B", "C"]); b.stops.push({ id: "99", code: "", name: "Nueva B - 2", lat: 0, lon: 0 });
+    applyTempNewStops(b, day("2026-12-20"), [add]); expect(b.shapes[0]!.stopIds).toEqual(["A", "B", "C"]);
+  });
+});

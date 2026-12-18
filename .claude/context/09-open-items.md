@@ -100,6 +100,9 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 
 - **Pantalla de arranque nueva** (2026-12-18, sin ver en teléfono; necesita compilar): al tocar el ícono debe verse negro con el bus rojo y sin salto al pasar a la animación (mismo tamaño y posición; si se mueve, ajustar `IMG_W` en `Launch.tsx` o `imageWidth` en `app.json`). En Android 12+ el sistema pone la imagen dentro de un círculo: revisar que el bus no se recorte. Ver que la ventana se abra fluida, sin borde negro entre el marco rojo y la app, y que no se caliente. (2026-12-18, segunda versión: sin faros, salida de 0,48 s y marco de cuatro piezas; si aún se ve a saltos, probar en un teléfono con la app ya abierta una vez y avisar si pasa solo la primera vez del día.)
 
+- **SENA reabierta** (2026-12-19, sin ver): desde el 19, en la app y la web, buscar «SENA»: debe salir con el vagón 1 y las rutas 4, D22 y K53 (hacia el norte), y «Cómo llegar» poder usarla. Revisar en el mapa dónde queda el vagón (posición aproximada: `TL-SENA-A` en `patches.ts`). Cuando el GTFS traiga el vagón oficial, el nuestro se apaga solo; borrar entonces la entrada.
+- **Estación nueva de la Av. 68** (2026-12-18): el dueño dice que abre el sábado; el GTFS trae Calle 13, Col. Nicolás Esguerra, Bomberos y Av. La Esperanza con vagones pero sin ninguna ruta, y el sitio de TransMilenio no tenía la noticia. Falta: cuál estación y qué rutas paran (con eso se agrega igual que SENA).
+
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.
 - ✅ (2026-11-24, sin probar) Sin conexión: la app guarda el mapa base de Bogotá (zoom 9–14). ✅ (2026-11-27) La web guarda lo visto y Bogotá a zoom 9–12 (probado en Chrome; falta Safari de iPhone).
