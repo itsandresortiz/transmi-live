@@ -80,13 +80,17 @@ export function TripBar({ th }: { th: MapTheme }) {
   // caminando hacia un bus: cuándo pasa el próximo que alcanzas (en vivo si viene uno)
   const nextLeg = leg?.kind === "walk" ? it.legs[guide.leg + 1] : undefined;
   const dep = nextLeg?.kind === "ride" ? nextDepartures(transit, { ...nextLeg, departAt: nextLeg.departAt + shift }, now, 1)[0] : undefined;
+  // esperando un bus cuya hora ya pasó (se te fue o no lo notamos): cuándo vienen los siguientes de esa ruta
+  const missed = leg?.kind === "ride" && guide.phase === "wait" && (!key || key <= now / 1000)
+    ? nextDepartures(transit, { ...leg, departAt: leg.departAt + shift }, now, 2) : [];
+  const missedText = missed.length && leg?.kind === "ride" ? ` ¿Se te pasó? El próximo ${leg.shortName} llega en ${etaText(missed[0]!.at, now / 1000)}${missed[0]!.kind === "live" ? " (en vivo)" : missed[0]!.kind === "schedule" ? " (según horario)" : " (aprox.)"}${missed[1] ? ` y el siguiente en ${etaText(missed[1].at, now / 1000)}` : ""}.` : "";
   const depText = dep && nextLeg?.kind === "ride" ? ` El próximo ${nextLeg.shortName} llega en ${etaText(dep.at, now / 1000)}${dep.kind === "live" ? " (en vivo)" : dep.kind === "schedule" ? " (según horario)" : " (aprox.)"}.` : "";
   return (
     <div className="followbar ridebar glass" role="status" aria-live="polite">
       <span className="rb sm" style={{ ["--c" as string]: leg?.kind === "ride" ? routeBadgeColor(th, r, leg.system) : "var(--accent)" }}>{leg?.kind === "ride" ? leg.shortName : "A pie"}</span>
       <div className="fm">
         <b>{nowDo.title}</b>
-        <span>{nowDo.body}{key && key > now / 1000 ? ` ${guide.phase === "wait" ? "Llega en" : "Te bajas en"} ${etaText(key, now / 1000)}${busId ? " (en vivo)" : " (aprox.)"}.` : ""}{depText}</span>
+        <span>{nowDo.body}{key && key > now / 1000 ? ` ${guide.phase === "wait" ? "Llega en" : "Te bajas en"} ${etaText(key, now / 1000)}${busId ? " (en vivo)" : " (aprox.)"}.` : ""}{depText}{missedText}</span>
         <em>Paso {guide.leg + 1} de {it.legs.length}{dest ? ` · hacia ${dest}` : ""}</em>
       </div>
       <button className="fab sm" aria-label="Terminar el viaje" onClick={() => { haptic(); if (window.confirm("¿Terminar el viaje? Dejaremos de guiarte paso a paso.")) stop(); }}><Close /></button>

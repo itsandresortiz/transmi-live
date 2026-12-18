@@ -159,6 +159,13 @@ export default function Trip() {
                 <PrimaryButton label="Voy en este bus" symbol="bus.fill" onPress={() => void board()} a11y={`Ya voy en el ${leg.shortName}: seguir el bus y avisarme para bajarme en ${placeText(leg.alight)}`} />
               </View>
             ) : null}
+            {/* ya pasó la hora del bus y no te subiste (o no lo notamos): cuándo vienen los siguientes de esa ruta a tu parada */}
+            {leg?.kind === "ride" && guide.phase === "wait" && (!key || key <= now) ? (
+              <View style={[styles.ask, { borderTopColor: c.line }]}>
+                <Text style={[type.headline, { color: c.text }]}>¿Se te pasó? Vienen más {leg.shortName}</Text>
+                <NextBus leg={leg} now={now} shift={shift} compact prefix={`El próximo ${leg.shortName}`} />
+              </View>
+            ) : null}
           </Card>
         )}
 
