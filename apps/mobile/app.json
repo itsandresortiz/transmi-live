@@ -47,6 +47,19 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#000000",
+          "image": "./assets/splash-bus.png",
+          "imageWidth": 110,
+          "resizeMode": "contain",
+          "dark": {
+            "backgroundColor": "#000000",
+            "image": "./assets/splash-bus.png"
+          }
+        }
+      ],
       "@maplibre/maplibre-react-native",
       [
         "expo-location",
