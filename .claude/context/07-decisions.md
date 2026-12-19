@@ -216,3 +216,9 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - Contexto: el planificador descartaba toda opción que se baja de una ruta para tomar la misma (o su otro sentido). A SENA (solo hacia el norte) desde el norte la única forma solo con TransMilenio es ir en la 4 hasta NQS - Calle 30 Sur y regresar en la 4.
 - Decisión: se permite solo como último bus, si te deja en la estación elegida, si no subiste al primero en esa misma estación y si el primero pasa a <300 m de ella sin parar. Medido en 6.150 opciones (7 portales × todas las estaciones): solo aparecen en viajes a SENA y a NQS - Calle 75.
 - Descartado: permitirlo siempre que el primer bus no pare donde te deja el segundo (salían vueltas absurdas: «5 hasta De la Sabana y la 5 de regreso a Av. Jiménez»).
+
+## 2026-12-19 · Corregir el GTFS de la C19 y la F19 antes de reducirlo
+- Contexto: el cartel oficial dice que desde el 19-dic la C19 y la F19 van por la troncal Av. 68 de lunes a sábado, pero el GTFS trae el recorrido nuevo solo el sábado. El dueño pidió aplicarlo todos los días.
+- Decisión: `scripts/patch_gtfs.py` en el workflow diario hace que los viajes de la ruta vieja sigan las paradas y el trazado de la nueva, con sus mismas horas, días y códigos. Así sirve para todo (red, horarios, «Cómo llegar», buses en vivo que sigan reportando la ruta vieja) y llega sin compilar.
+- Descartado: borrar la ruta vieja (los buses en vivo que TransMilenio reporte con ese código quedarían sin recorrido) o corregirlo en el código de la app (habría que compilar y no arregla los horarios).
+- K63, Z63 y P85-M85 quedan sin corregir: sus códigos viejos y nuevos no se corresponden uno a uno y falta saber sus días.

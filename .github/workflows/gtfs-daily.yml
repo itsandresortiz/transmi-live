@@ -18,6 +18,8 @@ jobs:
         run: |
           mkdir out sched
           curl -fsSL --retry 3 --max-time 600 -A "Mozilla/5.0 (transmi-live)" -o GTFS.zip https://gtfs.transmilenio.gov.co/GTFS.zip
+          # recorridos que TransMilenio cambió pero publicó solo para algunos días (ver la lista en el script)
+          python3 scripts/patch_gtfs.py GTFS.zip GTFS.zip
           python3 scripts/slim_gtfs.py GTFS.zip out/gtfs-lite.zip
           python3 scripts/build_schedule.py GTFS.zip sched/schedule.json
           gzip -9 sched/schedule.json sched/service-ends.json sched/departures.json
