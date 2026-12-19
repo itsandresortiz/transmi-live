@@ -94,6 +94,15 @@ export class ServiceEnds {
     return { state, firstStart, lastStart, nextFirstStart };
   }
 
+  /** ¿La ruta tiene salidas programadas hoy? `undefined` si no se conoce su horario. TransMilenio a veces publica un recorrido nuevo solo
+   *  para unos días y deja el viejo para otros (Av. 68, 19-dic-2026: la C19 nueva solo los sábados, la vieja de lunes a viernes): el que
+   *  no sale hoy no debe usarse aunque haya buses de su ruta en la calle (son los del otro recorrido). */
+  runsToday(routeId: string, nowMs: number): boolean | undefined {
+    const r = this.byRoute[routeId];
+    if (!r) return undefined;
+    return r[serviceDay(nowMs, this.dates).type] != null;
+  }
+
   /** Tipo de horario del día de servicio que sigue al actual (para decir cuándo sale el primer bus una vez terminó el de hoy). */
   nextDayType(nowMs: number): DayType {
     const { secs } = serviceDay(nowMs, this.dates);

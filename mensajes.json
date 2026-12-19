@@ -1,6 +1,12 @@
 {
   "mensajes": [
     {
+      "texto": "Desde el 19 de diciembre funciona la troncal Av. 68 (Col. Nicolás Esguerra, Calle 13, Bomberos y Av. La Esperanza). La C19 y la F19 van por ahí hasta la Calle 26 y ya no paran en Ricaurte, Distrito Grafiti, CDS ni De La Sabana. También la usan K63, Z63, M85 y P85.",
+      "desde": "2026-12-19 00:00",
+      "hasta": "2027-01-15 23:59",
+      "tipo": "aviso"
+    },
+    {
       "texto": "Desde el 19 de diciembre la estación SENA abre en sentido sur-norte: solo el vagón 1 y el acceso sur (Calle 17 Sur); el vagón 2 sigue cerrado. Paran las rutas 4, D22 y K53. La zonal G536 conecta los alrededores con Santa Isabel.",
       "desde": "2026-12-19 00:00",
       "hasta": "2026-12-31 23:59",

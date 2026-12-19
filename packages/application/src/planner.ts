@@ -271,6 +271,7 @@ function liveInfo(state: TransitState, ix: Index, nowMs: number, scheduled = fal
     // → Prado sin resultado) y la frecuencia salía de los buses de un solo sentido («el 7 pasa cada ~30 min»).
     const family = state.routeFamily(routeId).filter((id) => ix.byRoute.has(id));
     const n = scheduled ? 0 : family.reduce((a, id) => a + (counts.get(id) ?? 0), 0);
+    if (state.serviceEnds.runsToday(routeId, nowMs) === false) continue;       // recorrido sin salidas hoy (otro recorrido de la misma ruta sí)
     const status = (hasLive ? state.routeStatus(routeId, nowMs) : state.serviceEnds.routeStatus(routeId, nowMs, 0))?.state;
     if (status === "ended" || status === "before") continue;                   // fuera de su horario de hoy
     if (scheduled && status === undefined) continue;                           // a otra hora, sin horario conocido no se puede asegurar que funcione

@@ -349,7 +349,8 @@ export function RouteDetailView({ id, th, act }: { id: string } & Props) {
   const { direction, setRouteDirection, setRoute, routeBusId } = useUi();
   const d = routeDetail(transit, id);
   // los sentidos de la ruta con todos sus códigos: una sola ficha; elegir el otro sentido cambia paradas, buses y mapa aquí mismo
-  const dirs = useMemo(() => routeDirections(transit, id), [id, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const hasEnds = transit.serviceEnds.runsToday(id, nowSec * 1000) !== undefined;      // al llegar el horario, el recorrido principal pasa a ser el que sale hoy
+  const dirs = useMemo(() => routeDirections(transit, id, nowSec * 1000), [id, transit.network, hasEnds]);   // eslint-disable-line react-hooks/exhaustive-deps
   const family = transit.routeFamily(id);
   const vehicles = family.length > 1 ? family.flatMap((rid) => listVehicles(transit, { routeId: rid })) : d?.vehicles ?? [];
   const nextRef = useRef<HTMLLIElement>(null);

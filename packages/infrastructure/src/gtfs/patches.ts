@@ -228,6 +228,13 @@ export const TEMP_NOTICES: readonly TempNotice[] = [
     from: "2026-12-18", to: "2027-01-31",
   },
   {
+    title: "Nueva troncal Av. 68",
+    text: "Desde el 19 de diciembre funciona la troncal Av. 68: Col. Nicolás Esguerra, Calle 13, Bomberos y Av. La Esperanza. La C19 y la F19 van por la Av. 68 y la Calle 26 (Gobernación, Concejo, CAN) y ya no paran en Ricaurte, Distrito Grafiti, CDS - Cra. 32 ni De La Sabana: ahí siguen la F51 y la M51 (y en De La Sabana la 5, A60, F60, F23 y J23). K63 y Z63 paran en la Av. 68, Salitre El Greco y Quinta Paredes, y ya no en Pradera (ahí paran la A61 y la Z61). M85 y P85 pasan al carril exclusivo de la Av. 68. K10 y L10 paran en Av. Rojas y no en Salitre El Greco; B23 y K23 dejan de parar en CAN.",
+    routes: ["C19", "F19", "K63", "Z63", "P85-M85", "F51", "M51", "A61", "Z61", "K10", "L10", "B23", "K23"],
+    stops: ["74474", "74475", "74476", "74477", "74478", "74479", "74480", "74481", "74482", "74483", "74484", "74485", "74486", "74491", "74487", "74488", "74489", "74490"],
+    from: "2026-12-19", to: "2027-01-31",
+  },
+  {
     title: "SENA reabre: vagón sur, hacia el norte",
     text: "Desde el 19 de diciembre la estación SENA abre en sentido sur-norte: solo el vagón 1 y el acceso sur (Calle 17 Sur); el vagón 2 sigue cerrado. Paran las rutas 4, D22 y K53. La zonal G536 conecta los alrededores con Santa Isabel.",
     routes: ["4", "D22", "K53", "G536"], stops: ["TL-SENA-A", "74493"], from: "2026-12-19", to: "2027-01-31",

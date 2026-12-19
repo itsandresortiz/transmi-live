@@ -31,7 +31,7 @@ export function shapeToward(state: TransitState, sh: RouteShape): string {
 
 /** Los sentidos de una ruta contando su «familia» (mismo nombre y sistema; TransMilenio publica cada sentido con un código aparte en
  *  261 de 668 nombres). El orden no depende de con qué código se abrió la ficha: así el selector no salta al cambiar de sentido. */
-export function routeDirections(state: TransitState, routeId: string): RouteDirection[] {
+export function routeDirections(state: TransitState, routeId: string, nowMs?: number): RouteDirection[] {
   const shapes: RouteShape[] = [];
   for (const id of [...state.routeFamily(routeId)].sort()) for (const sh of state.network.shapes.get(id) ?? []) if (sh.stopIds.length || sh.points.length > 1) shapes.push(sh);
   const groups = new Map<string, { toward: string; shapes: RouteShape[] }>();
@@ -42,7 +42,10 @@ export function routeDirections(state: TransitState, routeId: string): RouteDire
   });
   const out: RouteDirection[] = [];
   for (const g of groups.values()) {
-    const main = g.shapes.reduce((a, b) => (b.stopIds.length > a.stopIds.length ? b : a));
+    // el recorrido principal: el que sale hoy según el horario (si se pasa la hora) y, entre esos, el de más paradas; un recorrido viejo que
+    // TransMilenio deja para otros días no debe ser el que se lista
+    const today = (sh: RouteShape) => (nowMs != null && state.serviceEnds.runsToday(sh.routeId, nowMs) === false ? 0 : 1);
+    const main = g.shapes.reduce((a, b) => (today(b) > today(a) || (today(b) === today(a) && b.stopIds.length > a.stopIds.length) ? b : a));
     out.push({ key: `${main.routeId}:${main.direction}`, routeId: main.routeId, direction: main.direction, shape: main, shapes: g.shapes, toward: g.toward, label: g.toward ? `Hacia ${g.toward}` : `Sentido ${out.length + 1}` });
   }
   return out;

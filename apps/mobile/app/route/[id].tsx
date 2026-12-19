@@ -40,7 +40,8 @@ export default function RouteScreen() {
   const now = useNow() / 1000;
   const [dirKey, setDirKey] = useState<string | null>(null);
   // los sentidos de la ruta con todos sus códigos; el elegido manda en el mapa, las paradas, los buses y el horario
-  const dirs = useMemo(() => routeDirections(transit, id), [id, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const hasEnds = transit.serviceEnds.runsToday(id, nowMs()) !== undefined;      // al llegar el horario, el recorrido principal pasa a ser el que sale hoy
+  const dirs = useMemo(() => routeDirections(transit, id, nowMs()), [id, transit.network, hasEnds]);   // eslint-disable-line react-hooks/exhaustive-deps
   const sel = pickDirection(dirs, { key: dirKey, routeId: id, direction: wantDir ?? null });
   const rid = sel?.routeId ?? id, cur = sel?.shape;
   const fav = useSaved((f) => isRouteSaved(transit, f.routes, id)), toggle = useSaved((f) => f.toggleRoute);
