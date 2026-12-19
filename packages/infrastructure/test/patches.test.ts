@@ -73,10 +73,15 @@ describe("vagones que abren antes de estar en el GTFS", () => {
     expect(b.shapes[0]!.stopIds).toEqual(["A", "B", "N", "C"]); expect(b.shapes[1]!.stopIds).toEqual(["A", "B", "C"]);
     expect(b.stops.filter((s) => s.id === "N")).toHaveLength(1);
   });
-  it("no toca el otro sentido ni repite si el GTFS ya trae el vagón", () => {
+  it("no toca el otro sentido", () => {
     const a = dto(["C", "B", "A"]); applyTempNewStops(a, day("2026-12-20"), [add]); expect(a.shapes[0]!.stopIds).toEqual(["C", "B", "A"]);
+  });
+  it("si el GTFS ya trae el vagón, usa el oficial y solo le agrega las rutas que le falten (SENA llegó solo con la K53)", () => {
     const b = dto(["A", "B", "C"]); b.stops.push({ id: "99", code: "", name: "Nueva B - 2", lat: 0, lon: 0 });
-    applyTempNewStops(b, day("2026-12-20"), [add]); expect(b.shapes[0]!.stopIds).toEqual(["A", "B", "C"]);
+    applyTempNewStops(b, day("2026-12-20"), [add]); applyTempNewStops(b, day("2026-12-20"), [add]);
+    expect(b.shapes[0]!.stopIds).toEqual(["A", "B", "99", "C"]); expect(b.stops.some((s) => s.id === "N")).toBe(false);
+    const c = dto(["A", "99", "B", "C"]); c.stops.push({ id: "99", code: "", name: "Nueva A - 4", lat: 0, lon: 0 });
+    applyTempNewStops(c, day("2026-12-20"), [add]); expect(c.shapes[0]!.stopIds).toEqual(["A", "99", "B", "C"]);   // ya para: no se repite
   });
 });
 
