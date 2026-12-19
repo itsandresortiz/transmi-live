@@ -1,5 +1,6 @@
-import { Platform } from "react-native";
+import { Alert, Platform } from "react-native";
 import * as Notifications from "expo-notifications";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { clockOffsetMs } from "./clock";
 
 /** Avisos del viaje («prepárate», «bájate aquí»). Son notificaciones locales del teléfono: no pasan por ningún servidor ni se envía nada.
@@ -10,9 +11,15 @@ Notifications.setNotificationHandler({
 
 /** En Android los avisos van por un «canal» (el usuario puede ajustarlo en los ajustes del teléfono). Este es de importancia alta: suena y aparece encima de lo que se esté haciendo. */
 const CHANNEL = "viaje";
-if (Platform.OS === "android") {
-  void Notifications.setNotificationChannelAsync(CHANNEL, { name: "Avisos del viaje", description: "Cuándo subir, cuándo prepararte para bajar y dónde bajarte.", importance: Notifications.AndroidImportance.HIGH, vibrationPattern: [0, 250, 150, 250], lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC }).catch(() => undefined);
-}
+const channelReady: Promise<unknown> = Platform.OS !== "android" ? Promise.resolve() : Notifications.setNotificationChannelAsync(CHANNEL, { name: "Avisos del viaje", description: "Cuándo subir, cuándo prepararte para bajar y dónde bajarte.", importance: Notifications.AndroidImportance.HIGH, vibrationPattern: [0, 250, 150, 250], lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC }).catch(() => undefined);
+
+/** Cómo entrega Android un aviso programado. Sin el permiso de «alarmas exactas» Android lo programa aproximado y, con la pantalla
+ *  apagada, lo atrasa minutos (los avisos «no llegaban»: llegaban cuando ya habías pasado la parada). Con el permiso, cada aviso va a la
+ *  hora exacta, y «Bájate aquí» como alarma de reloj, que Android nunca atrasa (algunos fabricantes sí atrasan las exactas por ahorrar
+ *  batería). Sin el permiso, la librería cae sola en la entrega aproximada. En iPhone no cambia nada. */
+const trigger = (when: number, urgent = false): Notifications.DateTriggerInput => ({
+  type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(when), channelId: CHANNEL, ...(urgent ? { delivery: "alarmClock" as const } : {}),
+});
 
 const IDS = ["ride-3", "ride-1", "ride-0"] as const;
 export type RideAlert = (typeof IDS)[number];
@@ -47,14 +54,30 @@ export function onAlertTap(open: (d: RideData & { /** Cuándo sonó el aviso (ms
   } catch { return () => undefined; }
 }
 
-/** Pide el permiso de notificaciones (solo la primera vez pregunta). Devuelve si se puede avisar. */
+/** Pide el permiso de notificaciones (solo la primera vez pregunta). Devuelve si se puede avisar. En Android también pide, una sola vez,
+ *  el de «alarmas exactas» si está apagado (Android 14 o más nuevo lo trae apagado): sin él los avisos llegan tarde. */
 export async function allowAlerts(): Promise<boolean> {
   try {
+    if (Platform.OS === "android") await channelReady;       // en Android 13+ sin canal creado no aparece la ventana del permiso
     const cur = await Notifications.getPermissionsAsync();
-    if (cur.granted) return true;
-    if (!cur.canAskAgain) return false;
-    return (await Notifications.requestPermissionsAsync()).granted;
+    const ok = cur.granted || (cur.canAskAgain && (await Notifications.requestPermissionsAsync()).granted);
+    if (ok && Platform.OS === "android") void askExactAlarms();
+    return ok;
   } catch { return false; }
+}
+
+const EXACT_ASKED = "tm.exactAlarmsAsked.v1";
+async function askExactAlarms(): Promise<void> {
+  try {
+    if ((await Notifications.getExactAlarmPermissionsAsync()).granted) return;
+    if ((await AsyncStorage.getItem(EXACT_ASKED)) === "1") return;
+    await AsyncStorage.setItem(EXACT_ASKED, "1");
+    Alert.alert(
+      "Avisos a la hora exacta",
+      "Para que «Bájate aquí» y los demás avisos lleguen justo a tiempo, permite «Alarmas y recordatorios» para TransMi LIVE en la pantalla que se abre. Sin eso, Android puede atrasarlos varios minutos.",
+      [{ text: "Ahora no", style: "cancel" }, { text: "Permitir", onPress: () => { void Notifications.requestExactAlarmPermissionsAsync().catch(() => undefined); } }],
+    );
+  } catch { /* versión de Android sin ese ajuste: nada que pedir */ }
 }
 
 /** Programa (o reprograma) un aviso para la hora `at` (segundos desde 1970). Si esa hora ya pasó no hace nada. */
@@ -73,7 +96,7 @@ export async function schedule(id: RideAlert, at: number, title: string, body: s
     await Notifications.scheduleNotificationAsync({
       identifier: id,
       content: { title, body, data: { ...data }, sound: true, interruptionLevel: "timeSensitive" },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(when), channelId: CHANNEL },
+      trigger: trigger(when, id === "ride-0"),
     });
   } catch { /* sin permiso o sin soporte: la vibración y la pantalla siguen avisando */ }
 }
@@ -109,7 +132,7 @@ export async function scheduleTrip(alerts: readonly { id: string; at: number; ti
       await Notifications.scheduleNotificationAsync({
         identifier: TRIP + a.id,
         content: { title: a.title, body: a.body, data: { trip: true }, sound: true, interruptionLevel: "timeSensitive" },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(when), channelId: CHANNEL },
+        trigger: trigger(when, a.id.endsWith("-off")),
       });
     }
     const all = await Notifications.getAllScheduledNotificationsAsync();
@@ -131,7 +154,7 @@ export async function scheduleComing(at: number, title: string, body: string, st
     await Notifications.scheduleNotificationAsync({
       identifier: COMING,
       content: { title, body, data: { coming: true, stopId, routeId }, sound: true, interruptionLevel: "timeSensitive" },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(when), channelId: CHANNEL },
+      trigger: trigger(when),
     });
   } catch { /* sin permiso: la pantalla de la parada sigue mostrando el tiempo */ }
 }

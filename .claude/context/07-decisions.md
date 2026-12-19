@@ -200,3 +200,9 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - **Contexto**: en NQS - Calle 75 pasar del L25 (hacia el sur) al B12 (hacia el norte) obliga a subir el puente (2–3 min); el GTFS pone las dos paradas a 40 m y las llama vagón «A» las dos. El dueño pidió que valga para todas las estaciones.
 - **Descartado**: usar el número de puertas del nombre («2 ó 5» / «4 ó 6») como costado: en 81 de 126 estaciones no coincide con el sentido de los buses. Tampoco una lista a mano de todas las estaciones (no hay de dónde sacarla).
 - **Por qué**: el sentido en que van los buses en cada parada sale de los recorridos y es fiable; cambiar de sentido en la misma estación es cruzar. Puente si las paradas están a ≥30 m en el GTFS o la estación está en `BRIDGE_STATIONS` (confirmadas en la calle); si no, «otro costado». Costo: el umbral de 30 m es una estimación **(?)**; el número de vagón del otro sentido puede no coincidir con el de la estación (solo se corrigió NQS - Calle 75).
+
+## 2026-12-19 · Avisos de Android como alarma exacta y «alarma de reloj»
+- **Contexto**: los avisos programados llegaban tarde en Android (entrega aproximada sin el permiso de alarmas exactas).
+- **Decisión**: declarar `SCHEDULE_EXACT_ALARM` (Android 14+ lo pide al usuario: se pregunta una vez) y usar `delivery: "alarmClock"` solo para «Bájate aquí»; el resto, exacto.
+- **Descartado**: `USE_EXACT_ALARM` (se concede solo, pero Google Play lo limita a apps de alarma/calendario y pide declaración); todo como alarma de reloj (Android muestra el ícono de alarma y «próxima alarma» en la pantalla de bloqueo: confunde si son varios avisos).
+- **Costo**: mientras haya un «Bájate aquí» pendiente, Android puede mostrar el ícono de alarma en la barra.
