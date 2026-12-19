@@ -284,7 +284,7 @@ describe("mensajes del dueño", () => {
   });
 });
 
-import { ownerMessageUntil, parseOwnerMessages } from "@transmi/domain";
+import { ownerMessageUntil } from "@transmi/domain";
 describe("auditoría 2026-11-20", () => {
   it("un reporte más viejo no cambia la ruta ni la última parada del bus", () => {
     const v = new Vehicle(report({ reportedAt: 1000, lastStopId: "D", routeId: "R1" }), 0);

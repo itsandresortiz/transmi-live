@@ -8,7 +8,7 @@ const ride = (short: string, head: string, b: number, a: number, departAt: numbe
   kind: "ride", routeId: short, shortName: short, longName: short, headsign: head, system: "troncal",
   board: { id: "S" + b, name: "Estación " + b, position: P(b) }, alight: { id: "S" + a, name: "Estación " + a, position: P(a) }, stops: 4,
   waitSeconds: 120, waitKind: "estimated", departAt, arriveAt, rideSeconds: arriveAt - departAt, line: [], headwaySeconds: 300,
-} as RideLeg);
+} as unknown as RideLeg);
 const trip: Itinerary = {
   legs: [walk(0, 1, 300, "Estación 1"), ride("X1", "Portal Norte", 1, 5, T0 + 420, T0 + 1020), walk(5, 5.1, 120, "Estación 5b"), ride("Z2", "", 5.1, 8, T0 + 1300, T0 + 1780), walk(8, 8.2, 180, "Destino")],
   departAt: T0, arriveAt: T0 + 1960, seconds: 1960, walkMeters: 750, walkSeconds: 600, waitSeconds: 280, transfers: 1, live: false, tags: [],

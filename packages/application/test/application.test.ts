@@ -242,7 +242,7 @@ describe("de noche se dice que el servicio terminó, no que faltan datos", () =>
   });
 });
 
-import { ServiceEnds } from "@transmi/application";
+// ServiceEnds ya se importó arriba
 describe("con el servicio terminado se dice cuándo sale el próximo bus", () => {
   const bogota = (y: number, mo: number, d: number, h: number, mi = 0) => Date.UTC(y, mo - 1, d, h + 5, mi);
   const se = new ServiceEnds();
