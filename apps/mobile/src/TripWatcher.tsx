@@ -43,14 +43,15 @@ export function TripWatcher() {
       } catch { /* sin ubicación: la guía avanza con la hora prevista */ }
     })();
 
-    // quieto (en un trancón, en la parada) el GPS no avisa nada nuevo: se pide la última posición del sistema cada minuto. Si no, tras
-    // 5 min sin noticias la guía se quedaba «sin ubicación», volvía a la hora prevista y te daba por bajado con el bus aún en camino.
+    // quieto (en un trancón, en la parada) el GPS no avisa nada nuevo (se pidió cada 20 m): se pide una posición nueva cada minuto. Si no, tras
+    // 5 min sin noticias la guía se quedaba «sin ubicación», volvía a la hora prevista y te daba por bajado con el bus aún en camino. Con la
+    // «última posición conocida» no basta: quieto, el sistema no la renueva y llega vieja.
     let asking = false;
     const refresh = () => {
       if (asking || gone || Date.now() - hereAt < 60_000) return;
       asking = true;
       Location.getForegroundPermissionsAsync()
-        .then((p) => (p.granted ? Location.getLastKnownPositionAsync({ maxAge: 90_000 }) : null))
+        .then((p) => (p.granted ? Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }) : null))
         .then((p) => { if (p && !gone && p.timestamp > hereAt) { here = { lat: p.coords.latitude, lon: p.coords.longitude }; hereAt = p.timestamp; } })
         .catch(() => undefined)
         .finally(() => { asking = false; });
