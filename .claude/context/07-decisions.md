@@ -206,3 +206,13 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - **Decisión**: declarar `SCHEDULE_EXACT_ALARM` (Android 14+ lo pide al usuario: se pregunta una vez) y usar `delivery: "alarmClock"` solo para «Bájate aquí»; el resto, exacto.
 - **Descartado**: `USE_EXACT_ALARM` (se concede solo, pero Google Play lo limita a apps de alarma/calendario y pide declaración); todo como alarma de reloj (Android muestra el ícono de alarma y «próxima alarma» en la pantalla de bloqueo: confunde si son varios avisos).
 - **Costo**: mientras haya un «Bájate aquí» pendiente, Android puede mostrar el ícono de alarma en la barra.
+
+## 2026-12-19 · Con «TransMilenio», los duales cuentan de estación a estación
+- Contexto: desde el 2026-11-13 «TransMilenio» y «Dual» son botones aparte en «Cómo llegar». Las estaciones nuevas de la Av. 68 (Bomberos, Col. Nicolás Esguerra) solo las sirven duales (K63, Z63, P85-M85: el GTFS las pinta verdes y siguen por la calle después de la troncal), así que con solo «TransMilenio» no había ningún viaje.
+- Decisión: con «TransMilenio» encendido y «Dual» apagado, un dual se puede usar solo subiendo y bajando en vagones o portales. Así «TransMilenio» sigue sin paraderos de la calle, que es lo que el dueño pidió.
+- Descartado: pasar esas rutas a troncal (el GTFS dice dual y paran en la calle), o mostrar «no encontramos» y pedir encender «Dual» (el usuario no sabe que esas estaciones son de duales).
+
+## 2026-12-19 · Pasar de largo y regresar en la misma ruta, solo hasta una estación de un solo sentido
+- Contexto: el planificador descartaba toda opción que se baja de una ruta para tomar la misma (o su otro sentido). A SENA (solo hacia el norte) desde el norte la única forma solo con TransMilenio es ir en la 4 hasta NQS - Calle 30 Sur y regresar en la 4.
+- Decisión: se permite solo como último bus, si te deja en la estación elegida, si no subiste al primero en esa misma estación y si el primero pasa a <300 m de ella sin parar. Medido en 6.150 opciones (7 portales × todas las estaciones): solo aparecen en viajes a SENA y a NQS - Calle 75.
+- Descartado: permitirlo siempre que el primer bus no pare donde te deja el segundo (salían vueltas absurdas: «5 hasta De la Sabana y la 5 de regreso a Av. Jiménez»).

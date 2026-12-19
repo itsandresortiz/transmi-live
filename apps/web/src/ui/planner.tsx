@@ -1,7 +1,7 @@
 import { durText, hm, metersText as meters, mins, transferDetail, transferTitle, transfersText } from "@transmi/application";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
-import { type Itinerary, type Leg, type PlanPlace, type RideLeg, type WalkLeg, type LegDeparture, diagnosePlan, nextDepartures, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf, TRAVEL_MODES } from "@transmi/application";
+import { type Itinerary, type Leg, type PlanPlace, type RideLeg, type WalkLeg, type LegDeparture, alertView, destinationNotices, diagnosePlan, nextDepartures, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf, TRAVEL_MODES } from "@transmi/application";
 import { usePlaceIndex } from "./lugaresOficiales";
 import { SYSTEM_LABEL } from "@transmi/domain";
 import { transit } from "../composition-root";
@@ -245,6 +245,10 @@ function Results({ th, act }: { th: MapTheme; act: Actions }) {
         </span>
       </div>
       <SavePlace />
+      {/* avisos de la parada a la que vas (p. ej. una estación que funciona en un solo sentido): explican un camino raro */}
+      {destinationNotices(transit, dest, results).map(({ alert, index }) => { const v = alertView(transit, alert); return (
+        <div key={index} className="swarn"><b>{v.title}.</b> {v.body} <button className="tlink" onClick={() => useUi.getState().setTab("avisos")}>Ver avisos</button></div>
+      ); })}
       {list.map((it, i) => <Card key={i} it={it} i={i} on={i === sel} th={th} act={act} select={select} nowS={now / 1000} />)}
       <p className="hint tfoot">Tiempos estimados con los buses que van en vivo y el tráfico habitual; pueden cambiar. Caminatas en línea recta con un margen por las calles.</p>
     </div>

@@ -192,10 +192,18 @@ export const stationTitle = (state: TransitState, title: string): string => stat
 export function searchStopGroups(state: TransitState, query: string, limit = 40): StopGroup[] {
   const q = normalize(query.trim());
   if (!q) return [];
+  // «estación sena», «estacion de transmilenio calle 72», «portal suba»: la palabra de adelante dice que se busca una estación de
+  // TransMilenio, pero los vagones se llaman solo «SENA A - 4»; sin esto salía primero un paradero de la calle llamado «Estación Sena»
+  // y «Cómo llegar» llevaba a otro lado (2026-12-19).
+  const pre = /^(?:estacion|estac|est\.?|portal|terminal)\s+(?:de\s+)?(?:(?:transmilenio|transmi|tm)\s+)?(.+)$/.exec(q);
+  // sin el artículo: algunos vagones de una misma estación vienen como «La Campiña» y otros como «Campiña»
+  const rest = pre?.[1]?.trim().replace(/^(?:la|el|las|los)\s+(?=\S{3})/, "");
   const hits: Stop[] = [];
   for (const stop of state.network.stops.values()) {
     if (state.network.shapes.size && !state.isServed(stop.id)) continue;      // sin ninguna ruta: no sirve para el usuario
-    if (normalize(`${stop.name} ${stop.code}`).includes(q) || (state.labelOf(stop).wagon && normalize(`${stationTitle(state, state.labelOf(stop).title)} ${otherNames(state, state.labelOf(stop).title).join(" ")}`).includes(q))) hits.push(stop);
+    const label = state.labelOf(stop), trunk = label.wagon || label.platform;
+    const stationText = trunk ? normalize(`${stationTitle(state, label.title)} ${otherNames(state, label.title).join(" ")} ${stop.name}`) : "";
+    if (normalize(`${stop.name} ${stop.code}`).includes(q) || (trunk && stationText.includes(q)) || (rest && trunk && rest.length >= 2 && stationText.includes(rest))) hits.push(stop);
   }
   const groups = clusterStops(state, hits).map((stops): StopGroup => {
     const sorted = sortStationStops(state, stops);

@@ -236,7 +236,7 @@ export const TEMP_NOTICES: readonly TempNotice[] = [
   },
   {
     title: "SENA reabre: vagón sur, hacia el norte",
-    text: "Desde el 19 de diciembre la estación SENA abre en sentido sur-norte: solo el vagón 1 y el acceso sur (Calle 17 Sur); el vagón 2 sigue cerrado. Paran las rutas 4, D22 y K53. La zonal G536 conecta los alrededores con Santa Isabel.",
+    text: "Desde el 19 de diciembre la estación SENA abre en sentido sur-norte: solo el vagón 1 y el acceso sur (Calle 17 Sur); el vagón 2 sigue cerrado. Paran las rutas 4, D22 y K53. Si vienes del norte, los buses pasan de largo: bájate en Santa Isabel y camina, o sigue hacia el sur y regresa con la 4 o la D22. La zonal G536 conecta los alrededores con Santa Isabel.",
     routes: ["4", "D22", "K53", "G536"], stops: ["TL-SENA-A", "74493"], from: "2026-12-19", to: "2027-01-31",
   },
   {

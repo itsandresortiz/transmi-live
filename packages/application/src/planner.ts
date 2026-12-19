@@ -1,9 +1,9 @@
-import { type GeoPoint, type Route, type RouteShape, RoadPath, type SystemType, toWorld } from "@transmi/domain";
+import { type GeoPoint, type Route, type RouteShape, RoadPath, type SystemType, type ServiceAlert, toWorld } from "@transmi/domain";
 import { hav } from "./eta";
 import type { TransitState } from "./transit-state";
 import { hopTag } from "./hop-profile";
 import { shapeToward } from "./route-directions";
-import { type StopGroup, searchStopGroups, upcomingAtStop, routesAtStop } from "./queries";
+import { type StopGroup, searchStopGroups, upcomingAtStop, routesAtStop, alertsFor } from "./queries";
 
 /* ====================================================================================================
  *  Planificador de viajes.
@@ -258,6 +258,10 @@ interface Live {
   hasLive: boolean;
   headway: Map<string, number>;          // ruta → segundos entre buses
   running: Set<string>;                  // rutas que se pueden usar ahora
+  /** Rutas que solo se pueden usar de estación a estación (subir y bajar en vagones o portales): los duales cuando se eligió
+   *  «TransMilenio» sin «Dual». Las estaciones nuevas de la Av. 68 (Bomberos, Col. Nicolás Esguerra) solo las sirven duales
+   *  (K63, Z63, P85-M85) y quedaban sin ningún viaje con «TransMilenio» (2026-12-19). */
+  stationOnly?: { routes: ReadonlySet<string>; trunk: Uint8Array };
 }
 function liveInfo(state: TransitState, ix: Index, nowMs: number, scheduled = false): Live {
   const counts = new Map<string, number>();
@@ -284,6 +288,18 @@ function liveInfo(state: TransitState, ix: Index, nowMs: number, scheduled = fal
     running.add(routeId);
   }
   return { hasLive, headway, running };
+}
+
+const trunkFlagCache = new WeakMap<object, Uint8Array>();
+/** 1 en las paradas que son vagones de estación o plataformas de portal. */
+function trunkStopFlags(state: TransitState, ix: Index): Uint8Array {
+  let f = trunkFlagCache.get(ix);
+  if (!f) {
+    f = new Uint8Array(ix.stopIds.length);
+    for (let s = 0; s < ix.stopIds.length; s++) { const st = state.stopById(ix.stopIds[s]!); const l = st ? state.labelOf(st) : undefined; if (l?.wagon || l?.platform) f[s] = 1; }
+    trunkFlagCache.set(ix, f);
+  }
+  return f;
 }
 
 /* ---------- RAPTOR ---------- */
@@ -345,12 +361,16 @@ function raptor(ix: Index, live: Live, origin: GeoPoint, dest: GeoPoint, nowSec:
   // preguntarlo en los conjuntos de texto era lo que más pesaba de «Cómo llegar»
   const nP = ix.patterns.length, usable = new Uint8Array(nP);
   for (let p = 0; p < nP; p++) { const pt = ix.patterns[p]!; usable[p] = live.running.has(pt.routeId) && !banned.has(pt.route.shortName) ? 1 : 0; }
+  // patrones que solo sirven de estación a estación (ver `Live.stationOnly`): no se sube ni se baja en paraderos de la calle
+  const so = live.stationOnly, onlyAt = new Uint8Array(nP);
+  if (so) for (let p = 0; p < nP; p++) if (so.routes.has(ix.patterns[p]!.routeId)) onlyAt[p] = 1;
+  const okStop = (p: number, s: number) => !onlyAt[p] || so!.trunk[s] === 1;
   const qStart = new Int32Array(nP).fill(-1), qOrder: number[] = [];      // patrón → posición más temprana marcada (y en qué orden entraron)
   for (let k = 1; k <= maxRounds; k++) {
     for (const p of qOrder) qStart[p] = -1;
     qOrder.length = 0;
     for (const s of marked) for (const { p, i } of ix.atStop[s]!) {
-      if (!usable[p]) continue;
+      if (!usable[p] || !okStop(p, s)) continue;
       const cur = qStart[p]!;
       if (cur < 0) { qStart[p] = i; qOrder.push(p); } else if (i < cur) qStart[p] = i;
     }
@@ -362,14 +382,14 @@ function raptor(ix: Index, live: Live, origin: GeoPoint, dest: GeoPoint, nowSec:
         const s = pat.stops[i]!;
         if (board >= 0) {
           const arr = dep + pat.cum[i]! - pat.cum[board]!;
-          if (arr < tau[k]![s]! && arr < bestAll[s]! && arr < bound) {
+          if (arr < tau[k]![s]! && arr < bestAll[s]! && arr < bound && okStop(p, s)) {
             tau[k]![s] = arr;
             parents[k]![s] = { t: "ride", p, board: pat.stops[board]!, bi: board, ai: i, dep, arr, wait, liveWait: liveW, from: pat.stops[board]!, bus };
             improved.add(s);
           }
         }
         const prev = tau[k - 1]![s]!;
-        if (prev < INF) {
+        if (prev < INF && okStop(p, s)) {
           const w = waitFor(p, i, prev, k);
           const here = board >= 0 ? dep + pat.cum[i]! - pat.cum[board]! : INF;
           if (board < 0 || w.dep < here) { board = i; dep = w.dep; wait = w.wait; liveW = w.live; bus = w.bus; }
@@ -484,8 +504,30 @@ function build(state: TransitState, ix: Index, live: Live, run: RunResult, k: nu
   const shift = firstRide ? boardNearer(state, ix, all, firstRide, origin, nowSec) : 0;
   const rides = all.filter((l): l is RideLeg => l.kind === "ride");
   if (!rides.length) return null;
-  // bajarse de una ruta para volver a tomar la misma (o su otro sentido) es ir y devolverse: no sirve
-  for (let q = 1; q < rides.length; q++) if (state.routeFamily(rides[q - 1]!.routeId).includes(rides[q]!.routeId) || rides[q - 1]!.shortName === rides[q]!.shortName) return null;
+  // bajarse de una ruta para volver a tomar la misma (o su otro sentido) es ir y devolverse: no sirve… salvo que el primer bus no pare
+  // donde te deja el segundo. Así se llega a una estación que funciona en un solo sentido: a SENA (solo hacia el norte, dic-2026) desde el
+  // norte se va en la 4 hasta NQS - Calle 30 Sur y se regresa en la 4 hacia el norte; antes ese viaje se descartaba y, con «TransMilenio»,
+  // no salía ninguna opción.
+  // Solo vale como último bus, si te deja en la estación que elegiste, si no subiste al primero en ella misma y si el primero pasó junto a
+  // ella sin parar (así no salen vueltas como «5 hasta De la Sabana y la 5 de regreso a Av. Jiménez»).
+  const turnBack = (a: RideLeg, b: RideLeg, q: number) => {
+    if (q !== rides.length - 1 || a.routeId === b.routeId || !dest.stopIds?.includes(b.alight.id) || dest.stopIds.includes(a.board.id) || hav(a.board.position, b.alight.position) < 400) return false;
+    const shapes = state.network.shapes.get(a.routeId) ?? [];
+    if (shapes.some((sh) => sh.stopIds.includes(b.alight.id))) return false;
+    // que el primer bus pase junto al destino ENTRE donde te subes y donde te bajas (lo «pasaste de largo»), no en otra parte de su recorrido
+    const near = (pts: readonly GeoPoint[], g: GeoPoint) => { let bi = -1, bd = Infinity; pts.forEach((pt, i) => { const d = hav(pt, g); if (d < bd) { bd = d; bi = i; } }); return { i: bi, d: bd }; };
+    return shapes.some((sh) => {
+      if (!sh.stopIds.includes(a.board.id) || !sh.stopIds.includes(a.alight.id)) return false;
+      const from = near(sh.points, a.board.position).i, to = near(sh.points, a.alight.position).i;
+      if (to <= from) return false;
+      const mid = near(sh.points.slice(from, to + 1), b.alight.position);
+      return mid.d < 300;
+    });
+  };
+  for (let q = 1; q < rides.length; q++) {
+    const a = rides[q - 1]!, b = rides[q]!;
+    if ((state.routeFamily(a.routeId).includes(b.routeId) || a.shortName === b.shortName) && !turnBack(a, b, q)) return null;
+  }
   // cambiar de bus para avanzar una sola parada no tiene sentido… salvo que esa parada quede lejos (un expreso que salta varias estaciones,
   // o el tramo que ahorra una caminata larga hasta el destino): solo se descarta si el salto es corto
   // un tramo de una parada muy corto no justifica cambiar de bus (se camina)… salvo el último, si te deja en la estación que elegiste:
@@ -573,7 +615,16 @@ function planTripCore(state: TransitState, origin: PlanPlace, dest: PlanPlace, o
   if (opts.systems) {
     // la persona eligió con qué viajar: las rutas de los demás sistemas se tratan como si no operaran
     const ok = new Set<SystemType>(opts.systems);
-    live = { ...live, running: new Set([...live.running].filter((id) => { const r = state.routeById(id); return !!r && ok.has(r.system); })) };
+    // con «TransMilenio» y sin «Dual», los duales valen de estación a estación (para quien viaja son buses de TransMilenio en sus estaciones)
+    const dualAtStations = ok.has("troncal") && !ok.has("dual");
+    const dualIds = new Set<string>();
+    live = { ...live, running: new Set([...live.running].filter((id) => {
+      const r = state.routeById(id); if (!r) return false;
+      if (ok.has(r.system)) return true;
+      if (dualAtStations && r.system === "dual") { dualIds.add(id); return true; }
+      return false;
+    })) };
+    if (dualIds.size) live.stationOnly = { routes: dualIds, trunk: trunkStopFlags(state, ix) };
   }
 
   // llegada real de los buses a las paradas cercanas al origen (para el tiempo de espera del primer bus)
@@ -903,4 +954,13 @@ function alignToSchedule(state: TransitState, it: Itinerary, nowMs: number, live
   const d = t - r.departAt;
   const legs = it.legs.map((l, j) => (l.kind !== "ride" || j < i ? l : j === i ? { ...l, departAt: t, arriveAt: l.arriveAt + d, waitSeconds: t - reach, waitKind: "schedule" as const } : { ...l, departAt: l.departAt + d, arriveAt: l.arriveAt + d }));
   return { ...it, legs, arriveAt: it.arriveAt + d, seconds: it.seconds + d, waitSeconds: it.waitSeconds + d };
+}
+
+/** Avisos sobre la parada de destino (o donde te bajas del último bus) para ponerlos arriba de los resultados de «Cómo llegar».
+ *  Sin esto, una estación que funciona en un solo sentido (SENA, dic-2026) daba un camino que pasa de largo y regresa, sin decir por qué. */
+export function destinationNotices(state: TransitState, dest: PlanPlace | null | undefined, its: readonly Itinerary[] | null | undefined): { alert: ServiceAlert; index: number }[] {
+  const ids = new Set<string>(dest?.stopIds ?? []);
+  for (const it of its ?? []) { const last = [...it.legs].reverse().find((l): l is RideLeg => l.kind === "ride"); if (last) ids.add(last.alight.id); }
+  if (!ids.size) return [];
+  return alertsFor(state, new Set(), ids).filter(({ alert }) => alert.stopIds.some((s) => ids.has(s))).slice(0, 2);
 }

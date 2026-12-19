@@ -10,7 +10,7 @@ import { router, useIsFocused } from "expo-router";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { SymbolView } from "@/ui/Symbol";
 import * as Haptics from "expo-haptics";
-import { TRAVEL_MODES, type Itinerary, type PlanPlace, type PlanSort, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
+import { TRAVEL_MODES, alertView, destinationNotices, type Itinerary, type PlanPlace, type PlanSort, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
 import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { placeText } from "@/trip";
 import { NextBus } from "@/ui/NextBus";
@@ -315,6 +315,8 @@ function Results() {
     return () => clearInterval(t);
   }, [focused, p.when.mode]);
 
+  // avisos de la parada a la que vas (p. ej. una estación que funciona en un solo sentido): explican un camino raro
+  const notices = useMemo(() => destinationNotices(transit, p.dest, p.results), [p.dest, p.results]);
   if (p.busy && !p.results) return <View style={styles.pad}><Card><Text style={[type.headline, { color: c.text }]}>Buscando cómo llegar…</Text><Text style={[type.body, { color: c.muted }]}>Combinando rutas y buses que van en vivo.</Text></Card></View>;
   if (!p.results) return null;
   if (!list.length) return (
@@ -335,6 +337,15 @@ function Results() {
       </ScrollView>
       <View style={[styles.pad, { gap: space[3], marginTop: space[3] }]}>
         {nowMode() === "schedule" && p.when.mode === "now" ? <Text style={[type.caption, { color: c.muted }]}>Sin buses en vivo: tiempos según horarios.</Text> : null}
+        {notices.map(({ alert, index }) => { const v = alertView(transit, alert); return (
+          <Tap key={index} still onPress={() => router.push("/avisos")} accessibilityRole="button" accessibilityLabel={`Aviso: ${v.title}. ${v.body}`}>
+            <Card style={{ gap: space[1] }}>
+              <Text style={[type.caption, { color: alert.effect === "noService" ? "#dc2626" : "#d97706" }]}>{v.tag}</Text>
+              <Text style={[type.headline, { color: c.text }]} numberOfLines={2}>{v.title}</Text>
+              <Text style={[type.body, { color: c.muted }]} numberOfLines={5}>{v.body}</Text>
+            </Card>
+          </Tap>
+        ); })}
         {list.map((it, i) => <TripCard key={i} it={it} open={i === p.sel} onPress={() => p.select(i)} now={now} />)}
         <Text style={[type.caption, { color: c.muted }]}>Tiempos estimados con los buses en vivo o el horario; pueden cambiar. Caminatas en línea recta con un margen por las calles.</Text>
       </View>
