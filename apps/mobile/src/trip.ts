@@ -22,22 +22,38 @@ interface TripState {
   place: PlanPlace | null;
   /** Tramo en el que dijo «No voy en este bus» (se guarda: al reabrir la app no se le vuelve a subir solo a ese bus). */
   declined: number;
+  /** Cuándo empezó a seguirse el viaje (ms), para decir al llegar cuánto duró. */
+  startedAt: number;
+  /** El último viaje que terminó porque llegaste (no si lo terminaste a mano): para mostrar «Llegaste» en vez de una pantalla vacía. */
+  arrived: { dest: string; at: number; minutes: number } | null;
   start(it: Itinerary, dest: PlanPlace | null): void;
   update(guide: GuideState, shift: number, busId: string | null): void;
   stop(): void;
+  /** Llegaste: se termina el viaje y se recuerda a dónde llegaste. */
+  finish(): void;
+  clearArrived(): void;
 }
-const NONE = { it: null, dest: "", guide: { leg: 0, phase: "done" } as GuideState, shift: 0, busId: null, place: null, declined: -1 };
+const NONE = { it: null, dest: "", guide: { leg: 0, phase: "done" } as GuideState, shift: 0, busId: null, place: null, declined: -1, startedAt: 0 };
 /** Los trazados no hacen falta para guiar y pesan mucho: no se guardan. */
 const light = (it: Itinerary): Itinerary => ({ ...it, legs: it.legs.map((l) => ({ ...l, line: [] })) });
 
-export const useTrip = create<TripState>()(persist((set) => ({
+export const useTrip = create<TripState>()(persist((set, get) => ({
   ...NONE,
-  start: (it, place) => set({ it: light(it), dest: place?.name ?? "", place, guide: startGuide(it), shift: 0, busId: null, declined: -1 }),
+  arrived: null,
+  start: (it, place) => set({ it: light(it), dest: place?.name ?? "", place, guide: startGuide(it), shift: 0, busId: null, declined: -1, startedAt: Date.now(), arrived: null }),
   update: (guide, shift, busId) => set({ guide, shift, busId }),
-  stop: () => set(NONE),
+  stop: () => set({ ...NONE, arrived: null }),
+  finish: () => {
+    const s = get(), at = Date.now();
+    // el destino como lo escribió la persona; si no hay, la parada donde se bajó del último bus
+    const last = [...(s.it?.legs ?? [])].reverse().find((l): l is RideLeg => l.kind === "ride");
+    const dest = s.dest || (last ? placeText(last.alight) : "tu destino");
+    set({ ...NONE, arrived: { dest, at, minutes: s.startedAt ? Math.max(1, Math.round((at - s.startedAt) / 60_000)) : 0 } });
+  },
+  clearArrived: () => set({ arrived: null }),
 }), {
   name: "tm.trip.v1", storage: createJSONStorage(() => AsyncStorage),
-  partialize: (s) => ({ it: s.it, dest: s.dest, guide: s.guide, shift: s.shift, place: s.place, declined: s.declined }),
+  partialize: (s) => ({ it: s.it, dest: s.dest, guide: s.guide, shift: s.shift, place: s.place, declined: s.declined, startedAt: s.startedAt, arrived: s.arrived }),
   // un viaje guardado que ya debió terminar hace rato no se retoma
   onRehydrateStorage: () => (s) => { if (s?.it && Date.now() / 1000 > s.it.arriveAt + s.shift + 1800) s.stop(); },
 }));

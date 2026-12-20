@@ -115,6 +115,9 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 
 - **«Sal a la izquierda/derecha»** (2026-12-20, sin ver en teléfono ni en la calle): en trasbordos reales (p. ej. Av. Jiménez K54→5, Héroes B26→C50, Zona Industrial F32→Z61) comprobar que el lado sea el correcto al salir por la puerta. Si alguna estación sale al revés, sus vagones están mal en el GTFS. **Idea del dueño**: usar la brújula del teléfono (como el haz de luz de tu punto en el mapa) para mostrar una flecha hacia el vagón al bajarse.
 
+- **«Llegaste» y paradas de 43 rutas** (2026-12-20, sin ver en teléfono): al terminar un viaje seguido, ver la pantalla «Llegaste» (animación, claro y oscuro, texto grande, Android). Con la red del 20-dic, en el 8 hacia el norte la próxima tras Héroes debe ser Calle 85 (de sábado y entre semana; el domingo el GTFS dice que no para ahí).
+- **Idea del dueño: que la app aprenda de los viajes** (2026-12-20, sin empezar): hoy ya aprende de los buses (tiempos entre paradas, orden de paradas). De los viajes de las personas haría falta que el teléfono envíe datos anónimos (tiempos reales de trasbordo, a qué lado salió, si el bus paró) a un servidor: implica aviso de privacidad y cambiar las declaraciones en las tiendas. Alternativa sin servidor: aprender solo en el teléfono de cada uno (sus rutas habituales, sus tiempos de caminata).
+
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.
 - ✅ (2026-11-24, sin probar) Sin conexión: la app guarda el mapa base de Bogotá (zoom 9–14). ✅ (2026-11-27) La web guarda lo visto y Bogotá a zoom 9–12 (probado en Chrome; falta Safari de iPhone).

@@ -6,6 +6,7 @@ import { SymbolView } from "@/ui/Symbol";
 import { type TransferPoint, boardingNow, hav, guideNow, guideSteps, legProgress, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
 import * as Location from "expo-location";
 import * as Haptics from "expo-haptics";
+import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated";
 import { useRide } from "@/ride";
 import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { transit } from "@/composition-root";
@@ -29,7 +30,7 @@ export default function Trip() {
   const insets = useSafeAreaInsets();
   useTransitVersion();
   const now = useNow() / 1000;
-  const it = useTrip((s) => s.it), dest = useTrip((s) => s.dest), guide = useTrip((s) => s.guide), shift = useTrip((s) => s.shift), busId = useTrip((s) => s.busId), place = useTrip((s) => s.place);
+  const it = useTrip((s) => s.it), dest = useTrip((s) => s.dest), guide = useTrip((s) => s.guide), shift = useTrip((s) => s.shift), busId = useTrip((s) => s.busId), place = useTrip((s) => s.place), arrived = useTrip((s) => s.arrived);
 
   const rideBus = useRide((s) => s.busId), rideAlight = useRide((s) => s.alightId);
   const map = useRef<TransitMapHandle>(null);
@@ -67,6 +68,31 @@ export default function Trip() {
     const id = setInterval(read, 15_000);
     return () => { gone = true; clearInterval(id); };
   }, [guide.phase]);
+  // terminaste el viaje hace poco: «Llegaste» (no la pantalla vacía de «No estás siguiendo ningún viaje»)
+  if (!it && arrived && Date.now() - arrived.at < 2 * 3600_000) {
+    const done = () => { useTrip.getState().clearArrived(); router.back(); };
+    return (
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        <CloseToolbar />
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.screen, styles.arrived]}>
+          <Animated.View entering={ZoomIn.springify().damping(14)} style={styles.arrivedMark} accessible={false}>
+            <SymbolView name="checkmark" tintColor="#fff" size={44} />
+          </Animated.View>
+          <Animated.View entering={FadeInDown.delay(120).duration(320)} style={{ alignItems: "center" }} accessible accessibilityLabel={`Llegaste a ${arrived.dest}, a las ${hm(arrived.at / 1000)}${arrived.minutes ? `, en ${arrived.minutes} minutos` : ""}`}>
+            <Text style={[type.hero, { color: c.text, textAlign: "center" }]}>Llegaste</Text>
+            <Text style={[type.title, { color: c.text, textAlign: "center", marginTop: space[2] }]} numberOfLines={3}>{arrived.dest}</Text>
+            <Text style={[type.body, { color: c.muted, textAlign: "center", marginTop: space[1] }]}>
+              {hm(arrived.at / 1000)}{arrived.minutes ? ` · viaje de ${arrived.minutes} min` : ""}
+            </Text>
+          </Animated.View>
+          <Animated.View entering={FadeInDown.delay(240).duration(320)} style={{ alignSelf: "stretch", gap: space[2], marginTop: space[4] }}>
+            <PrimaryButton label="Listo" onPress={done} />
+            <SecondaryButton label="Planear otro viaje" symbol="arrow.triangle.turn.up.right.diamond" onPress={() => { useTrip.getState().clearArrived(); router.back(); router.navigate("/viaje"); }} />
+          </Animated.View>
+        </ScrollView>
+      </View>
+    );
+  }
   if (!it) return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <CloseToolbar />
@@ -325,6 +351,8 @@ export default function Trip() {
 const styles = StyleSheet.create({
   swap: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   screen: { padding: space[5], paddingTop: space[4], gap: space[3] },
+  arrived: { alignItems: "center", paddingTop: space[10] },
+  arrivedMark: { width: 96, height: 96, borderRadius: 48, backgroundColor: "#16a34a", alignItems: "center", justifyContent: "center", marginBottom: space[4] },
   head: { flexDirection: "row", alignItems: "flex-start", gap: space[3] },
   pill: { paddingHorizontal: space[2], paddingVertical: 2, borderRadius: radius.pill, marginTop: 2 },
   strip: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", rowGap: space[2] },

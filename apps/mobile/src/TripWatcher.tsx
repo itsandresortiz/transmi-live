@@ -86,7 +86,7 @@ export function TripWatcher() {
       // dijiste «No voy en este bus»: la hora sola no te vuelve a subir a ese tramo (sigue «espera el bus» con los próximos);
       // sí se avanza si te subes a mano, si tu ubicación ya se alejó de la parada (tomaste el siguiente) o si llegas a tu parada de bajada
       if (declinedLeg(st.guide.leg) && st.guide.phase === "wait" && g.leg === st.guide.leg && g.phase === "ride" && leg?.kind === "ride" && !(fresh && hav(fresh, leg.board.position) > 250)) g = st.guide;
-      if (g.phase === "done") { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); st.stop(); return; }
+      if (g.phase === "done") { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); st.finish(); return; }
       if (g.leg !== st.guide.leg || g.phase !== st.guide.phase) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       const moved = g.leg !== st.guide.leg || g.phase !== st.guide.phase;
       // al subir (esperar → en el bus, mismo tramo) se conserva el bus que esperabas: es en el que vas; solo al cambiar de tramo se olvida

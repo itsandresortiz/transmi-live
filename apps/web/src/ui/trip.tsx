@@ -63,7 +63,7 @@ export function TripBar({ th }: { th: MapTheme }) {
         if (live != null) s = live;
       }
       const g = advanceGuide(it, st.guide, here, nowMs() / 1000, s);
-      if (g.phase === "done") { buzz([300, 120, 300]); useUi.getState().showToast("Llegaste a tu destino"); st.stop(); return; }
+      if (g.phase === "done") { buzz([300, 120, 300]); useUi.getState().showToast(st.dest ? `Llegaste a ${st.dest}` : "Llegaste a tu destino"); st.stop(); return; }
       const moved = g.leg !== st.guide.leg || g.phase !== st.guide.phase;
       if (moved) { buzz([250, 100, 250]); useUi.getState().showToast(guideNow(it, g, placeText).title); }
       if (moved || s !== st.shift || bus !== st.busId) st.update(g, s, moved ? null : bus);
