@@ -34,6 +34,8 @@ export interface WalkLeg {
   kind: "walk"; from: GeoPoint; to: GeoPoint; fromName: string; toName: string; meters: number; seconds: number; line: GeoPoint[];
   /** En un trasbordo dentro de una estación: hay que pasar al otro lado (subir al puente o cruzar al otro costado). */
   cross?: "bridge" | "side";
+  /** En un trasbordo dentro de la misma estación: hacia qué lado caminar al salir por la puerta del bus (ver `exitTurn`). */
+  turn?: "left" | "right";
 }
 export interface RideLeg {
   kind: "ride"; routeId: string; shortName: string; longName: string; headsign: string; system: SystemType;
@@ -440,6 +442,27 @@ function stopRef(state: TransitState, ix: Index, s: number): StopRef {
   return { id: ix.stopIds[s]!, name, position: { lat: ix.lat[s]!, lon: ix.lon[s]! } };
 }
 
+/**
+ * Al bajarse en una estación de TransMilenio se sale recto por la puerta, que en troncales y duales está a la izquierda del bus: quedas
+ * mirando hacia el costado izquierdo del bus, así que lo que queda hacia adelante del bus (hacia donde iba) queda a tu DERECHA y lo que
+ * queda hacia atrás, a tu IZQUIERDA (así lo describe el dueño: «uno se baja recto caminando a la puerta y allí mira a qué lado»).
+ * Solo se dice si el vagón queda claramente hacia adelante o hacia atrás (≥ 15 m a lo largo de la estación y más a lo largo que de
+ * través); alimentadores y zonales abren a la derecha y no paran en vagones: no se dice.
+ */
+export function exitTurn(ride: RideLeg, to: GeoPoint): "left" | "right" | null {
+  if (ride.system !== "troncal" && ride.system !== "dual") return null;
+  const pts = ride.line, end = ride.alight.position;
+  let back: GeoPoint | null = null;
+  for (let i = pts.length - 1; i >= 0; i--) if (hav(pts[i]!, end) >= 25) { back = pts[i]!; break; }
+  if (!back) return null;
+  const kx = 111_320 * Math.cos((end.lat * Math.PI) / 180), ky = 110_574;
+  const hx = (end.lon - back.lon) * kx, hy = (end.lat - back.lat) * ky, hl = Math.hypot(hx, hy);
+  const wx = (to.lon - end.lon) * kx, wy = (to.lat - end.lat) * ky;
+  const along = (hx * wx + hy * wy) / hl, across = Math.abs(hx * wy - hy * wx) / hl;
+  if (Math.abs(along) < 15 || Math.abs(along) < across) return null;
+  return along > 0 ? "right" : "left";
+}
+
 function walkLeg(from: GeoPoint, to: GeoPoint, fromName: string, toName: string): WalkLeg {
   const meters = walkMetersOf(from, to);
   return { kind: "walk", from, to, fromName, toName, meters, seconds: walkSeconds(hav(from, to)), line: [from, to] };
@@ -501,6 +524,15 @@ function build(state: TransitState, ix: Index, live: Live, run: RunResult, k: nu
       all[all.length - 1] = { ...prev, to: l.to, toName: l.toName, meters: prev.meters + l.meters, seconds: prev.seconds + l.seconds, line: [...prev.line, ...l.line.slice(1)], ...(cross ? { cross } : {}) };
     } else all.push(l);
   }
+  // trasbordo en la misma estación y del mismo costado: a qué lado queda el vagón al salir del bus
+  all.forEach((l, i) => {
+    const a = all[i - 1], b = all[i + 1];
+    if (l.kind !== "walk" || l.cross || a?.kind !== "ride" || b?.kind !== "ride") return;
+    const sa = ix.stopIdx.get(a.alight.id), sb = ix.stopIdx.get(b.board.id);
+    if (sa == null || sb == null || !ix.station[sa] || ix.station[sa] !== ix.station[sb]) return;
+    const turn = exitTurn(a, b.board.position);
+    if (turn) all[i] = { ...l, turn };
+  });
   const shift = firstRide ? boardNearer(state, ix, all, firstRide, origin, nowSec) : 0;
   const rides = all.filter((l): l is RideLeg => l.kind === "ride");
   if (!rides.length) return null;
@@ -786,6 +818,8 @@ export interface TransferPoint {
   meters: number; seconds: number;
   /** Hay que pasar al otro lado de la estación: subir al puente («bridge») o cruzar al otro costado («side»). */
   cross?: "bridge" | "side";
+  /** Al salir del bus, el vagón del siguiente queda a la izquierda o a la derecha. */
+  turn?: "left" | "right";
   /** Te bajas y te subes en la misma parada (mismo vagón y costado). */
   same?: boolean;
   /** Índice del tramo del segundo bus en `legs` (para pintar el aviso de trasbordo justo antes). */
@@ -794,16 +828,16 @@ export interface TransferPoint {
 /** Los trasbordos de un viaje, para decir claro dónde hay que cambiar de bus. */
 export function transfersOf(state: TransitState, it: Itinerary): TransferPoint[] {
   const out: TransferPoint[] = [];
-  let lastRide: RideLeg | null = null, walkM = 0, walkS = 0, cross: WalkLeg["cross"];
+  let lastRide: RideLeg | null = null, walkM = 0, walkS = 0, cross: WalkLeg["cross"], turn: WalkLeg["turn"];
   it.legs.forEach((l, i) => {
-    if (l.kind === "walk") { if (lastRide) { walkM += l.meters; walkS += l.seconds; cross = l.cross ?? cross; } return; }
+    if (l.kind === "walk") { if (lastRide) { walkM += l.meters; walkS += l.seconds; cross = l.cross ?? cross; turn = l.turn ?? turn; } return; }
     if (lastRide) {
       const a = state.stopById(lastRide.alight.id), b = state.stopById(l.board.id);
       const la = a ? state.labelOf(a) : undefined, lb = b ? state.labelOf(b) : undefined;
       const station = la?.title ?? lastRide.alight.name, boardStation = lb?.title ?? l.board.name;
-      out.push({ station, boardStation, fromWagon: la?.wagon != null ? `vagón ${la.wagon}` : la?.platform, toWagon: lb?.wagon != null ? `vagón ${lb.wagon}` : lb?.platform, fromRoute: lastRide.shortName, toRoute: l.shortName, meters: walkM, seconds: walkS, legIndex: i, ...(cross ? { cross } : {}), ...(lastRide.alight.id === l.board.id ? { same: true } : {}) });
+      out.push({ station, boardStation, fromWagon: la?.wagon != null ? `vagón ${la.wagon}` : la?.platform, toWagon: lb?.wagon != null ? `vagón ${lb.wagon}` : lb?.platform, fromRoute: lastRide.shortName, toRoute: l.shortName, meters: walkM, seconds: walkS, legIndex: i, ...(cross ? { cross } : {}), ...(turn && !cross ? { turn } : {}), ...(lastRide.alight.id === l.board.id ? { same: true } : {}) });
     }
-    lastRide = l; walkM = 0; walkS = 0; cross = undefined;
+    lastRide = l; walkM = 0; walkS = 0; cross = undefined; turn = undefined;
   });
   return out;
 }

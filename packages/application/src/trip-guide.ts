@@ -55,6 +55,8 @@ const mins = (s: number) => Math.max(1, Math.round(s / 60));
 const dist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
 const bus = (l: RideLeg) => `${l.shortName}${l.headsign ? ` hacia ${l.headsign}` : ""}`;
 const crossText = (w: WalkLeg) => (w.cross === "bridge" ? "sube al puente y cruza al otro lado de la estación" : "pasa al otro costado de la estación");
+/** «sal a la derecha y » cuando se sabe hacia qué lado queda el vagón al bajarse (`exitTurn`). */
+const turnText = (w: WalkLeg) => (w.turn ? `sal a la ${w.turn === "left" ? "izquierda" : "derecha"} y ` : "");
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const stopsText = (n: number) => `${n} ${n === 1 ? "parada" : "paradas"}`;
 
@@ -116,7 +118,7 @@ export function guideSteps(it: Itinerary, place: PlaceText): GuideStep[] {
     if (l.kind === "walk") {
       // entre dos buses: es el trasbordo, y se dice así (de dónde a dónde), no como una caminata más
       if (prev?.kind === "ride" && next?.kind === "ride")
-        return { leg: i, kind: "walk", ...times[i]!, transfer: true, title: `Trasbordo al ${next.shortName}`, detail: l.cross && l.meters <= 150 ? `Bájate en ${place(prev.alight)}, ${crossText(l)} hasta ${place(next.board)} (${mins(l.seconds)} min)` : place(next.board) === place(prev.alight) && l.meters <= 20 ? `En ${place(next.board)}, ahí mismo` : `Bájate en ${place(prev.alight)} y camina ${mins(l.seconds)} min (${dist(l.meters)}) hasta ${place(next.board)}` };
+        return { leg: i, kind: "walk", ...times[i]!, transfer: true, title: `Trasbordo al ${next.shortName}`, detail: l.cross && l.meters <= 150 ? `Bájate en ${place(prev.alight)}, ${crossText(l)} hasta ${place(next.board)} (${mins(l.seconds)} min)` : place(next.board) === place(prev.alight) && l.meters <= 20 ? `En ${place(next.board)}, ahí mismo` : `Bájate en ${place(prev.alight)}${l.turn ? `, ${turnText(l)}` : " y "}camina ${mins(l.seconds)} min (${dist(l.meters)}) hasta ${place(next.board)}` };
       return { leg: i, kind: "walk", ...times[i]!, title: `Camina ${mins(l.seconds)} min hasta ${next?.kind === "ride" ? place(next.board) : l.toName}`, detail: dist(l.meters) };
     }
     return { leg: i, kind: "ride", ...times[i]!, ...(prev?.kind === "ride" ? { transfer: true } : {}), title: `Toma el ${bus(l)}`, detail: `Sube en ${place(l.board)} · ${stopsText(l.stops)} · baja en ${place(l.alight)}` };
@@ -132,7 +134,7 @@ function after(it: Itinerary, i: number, place: PlaceText): string {
     // mismo vagón (solo se cruza la plataforma): no se dice «camina hasta» el mismo sitio donde te bajaste
     const here = it.legs[i]?.kind === "ride" ? place((it.legs[i] as RideLeg).alight) : "";
     if (a.cross && a.meters <= 150) return `Trasbordo: ${crossText(a)} hasta ${place(b.board)} (${mins(a.seconds)} min) y toma el ${bus(b)}.`;
-    return place(b.board) === here && a.meters <= 20 ? `Trasbordo: ahí mismo toma el ${bus(b)}.` : `Trasbordo: camina ${mins(a.seconds)} min hasta ${place(b.board)} y toma el ${bus(b)}.`;
+    return place(b.board) === here && a.meters <= 20 ? `Trasbordo: ahí mismo toma el ${bus(b)}.` : `Trasbordo: ${turnText(a)}camina ${mins(a.seconds)} min hasta ${place(b.board)} y toma el ${bus(b)}.`;
   }
   return `Camina ${mins(a.seconds)} min (${dist(a.meters)}) hasta tu destino.`;
 }
@@ -143,7 +145,7 @@ export function guideNow(it: Itinerary, s: GuideState, place: PlaceText): { titl
   if (!l || s.phase === "done") return { title: "Llegaste", body: "Fin del viaje." };
   const prev = it.legs[s.leg - 1];
   if (l.kind === "walk" && prev?.kind === "ride" && next?.kind === "ride")
-    return { title: `Trasbordo al ${next.shortName}`, body: l.cross && l.meters <= 150 ? `${cap(crossText(l))} hasta ${place(next.board)} (${mins(l.seconds)} min). Allí tomas el ${bus(next)}.` : place(next.board) === place(prev.alight) && l.meters <= 20 ? `En ${place(next.board)} toma el ${bus(next)}.` : `Camina ${mins(l.seconds)} min (${dist(l.meters)}) hasta ${place(next.board)}. Allí tomas el ${bus(next)}.` };
+    return { title: `Trasbordo al ${next.shortName}`, body: l.cross && l.meters <= 150 ? `${cap(crossText(l))} hasta ${place(next.board)} (${mins(l.seconds)} min). Allí tomas el ${bus(next)}.` : place(next.board) === place(prev.alight) && l.meters <= 20 ? `En ${place(next.board)} toma el ${bus(next)}.` : `${cap(turnText(l))}${turnText(l) ? "camina" : "Camina"} ${mins(l.seconds)} min (${dist(l.meters)}) hasta ${place(next.board)}. Allí tomas el ${bus(next)}.` };
   if (l.kind === "walk") return next?.kind === "ride"
     ? { title: `Camina hasta ${place(next.board)}`, body: `${mins(l.seconds)} min (${dist(l.meters)}). Allí tomas el ${bus(next)}.` }
     : { title: "Camina hasta tu destino", body: `${mins(l.seconds)} min (${dist(l.meters)}).` };
