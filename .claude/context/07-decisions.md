@@ -222,3 +222,9 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - Decisión: `scripts/patch_gtfs.py` en el workflow diario hace que los viajes de la ruta vieja sigan las paradas y el trazado de la nueva, con sus mismas horas, días y códigos. Así sirve para todo (red, horarios, «Cómo llegar», buses en vivo que sigan reportando la ruta vieja) y llega sin compilar.
 - Descartado: borrar la ruta vieja (los buses en vivo que TransMilenio reporte con ese código quedarían sin recorrido) o corregirlo en el código de la app (habría que compilar y no arregla los horarios).
 - K63, Z63 y P85-M85 quedan sin corregir: sus códigos viejos y nuevos no se corresponden uno a uno y falta saber sus días.
+
+## 2026-12-20 · Izquierda/derecha en los trasbordos
+- Contexto: el dueño pidió decir a qué lado caminar al bajarse («uno se baja recto por la puerta y ahí mira a qué lado»).
+- Decisión: en estaciones de troncal la puerta está a la izquierda del bus ⇒ lo que queda adelante del bus queda a la derecha (`exitTurn`).
+- Descartado: «hacia adelante/atrás» (menos natural); decirlo en portales (plataformas mal ubicadas en el GTFS) o al cruzar al otro lado (depende de dónde esté el puente, que no se conoce).
+- Riesgo: si una estación tiene vagones mal ubicados en el GTFS, el lado sale al revés.
