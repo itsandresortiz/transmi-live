@@ -41,18 +41,19 @@ export const STOP_NAMES: Readonly<Record<string, string>> = {
  *  TransMilenio la corrija, esto deja de hacer algo solo. */
 export interface StopPosition { why: string; stop: string; lat: number; lon: number; from: { lat: number; lon: number } }
 
-// Portal Suba: dos islas. El GTFS trae T5–T8 cada una en su sitio sobre la isla oriental (a 50–75 m una de otra: G30, H17, L25, B50
-// salen de ahí, y el dueño confirmó que de ese lado también salen rutas), pero T1–T4 amontonadas en un mismo punto (a 3 m una de otra,
-// casi encima de la T5): un dato de relleno. Esas cuatro están en la isla occidental: el dueño comprobó en el sitio el 2026-11-30 que la
-// F19 (T4) sale de ahí y no del otro lado. Orden T1 (norte) → T4 (sur), como en el GTFS y como en la foto del dueño (la H15, T1, al
-// norte de la F19). Los puestos exactos de T1–T3 a lo largo de la isla están por confirmar (?).
-const SUBA_WHY = "Portal Suba: T1–T4 están en la isla occidental (comprobado en el sitio con la F19, 2026-11-30)";
+// Portal Suba: dos islas. El GTFS trae T5–T8 cada una en su sitio sobre la isla oriental (G30 al norte, luego H17, L25 y B50 al sur), pero
+// T1–T4 amontonadas en un mismo punto (a 3 m una de otra, casi encima de la T5): un dato de relleno. Esas cuatro están en la isla
+// occidental (el dueño comprobó en el sitio el 2026-11-30 que la F19 sale de ahí). Orden según el plano oficial de TransMilenio que mandó
+// el dueño (2026-12-20): Plataforma 1 = F19, J73, 7, H15 y Plataforma 2 = G30, H17, L25, B50 en el mismo sentido; como el GTFS pone la
+// G30 al norte y la B50 al sur, en la isla occidental la F19 queda al norte y la H15 al sur (antes se tenía al revés). Cada puesto se
+// alineó con su par de la otra isla según el plano.
+const SUBA_WHY = "Portal Suba: T1–T4 en la isla occidental, en el orden del plano oficial (F19 al norte, H15 al sur)";
 const SUBA: [string, number, number, number, number][] = [
   // [parada, lat y lon nuevos (borde occidental de la isla occidental, frente al carril de salida), lat y lon que trae hoy el GTFS]
-  ["74453", 4.7476, -74.094807, 4.748145, -74.094263],      // T1 · H15
-  ["74452", 4.747371, -74.094753, 4.748117, -74.094255],    // T2 · 7
-  ["74451", 4.747143, -74.094698, 4.74809, -74.09425],      // T3 · J73
-  ["74450", 4.746914, -74.094644, 4.748051, -74.094247],    // T4 · F19
+  ["74450", 4.748328, -74.09498, 4.748051, -74.094247],     // T4 · F19 (frente a la G30)
+  ["74451", 4.747566, -74.094799, 4.74809, -74.09425],      // T3 · J73 (frente a la H17)
+  ["74452", 4.747097, -74.094687, 4.748117, -74.094255],    // T2 · 7
+  ["74453", 4.746424, -74.094528, 4.748145, -74.094263],    // T1 · H15 (frente a la B50)
 ];
 export const STOP_POSITIONS: readonly StopPosition[] = SUBA.map(([stop, lat, lon, fLat, fLon]) => ({ why: SUBA_WHY, stop, lat, lon, from: { lat: fLat, lon: fLon } }));
 
