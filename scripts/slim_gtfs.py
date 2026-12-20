@@ -2,7 +2,8 @@
 """Reduce el GTFS.zip de TransMilenio (~116 MB) a un zip liviano que la app puede cargar.
 
 Conserva: todas las rutas, todos los viajes (solo columnas útiles), todas las paradas,
-y para cada ruta y sentido un viaje representativo con su trazado y su secuencia de paradas.
+y para cada ruta y sentido un viaje representativo (el de la secuencia de paradas más común de su trazado
+más usado) con su trazado y su secuencia de paradas.
 
 Uso: python3 scripts/slim_gtfs.py GTFS.zip gtfs-lite.zip
 """
@@ -35,23 +36,45 @@ def main(src, dst):
     cols = ["route_id", "trip_id", "trip_headsign", "direction_id", "shape_id"]
     buf, w = writer(cols)
     shape_count = Counter()
-    first_trip = {}
-    trips = []
+    trip_key = {}
+    trip_rows = []
     for r in rows(zin, "trips.txt"):
-        row = [r.get(c, "") for c in cols]
-        w.writerow(row)
+        trip_rows.append([r.get(c, "") for c in cols])
         key = (r["route_id"], r.get("direction_id", ""), r.get("shape_id", ""))
         shape_count[key] += 1
-        first_trip.setdefault(key, r["trip_id"])
-    out["trips.txt"] = buf
+        trip_key[r["trip_id"]] = key
 
     best = {}
     for (rid, d, sh), n in shape_count.items():
         cur = best.get((rid, d))
         if cur is None or n > cur[0]:
-            best[(rid, d)] = (n, sh, first_trip[(rid, d, sh)])
-    rep_trips = {v[2] for v in best.values()}
-    rep_shapes = {v[1] for v in best.values() if v[1]}
+            best[(rid, d)] = (n, sh)
+    best_keys = {(rid, d, v[1]) for (rid, d), v in best.items()}
+
+    # El viaje representativo es uno con la secuencia de paradas MÁS COMÚN de ese trazado, no el primero del archivo: el primero a veces es
+    # una variante (p. ej. el 8 hacia el norte del domingo, sin Héroes ni Calle 85) y entonces la app creía que la ruta se saltaba esas
+    # paradas todos los días (43 de 1.059 rutas, dic-2026). La secuencia se resume en una huella que no depende del orden de las filas.
+    M = (1 << 64) - 1
+    sig = {}
+    for r in rows(zin, "stop_times.txt"):
+        t = r["trip_id"]
+        if trip_key.get(t) in best_keys:
+            sig[t] = (sig.get(t, 0) + hash((int(r["stop_sequence"]), r["stop_id"]))) & M
+    pat = {}
+    for t, h in sig.items():
+        c = pat.setdefault(trip_key[t], {}).setdefault(h, [0, t])
+        c[0] += 1
+    rep_trips = {max(v.values(), key=lambda c: c[0])[1] for v in pat.values()}
+    rep_shapes = {k[2] for k in pat if k[2]}
+    # los representativos van primero: el lector de la app (también el de versiones ya publicadas) toma el primer viaje de cada trazado
+    for row in trip_rows:
+        if row[1] in rep_trips:
+            w.writerow(row)
+    for row in trip_rows:
+        if row[1] not in rep_trips:
+            w.writerow(row)
+    del trip_rows
+    out["trips.txt"] = buf
 
     cols = ["stop_id", "stop_code", "stop_name", "stop_desc", "stop_lat", "stop_lon"]
     buf, w = writer(cols)

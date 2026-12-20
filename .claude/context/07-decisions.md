@@ -223,6 +223,11 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - Descartado: borrar la ruta vieja (los buses en vivo que TransMilenio reporte con ese código quedarían sin recorrido) o corregirlo en el código de la app (habría que compilar y no arregla los horarios).
 - K63, Z63 y P85-M85 quedan sin corregir: sus códigos viejos y nuevos no se corresponden uno a uno y falta saber sus días.
 
+## 2026-12-20 · Recorrido de cada ruta = secuencia de paradas más común
+- Contexto: se tomaba el primer viaje del archivo; en 43 rutas era una variante con paradas de menos (el 8 norte sin Héroes ni Calle 85).
+- Decisión: la secuencia más común del trazado más usado (huella de cada viaje en `slim_gtfs.py` y `build_schedule.py`, que deben coincidir).
+- Descartado: guardar una secuencia por tipo de día (más exacto, p. ej. si de verdad una ruta salta una parada el domingo, pero cambia el formato de la red y las apps publicadas no lo leerían). Límite: si una variante solo de domingo salta una parada, el domingo la app la mostrará como parada.
+
 ## 2026-12-20 · Izquierda/derecha en los trasbordos
 - Contexto: el dueño pidió decir a qué lado caminar al bajarse («uno se baja recto por la puerta y ahí mira a qué lado»).
 - Decisión: en estaciones de troncal la puerta está a la izquierda del bus ⇒ lo que queda adelante del bus queda a la derecha (`exitTurn`).

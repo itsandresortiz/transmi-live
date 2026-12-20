@@ -42,16 +42,26 @@ def main(src, dst):
         pass
     dates = {d: c.most_common(1)[0][0] for d, c in special.items()}
     # viaje representativo por ruta y sentido (igual que slim_gtfs.py)
-    shape_count, first_trip, trip_info = Counter(), {}, {}
+    shape_count, trip_key, trip_info = Counter(), {}, {}
     for r in rows(z, "trips.txt"):
         key = (r["route_id"], r.get("direction_id", ""), r.get("shape_id", ""))
         shape_count[key] += 1
-        first_trip.setdefault(key, r["trip_id"])
+        trip_key[r["trip_id"]] = key
         trip_info[r["trip_id"]] = (r["route_id"], day.get(r["service_id"], "wk"))
-    best = {}
+    best0 = {}
     for (rid, d, sh), n in shape_count.items():
-        cur = best.get((rid, d))
-        if cur is None or n > cur[0]: best[(rid, d)] = (n, sh, first_trip[(rid, d, sh)])
+        cur = best0.get((rid, d))
+        if cur is None or n > cur[0]: best0[(rid, d)] = (n, sh)
+    # de ese trazado, el viaje con la secuencia de paradas más común (no el primero del archivo: ver slim_gtfs.py)
+    best_keys, M, sig = {(rid, d, v[1]) for (rid, d), v in best0.items()}, (1 << 64) - 1, {}
+    for r in rows(z, "stop_times.txt"):
+        t = r["trip_id"]
+        if trip_key.get(t) in best_keys: sig[t] = (sig.get(t, 0) + hash((int(r["stop_sequence"]), r["stop_id"]))) & M
+    pat = {}
+    for t, h in sig.items():
+        c = pat.setdefault(trip_key[t], {}).setdefault(h, [0, t]); c[0] += 1
+    best = {}
+    for (rid, d, sh), v in pat.items(): best[(rid, d)] = (best0[(rid, d)][0], sh, max(v.values(), key=lambda c: c[0])[1])
     rep = {}                      # route_id -> trip representativo (si una ruta tiene dos sentidos, el de más viajes)
     for (rid, d), (n, sh, tid) in best.items():
         if rid not in rep or n > rep[rid][0]: rep[rid] = (n, tid)
