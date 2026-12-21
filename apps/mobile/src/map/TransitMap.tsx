@@ -88,6 +88,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   // vuelve a plano y al acercarse otra vez, a 3D (antes quedaba todo en 3D con buses planos y se veía raro de lejos)
   const [deep, setDeep] = useState(() => deep3d(false, lastView.zoom));
   const view3d = want3d && deep;
+  const deepZoom = useRef(lastView.zoom), deepLock = useRef(0);
   useTransitVersion();
 
   useImperativeHandle(ref, () => ({
@@ -299,7 +300,9 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   const onRegion = useCallback((e: { nativeEvent: { bounds: [number, number, number, number]; zoom: number; bearing?: number; center?: [number, number]; pitch?: number } }) => {
     const { bounds, zoom, bearing, center, pitch } = e.nativeEvent;
     setView({ west: bounds[0], south: bounds[1], east: bounds[2], north: bounds[3], zoom });
-    setDeep((was) => deep3d(was, zoom));
+    // 3D o plano según el acercamiento, pero solo cuando el acercamiento cambió de verdad y no justo después de inclinar o enderezar:
+    // el movimiento de la propia cámara al cambiar de 3D a plano no debe volver a decidir (se quedaba cambiando de 3D a 2D sin parar)
+    if (Math.abs(zoom - deepZoom.current) >= 0.05 && Date.now() >= deepLock.current) { deepZoom.current = zoom; setDeep((was) => deep3d(was, zoom)); }
     // con el mapa inclinado el recuadro visible se alarga hacia el horizonte: el centro de verdad es el de la cámara
     lastCenter.current = center && Number.isFinite(center[0]) && Number.isFinite(center[1]) ? [center[0], center[1]] : [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
     if (!compact) { lastView.center = lastCenter.current; lastView.zoom = zoom; lastView.pitch = pitch ?? 0; }
@@ -311,6 +314,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   useEffect(() => {
     if (was3d.current === view3d) return;
     was3d.current = view3d;
+    deepLock.current = Date.now() + 1500;
     camera.current?.easeTo({ center: lastCenter.current, pitch: view3d ? PITCH_3D : 0, duration: reduceMotion ? 0 : 650, easing: "ease" });      // sin «easing», Android salta
   }, [view3d]);   // eslint-disable-line react-hooks/exhaustive-deps
 
