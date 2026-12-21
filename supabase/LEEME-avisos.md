@@ -109,6 +109,14 @@ Las apps leen `vivo.json` del almacenamiento (no gasta invocaciones, sí un poco
 - `apps/web/src/config.ts`: `sharedRidesUrl` con la misma dirección de `vivo.json`.
 (Son direcciones públicas, no secretos.)
 
+### 7b. Aprender de los trasbordos (2026-12-21; va con `COMPARTIR_ACTIVO=1`)
+- Aplicar también la migración `supabase/migrations/20261221120000_aprendizaje.sql` (tabla `trasbordos_observados`, sin nada de la persona).
+- La función publica cada hora `compartidos/aprendizaje.json` (medianas por par de paradas). Para que entre a la red de todos, en GitHub:
+  Settings → Secrets and variables → Actions → pestaña «Variables» → `APRENDIZAJE_URL` =
+  `https://TU_PROYECTO.supabase.co/storage/v1/object/public/compartidos/aprendizaje.json` (dirección pública, no es secreto).
+  El workflow «GTFS diario» la descarga y la mete en la red; la app la usa sola (≥5 datos por trasbordo).
+- Solo envían los teléfonos con la versión que trae esto y con `ridesUrl` puesto (paso 7).
+
 ### 8. Compilar con avisos remotos
 - iPhone (el permiso de push se agrega solo con `TM_PUSH=1`; sin él la app compila como siempre):
 ```

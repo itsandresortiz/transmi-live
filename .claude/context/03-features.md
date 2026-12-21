@@ -73,6 +73,9 @@ Una sola página con mapa a pantalla completa y una hoja deslizable (`ui/Sheet.t
 - **Ilustraciones** (`src/ui/Illustrations.tsx`): bienvenida (`app/onboarding.tsx`), cabecera de ruta (130 pt) y de parada (140 pt: estación, paradero o cable), hojas de consejo `app/tip/[id].tsx` con textos en `src/tips.ts` (se muestran una sola vez).
 - **Llegadas**: espera de semáforos confirmados por los buses (`signal-eta.ts`); los buses del mapa avanzan con el ritmo aprendido de cada tramo (`motion.ts`).
 
+## Añadido 2026-12-21
+- **Aprender de los trasbordos** (apagado hasta encender el servidor): en un viaje seguido con trasbordo, la app envía de forma anónima cuánto caminaste y a qué lado saliste; con datos de todos, «Cómo llegar» y el viaje usan la caminata real y el lado aprendido. En Más, el interruptor ahora se llama «Compartir de forma anónima» (cubre buses y trasbordos).
+
 ## Añadido 2026-11-27
 - **Ficha de ruta con los dos sentidos** (app `app/route/[id].tsx`, web `RouteDetailView`): selector «Hacia X / Hacia Y»; favoritos por familia de ruta.
 - **Informe de semáforos** (web): `semaforos-informe.html` (+ `.csv`, `.json`), enlazado desde `soporte.html`.

@@ -1,4 +1,4 @@
-import { type GeoPoint, type Route, type RouteShape, RoadPath, type SystemType, type ServiceAlert, toWorld } from "@transmi/domain";
+import { type GeoPoint, type LearnedTransfer, type Route, type RouteShape, RoadPath, type SystemType, type ServiceAlert, toWorld } from "@transmi/domain";
 import { hav } from "./eta";
 import type { TransitState } from "./transit-state";
 import { hopTag } from "./hop-profile";
@@ -138,6 +138,8 @@ interface Index {
   byRoute: Map<string, number[]>;
   /** Estación de la troncal a la que pertenece cada parada ("" si no es un vagón) y hacia dónde van los buses ahí (radianes; NaN si no se sabe). */
   station: string[]; head: Float64Array;
+  /** Trasbordos aprendidos de viajes reales («a>b» con ids de parada). */
+  learned: ReadonlyMap<string, LearnedTransfer>;
 }
 const CELL = 0.003;                                   // ~330 m
 const cellKey = (lat: number, lon: number) => `${Math.floor(lat / CELL)},${Math.floor(lon / CELL)}`;
@@ -189,7 +191,7 @@ function buildIndex(state: TransitState): Index {
   }
   const head = Float64Array.from(stopIds, (_, i) => (Math.hypot(hx[i]!, hy[i]!) >= 0.5 ? Math.atan2(hx[i]!, hy[i]!) : NaN));
   const station = stopIds.map((id) => { const st = state.stopById(id), l = st ? state.labelOf(st) : undefined; return l?.wagon != null ? l.title : ""; });
-  const out: Index = { timeKey: "", stopIds, stopIdx, lat: Float64Array.from(lat), lon: Float64Array.from(lon), patterns, atStop, grid, neighbors: new Map(), byRoute, station, head };
+  const out: Index = { timeKey: "", stopIds, stopIdx, lat: Float64Array.from(lat), lon: Float64Array.from(lon), patterns, atStop, grid, neighbors: new Map(), byRoute, station, head, learned: state.network.learnedTransfers };
   indexCache.set(state.network, out);
   return out;
 }
@@ -248,7 +250,11 @@ function neighborsOf(ix: Index, s: number): { s: number; sec: number }[] {
   let n = ix.neighbors.get(s);
   if (!n) {
     const here = { lat: ix.lat[s]!, lon: ix.lon[s]! };
-    n = stopsNear(ix, here, TRANSFER_WALK_M).filter((x) => x.s !== s).map((x) => ({ s: x.s, sec: walkSeconds(x.m) + 20 + crossSeconds(crossingOf(ix, s, x.s)) }));
+    // si ya se aprendió de viajes reales cuánto se tarda de verdad de esta parada a esa, manda eso (más los 20 s de margen de siempre)
+    n = stopsNear(ix, here, TRANSFER_WALK_M).filter((x) => x.s !== s).map((x) => {
+      const learned = ix.learned.get(`${ix.stopIds[s]}>${ix.stopIds[x.s]}`)?.seconds;
+      return { s: x.s, sec: learned != null ? learned + 20 : walkSeconds(x.m) + 20 + crossSeconds(crossingOf(ix, s, x.s)) };
+    });
     ix.neighbors.set(s, n);
   }
   return n;
@@ -449,7 +455,13 @@ function stopRef(state: TransitState, ix: Index, s: number): StopRef {
  * Solo se dice si el vagón queda claramente hacia adelante o hacia atrás (≥ 15 m a lo largo de la estación y más a lo largo que de
  * través); alimentadores y zonales abren a la derecha y no paran en vagones: no se dice.
  */
-export function exitTurn(ride: RideLeg, to: GeoPoint): "left" | "right" | null {
+export function exitTurn(ride: RideLeg, to: GeoPoint, minAlong = 15): "left" | "right" | null {
+  const a = alongOf(ride, to);
+  if (!a || Math.abs(a.along) < minAlong || Math.abs(a.along) < a.across) return null;
+  return a.along > 0 ? "right" : "left";
+}
+/** Cuántos metros queda `to` hacia adelante (+) o atrás (−) del bus al llegar a su parada, y cuántos de través. Solo troncales y duales. */
+export function alongOf(ride: RideLeg, to: GeoPoint): { along: number; across: number } | null {
   if (ride.system !== "troncal" && ride.system !== "dual") return null;
   const pts = ride.line, end = ride.alight.position;
   let back: GeoPoint | null = null;
@@ -458,9 +470,7 @@ export function exitTurn(ride: RideLeg, to: GeoPoint): "left" | "right" | null {
   const kx = 111_320 * Math.cos((end.lat * Math.PI) / 180), ky = 110_574;
   const hx = (end.lon - back.lon) * kx, hy = (end.lat - back.lat) * ky, hl = Math.hypot(hx, hy);
   const wx = (to.lon - end.lon) * kx, wy = (to.lat - end.lat) * ky;
-  const along = (hx * wx + hy * wy) / hl, across = Math.abs(hx * wy - hy * wx) / hl;
-  if (Math.abs(along) < 15 || Math.abs(along) < across) return null;
-  return along > 0 ? "right" : "left";
+  return { along: (hx * wx + hy * wy) / hl, across: Math.abs(hx * wy - hy * wx) / hl };
 }
 
 function walkLeg(from: GeoPoint, to: GeoPoint, fromName: string, toName: string): WalkLeg {
@@ -530,7 +540,8 @@ function build(state: TransitState, ix: Index, live: Live, run: RunResult, k: nu
     if (l.kind !== "walk" || l.cross || a?.kind !== "ride" || b?.kind !== "ride") return;
     const sa = ix.stopIdx.get(a.alight.id), sb = ix.stopIdx.get(b.board.id);
     if (sa == null || sb == null || !ix.station[sa] || ix.station[sa] !== ix.station[sb]) return;
-    const turn = exitTurn(a, b.board.position);
+    // lo que aprendieron los viajes reales manda sobre el cálculo con el mapa (vagones mal ubicados en el GTFS)
+    const turn = ix.learned.get(`${a.alight.id}>${b.board.id}`)?.turn ?? exitTurn(a, b.board.position);
     if (turn) all[i] = { ...l, turn };
   });
   const shift = firstRide ? boardNearer(state, ix, all, firstRide, origin, nowSec) : 0;

@@ -6,6 +6,8 @@
 //                            true, el servidor se encarga de los avisos y la app no los programa en el teléfono (no sonarían dos veces).
 //   POST /viajes/fin         la app terminó el viaje: se borra (con sus tokens).
 //   POST /viajes/compartir   una posición compartida (ruta, recorrido, metros, hora, velocidad y número de bus si es de los datos).
+//   POST /viajes/aprender    un trasbordo hecho (parada de bajada, parada de subida, segundos caminando, lado). Anónimo. Con el
+//                            mismo interruptor COMPARTIR_ACTIVO. El tick publica cada hora compartidos/aprendizaje.json (medianas).
 //   POST /viajes/tick        lo llama pg_cron cada 20 s con la cabecera x-tick-key: recalcula los viajes, envía avisos y publica
 //                            compartidos/vivo.json (lo que leen las apps, sin gastar invocaciones).
 //
@@ -116,6 +118,27 @@ async function publishShared(): Promise<number> {
   // nunca se guardan trayectorias más de lo necesario (además del borrado de pg_cron)
   if (Math.random() < 0.05) await db.from("posiciones_compartidas").delete().lt("hora", new Date(Date.now() - 24 * 3600_000).toISOString());
   return list.length;
+}
+
+/* ---------------- aprender de los trasbordos ---------------- */
+
+async function learn(b: Record<string, unknown>): Promise<Response> {
+  const a = str(b.a, 64), bb = str(b.b, 64), w = num(b.w), sd = num(b.s);
+  const seg = w != null && Number.isInteger(w) && w >= 5 && w <= 900 ? w : null, lado = sd === 1 || sd === -1 ? sd : null;
+  if (!a || !bb || a === bb || (seg == null && lado == null)) return json({ ok: false }, 400);
+  await db.from("trasbordos_observados").insert({ bajada: a, subida: bb, segundos: seg, lado });
+  return new Response(null, { status: 204, headers: CORS });
+}
+
+let learnedAt = 0;
+/** Una vez por hora: publica las medianas por par de paradas (lo que lee el armado diario de la red). */
+async function publishLearned(): Promise<number | null> {
+  if (Date.now() - learnedAt < 3600_000) return null;
+  learnedAt = Date.now();
+  const { data } = await db.from("aprendizaje_trasbordos").select("a,b,n,w,r,l").limit(50000);
+  const items = (data ?? []).filter((x: { n: number; r: number; l: number }) => x.n >= 3 || x.r + x.l >= 3);
+  await db.storage.from("compartidos").upload("aprendizaje.json", new Blob([JSON.stringify({ at: Math.floor(Date.now() / 1000), transfers: items })], { type: "application/json" }), { upsert: true, cacheControl: "600", contentType: "application/json" });
+  return items.length;
 }
 
 /* ---------------- la vuelta del servidor: recalcular y avisar ---------------- */
@@ -249,6 +272,7 @@ Deno.serve(async (req) => {
     const out: Record<string, unknown> = {};
     try { if (AVISOS()) out.avisos = await tickRides(); } catch (e) { out.avisosError = String(e); }
     try { if (COMPARTIR()) out.compartidos = await publishShared(); } catch (e) { out.compartidosError = String(e); }
+    try { if (COMPARTIR()) { const n = await publishLearned(); if (n != null) out.aprendizaje = n; } } catch (e) { out.aprendizajeError = String(e); }
     return json(out);
   }
   const b = await body(req);
@@ -256,5 +280,6 @@ Deno.serve(async (req) => {
   if (path === "viaje") return AVISOS() ? registerRide(b) : json({ ok: true, avisa: false, apagado: true });
   if (path === "fin") return AVISOS() ? endRide(b) : json({ ok: true });
   if (path === "compartir") return COMPARTIR() ? share(b) : new Response(null, { status: 204, headers: CORS });
+  if (path === "aprender") return COMPARTIR() ? learn(b) : new Response(null, { status: 204, headers: CORS });
   return json({ ok: false }, 404);
 });

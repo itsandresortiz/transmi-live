@@ -233,3 +233,9 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - Decisión: en estaciones de troncal la puerta está a la izquierda del bus ⇒ lo que queda adelante del bus queda a la derecha (`exitTurn`).
 - Descartado: «hacia adelante/atrás» (menos natural); decirlo en portales (plataformas mal ubicadas en el GTFS) o al cruzar al otro lado (depende de dónde esté el puente, que no se conoce).
 - Riesgo: si una estación tiene vagones mal ubicados en el GTFS, el lado sale al revés.
+
+## 2026-12-21 · Aprender de los trasbordos con datos anónimos de todos
+- Contexto: el dueño pidió que la app aprenda de los viajes «con datos anónimos de todos».
+- Decisión: primer paso solo con trasbordos (segundos caminando y lado al salir), porque es lo que más falla y no tiene otra fuente. El teléfono calcula todo y envía 4 datos sin coordenadas ni hora; el servidor guarda solo el día (para borrar a los 90 días) y publica medianas; la app exige ≥5 datos y ≥75 % de acuerdo en el lado. Mismo permiso que compartir el bus (encendido por defecto, se apaga en Más) para no sumar otra pregunta.
+- Descartado: enviar el recorrido completo (más preciso pero es una trayectoria de la persona); aprender solo en el teléfono de cada uno (no sirve a quien hace el trasbordo por primera vez); permiso aparte (otra pregunta más).
+- Riesgo: datos falsos de alguien malintencionado (la mediana y los mínimos lo frenan); GPS impreciso dentro de estaciones (se ignoran puntos de >30 m de precisión).

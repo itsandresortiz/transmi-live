@@ -90,6 +90,10 @@ Datos reales para validar: `git fetch origin +live-data:refs/remotes/origin/live
 - `osm-calles.yml` (a mano): pide a OpenStreetMap la calle y el rumbo de cada semáforo y publica `osm-calles.json` en la rama `signal-stats` (lo usa `signalstats.ts`). Desde el contenedor de Claude el servidor de consultas de OpenStreetMap corta la conexión: correrlo en GitHub.
 - Android/Google Play (2026-11-21): toda función de hardware que la app no necesite de verdad debe ir con `android:required="false"` (NFC en el módulo `tullave`; pantalla vertical/horizontal en `plugins/android-opcional.js`); si no, Play frena el envío por restringir dispositivos.
 
+## Aprender de los trasbordos (2026-12-21, apagado)
+- Teléfono → `POST viajes/aprender` `{a, b, w?, s?}` (solo con `CONFIG.ridesUrl` y el permiso «Compartir de forma anónima») → tabla `trasbordos_observados` (sin hora ni persona; se borra a los 90 días) → vista `aprendizaje_trasbordos` (mediana) → el tick publica cada hora `compartidos/aprendizaje.json` → workflow «GTFS diario» lo baja si existe la variable de repositorio `APRENDIZAJE_URL` → `network2.json.gz` trae `transfers` → apps (también las publicadas: el campo extra se ignora en las viejas; solo las nuevas lo usan).
+- Interruptor del servidor: el mismo `COMPARTIR_ACTIVO`. Pasos del dueño en `supabase/LEEME-avisos.md` (7b).
+
 ## Informe de semáforos (2026-11-27)
 `deploy-web.yml` corre `tools/informe-semaforos.ts` sobre `apps/web/dist` (con `continue-on-error`: si falla queda la copia de `apps/web/public/`). Lee la rama `signal-stats` y los nombres de `semaforos.json` o de la red semafórica de Movilidad.
 

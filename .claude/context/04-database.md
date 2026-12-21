@@ -20,6 +20,8 @@
 
 Las ramas de datos (`live-data`, `widget-data`, `schedule-data`, `hop-stats`, `signal-stats`) son **huérfanas y se reescriben con `--force`**: tienen un solo commit. Con `git fetch` hay que usar `+rama:refs/remotes/origin/rama` o falla en silencio.
 
+- **Trasbordos observados** (2026-12-21, apagado): tabla `trasbordos_observados` en Supabase (bajada, subida, segundos, lado, día); se publica agregada en `compartidos/aprendizaje.json` y entra a la red como `transfers` (`NetworkDto`) → `TransitNetwork.learnedTransfers` (clave `"a>b"`).
+
 ## Particularidades del GTFS que hay que recordar
 - Un solo recorrido por ruta y sentido en el GTFS publicado; `direction_id` suele venir vacío.
 - La **letra** del nombre de una parada de troncal es el vagón (A=1, B=2…); los números (`- 2 ó 5`, `- 4 ó 6`…) distinguen sentidos.

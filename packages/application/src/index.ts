@@ -18,6 +18,7 @@ export * from "./service-ends";
 export * from "./departures";
 export * from "./traffic";
 export * from "./planner";
+export * from "./transfer-learn";
 export * from "./station-geometry";
 export * from "./map-volumes";
 export * from "./signal-arms";

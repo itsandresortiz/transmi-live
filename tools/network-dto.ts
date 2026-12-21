@@ -12,6 +12,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { TEMP_NOTICES, applyStopPatches, applyTempNewStops, applyTempStopChanges, bogotaDate, compactNetwork, parseGtfsLite } from "@transmi/infrastructure";
 import { applyLearnedStopFixes, type LearnedStopFix } from "@transmi/application";
+import { learnedTransferOf } from "@transmi/domain";
 
 const [src, out] = process.argv.slice(2);
 if (!src || !out) { console.error("Uso: npx tsx tools/network-dto.ts <gtfs-lite.zip> <network.json.gz>"); process.exit(1); }
@@ -40,6 +41,19 @@ void (async () => {
   const today = bogotaDate(Date.now());
   dto.notices = TEMP_NOTICES.filter((n) => n.to >= today).map((n) => ({ ...n }));
   console.log(`avisos en la red: ${dto.notices.length}`);
+  // trasbordos aprendidos de los viajes de todos (anónimos; función «viajes» → compartidos/aprendizaje.json). Solo pares con paradas que
+  // existen y con datos suficientes; la app decide con `learnedTransferOf` (≥5 datos y ≥75 % de acuerdo en el lado).
+  const lt = process.env.APRENDIZAJE;
+  if (lt && existsSync(lt)) {
+    try {
+      const file = JSON.parse(readFileSync(lt, "utf8")) as { transfers?: { a: string; b: string; n: number; w?: number | null; r: number; l: number }[] };
+      const known = new Set(dto.stops.map((s) => s.id));
+      dto.transfers = (file.transfers ?? [])
+        .filter((x) => typeof x.a === "string" && typeof x.b === "string" && known.has(x.a) && known.has(x.b) && learnedTransferOf(x))
+        .map((x) => ({ a: x.a, b: x.b, n: x.n | 0, ...(x.w != null ? { w: Math.round(x.w) } : {}), r: x.r | 0, l: x.l | 0 }));
+      console.log(`trasbordos aprendidos: ${dto.transfers.length}`);
+    } catch (e) { console.log("trasbordos aprendidos ilegibles, se ignoran:", (e as Error).message); }
+  }
   for (const s of dto.stops) { s.lat = r5(s.lat); s.lon = r5(s.lon); }
   for (const sh of dto.shapes) sh.pts = sh.pts.map(r5);
   const gz = gzipSync(JSON.stringify({ v: 1, ...dto }), { level: 9 });

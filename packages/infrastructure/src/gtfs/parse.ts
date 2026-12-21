@@ -1,6 +1,6 @@
 import { STOP_POSITIONS, TEMP_NOTICES, applyStopPatches, applyTempNewStops, applyTempStopChanges, tempNoticeAlerts, type TempNotice } from "./patches";
 import JSZip from "jszip";
-import { type GeoPoint, TransitNetwork, classifyRoute, isYellowZonal, routeCodes } from "@transmi/domain";
+import { type GeoPoint, TransitNetwork, classifyRoute, isYellowZonal, learnedTransferOf, routeCodes } from "@transmi/domain";
 import { csvRows } from "./csv";
 
 /** La red ya procesada, en objetos simples (para poder cruzar el límite de un Web Worker). */
@@ -12,6 +12,9 @@ export interface NetworkDto {
   /** Avisos de cierres y aperturas que viajan en la red publicada (desde 2026-12-18): así llegan a la app sin versión nueva. Si la red no
    *  los trae (archivo viejo o leído del GTFS reducido), se usan los que vienen dentro de la app. */
   notices?: TempNotice[];
+  /** Trasbordos aprendidos de viajes reales (anónimos), agregados por el servidor y metidos en la red al publicarla (desde 2026-12-21):
+   *  `a` parada de bajada, `b` de subida, `n` viajes con tiempo medido, `w` mediana de segundos a pie, `r`/`l` votos derecha/izquierda. */
+  transfers?: { a: string; b: string; n: number; w?: number | null; r: number; l: number }[];
 }
 
 const MAX_SHAPE_POINTS = 400;
@@ -123,6 +126,11 @@ export function buildNetwork(dto: NetworkDto): TransitNetwork {
     (net.shapes.get(sh.routeId) ?? net.shapes.set(sh.routeId, []).get(sh.routeId)!).push({
       routeId: sh.routeId, direction: sh.direction, headsign: sh.headsign, points, stopIds: sh.stopIds,
     });
+  }
+  for (const t of Array.isArray(dto.transfers) ? dto.transfers : []) {
+    if (!t || typeof t.a !== "string" || typeof t.b !== "string" || !net.stops.has(t.a) || !net.stops.has(t.b)) continue;
+    const l = learnedTransferOf({ n: +t.n || 0, w: typeof t.w === "number" ? t.w : null, r: +t.r || 0, l: +t.l || 0 });
+    if (l) net.learnedTransfers.set(`${t.a}>${t.b}`, l);
   }
   net.notices = tempNoticeAlerts(Date.now(), (sn) => [...net.routes.values()].filter((r) => r.shortName === sn).map((r) => r.id), fileNotices(dto) ?? TEMP_NOTICES);
   return net;

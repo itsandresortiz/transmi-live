@@ -8,6 +8,7 @@ import { nowMs } from "./clock";
 import { cancelTrip, scheduleTrip } from "./notify";
 import { autoBoard, declinedLeg, placeText, ridingTripLeg, useTrip } from "./trip";
 import { useRide } from "./ride";
+import { watchTransfer } from "./learnTransfer";
 import { rideAlightAt } from "./virtualRide";
 import { endTripActivity, showTripActivity } from "../modules/tripactivity/src";
 import { SYSTEM_COLOR } from "./ui/theme";
@@ -86,6 +87,7 @@ export function TripWatcher() {
       // dijiste «No voy en este bus»: la hora sola no te vuelve a subir a ese tramo (sigue «espera el bus» con los próximos);
       // sí se avanza si te subes a mano, si tu ubicación ya se alejó de la parada (tomaste el siguiente) o si llegas a tu parada de bajada
       if (declinedLeg(st.guide.leg) && st.guide.phase === "wait" && g.leg === st.guide.leg && g.phase === "ride" && leg?.kind === "ride" && !(fresh && hav(fresh, leg.board.position) > 250)) g = st.guide;
+      watchTransfer(it, st.guide.leg, st.guide.phase, g.leg, g.phase);
       if (g.phase === "done") { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); st.finish(); return; }
       if (g.leg !== st.guide.leg || g.phase !== st.guide.phase) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       const moved = g.leg !== st.guide.leg || g.phase !== st.guide.phase;
@@ -120,7 +122,7 @@ export function TripWatcher() {
     };
     tick();
     const timer = setInterval(() => { if (AppState.currentState === "active") tick(); }, EVERY_MS);
-    return () => { gone = true; clearInterval(timer); sub?.remove(); };
+    return () => { gone = true; clearInterval(timer); sub?.remove(); watchTransfer(null, 0, "", 0, ""); };
   }, [it, hydrated]);
 
   return null;
