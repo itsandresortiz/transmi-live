@@ -119,7 +119,15 @@ export async function cancelAlerts(): Promise<void> {
 /* ---------- avisos de un viaje de «Cómo llegar» (varios buses y caminatas) ---------- */
 const TRIP = "trip-";
 /** Deja programados exactamente estos avisos del viaje (los que ya pasaron o sobran se quitan). `at` en segundos. */
-export async function scheduleTrip(alerts: readonly { id: string; at: number; title: string; body: string }[]): Promise<void> {
+/** Los avisos del viaje se programan de a una tanda: si «Terminar viaje» borraba mientras otra tanda aún se estaba programando, esa tanda
+ *  terminaba después y dejaba avisos vivos (seguían sonando con el viaje ya terminado). */
+let tripQueue: Promise<void> = Promise.resolve();
+export function scheduleTrip(alerts: readonly { id: string; at: number; title: string; body: string }[]): Promise<void> {
+  const run = tripQueue.then(() => scheduleTripNow(alerts));
+  tripQueue = run.catch(() => undefined);
+  return run;
+}
+async function scheduleTripNow(alerts: readonly { id: string; at: number; title: string; body: string }[]): Promise<void> {
   try {
     const keep = new Set<string>();
     if (!alerts.length) for (const k of [...programmed.keys()]) if (k.startsWith(TRIP)) programmed.delete(k);      // el viaje terminó
@@ -137,6 +145,11 @@ export async function scheduleTrip(alerts: readonly { id: string; at: number; ti
     }
     const all = await Notifications.getAllScheduledNotificationsAsync();
     await Promise.all(all.filter((n) => n.identifier.startsWith(TRIP) && !keep.has(n.identifier)).map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)));
+    // viaje terminado: también se quitan del centro de notificaciones los avisos suyos que ya habían llegado
+    if (!alerts.length) {
+      const shown = await Notifications.getPresentedNotificationsAsync().catch(() => []);
+      await Promise.all(shown.filter((n) => n.request.identifier.startsWith(TRIP)).map((n) => Notifications.dismissNotificationAsync(n.request.identifier)));
+    }
   } catch { /* sin permiso: la pantalla del viaje sigue guiando */ }
 }
 export const cancelTrip = (): Promise<void> => scheduleTrip([]);

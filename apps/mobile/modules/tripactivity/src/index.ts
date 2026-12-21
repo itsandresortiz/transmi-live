@@ -12,8 +12,12 @@ interface TripActivityNative {
 const native = requireOptionalNativeModule<TripActivityNative>("TripActivity");
 
 /** Crea o actualiza la actividad en vivo. Nunca lanza: si no se puede (sin permiso, sin widget), devuelve `false`. */
-export async function showTripActivity(dest: string, state: TripActivityState): Promise<boolean> {
-  try { return native ? await native.show(dest, JSON.stringify(state)) : false; } catch { return false; }
+// mostrar y quitar van en fila: si «Terminar viaje» la quitaba mientras otra actualización aún estaba en camino, esa llegaba después y la
+// volvía a poner (quedaba en la pantalla de bloqueo con el viaje terminado)
+let queue: Promise<unknown> = Promise.resolve();
+const inLine = <T>(f: () => Promise<T>): Promise<T> => { const run = queue.then(f, f); queue = run.catch(() => undefined); return run; };
+export function showTripActivity(dest: string, state: TripActivityState): Promise<boolean> {
+  return inLine(async () => { try { return native ? await native.show(dest, JSON.stringify(state)) : false; } catch { return false; } });
 }
 /** iPhone: las próximas actividades se crean con token de push (para que el servidor las actualice con la app cerrada). */
 export function setTripActivityPush(on: boolean): void {
@@ -23,6 +27,6 @@ export function setTripActivityPush(on: boolean): void {
 export function tripActivityPushToken(): string | null {
   try { return native?.pushToken?.() || null; } catch { return null; }
 }
-export async function endTripActivity(): Promise<void> {
-  try { await native?.end(); } catch { /* no había actividad */ }
+export function endTripActivity(): Promise<void> {
+  return inLine(async () => { try { await native?.end(); } catch { /* no había actividad */ } });
 }

@@ -42,7 +42,13 @@ export const useTrip = create<TripState>()(persist((set, get) => ({
   arrived: null,
   start: (it, place) => set({ it: light(it), dest: place?.name ?? "", place, guide: startGuide(it), shift: 0, busId: null, declined: -1, startedAt: Date.now(), arrived: null }),
   update: (guide, shift, busId) => set({ guide, shift, busId }),
-  stop: () => set({ ...NONE, arrived: null }),
+  // «Terminar viaje»: si ibas en un bus del viaje con «Voy en este bus», ese también se termina; si no, seguía avisando «Prepárate» y
+  // «Bájate aquí» y mostrando la pantalla de bloqueo aunque ya no siguieras ningún viaje (el dueño, 2026-12-21)
+  stop: () => {
+    const it = get().it, r = useRide.getState();
+    if (it && r.busId && it.legs.some((l) => l.kind === "ride" && l.alight.id === r.alightId)) r.clear();
+    set({ ...NONE, arrived: null });
+  },
   finish: () => {
     const s = get(), at = Date.now();
     // el destino como lo escribió la persona; si no hay, la parada donde se bajó del último bus
