@@ -86,6 +86,18 @@ export default function Buscar() {
   const count = (n: number) => (q.length >= 2 && n ? ` (${n})` : "");
   const header = (
     <View>
+      {/* arriba y fijo: antes quedaba debajo de «Recientes» e iba bajando con cada búsqueda */}
+      {kind === "rutas" && q.length < 2 ? (
+        <View style={styles.hintWrap}>
+          <Tap onPress={() => router.push("/enbus")} accessibilityRole="button" accessibilityLabel="¿En qué bus vas? Encontrarlo con mi ubicación" style={styles.rowWrap0}>
+            <Card style={[styles.row, { borderWidth: 1.5, borderColor: c.accent }]}>
+              <View style={[styles.ico, { backgroundColor: c.accent }]}><SymbolView name="bus.fill" tintColor="#ffffff" size={16} /></View>
+              <View style={styles.rowText}><Text style={[type.headline, { color: c.text }]}>¿En qué bus vas?</Text><Text style={[type.caption, { color: c.muted }]}>Lo encontramos con tu ubicación, aunque no salga en el mapa</Text></View>
+              <SymbolView name="chevron.right" tintColor={c.muted} size={14} />
+            </Card>
+          </Tap>
+        </View>
+      ) : null}
       {busQuery ? (
         <View style={styles.hintWrap}>
           <Text style={[type.eyebrow, { color: c.muted }]}>BUSES</Text>
@@ -146,17 +158,6 @@ export default function Buscar() {
               </Card>
             </Tap>
           ))}
-        </View>
-      ) : null}
-      {kind === "rutas" && q.length < 2 ? (
-        <View style={styles.hintWrap}>
-          <Tap onPress={() => router.push("/enbus")} accessibilityRole="button" accessibilityLabel="¿En qué bus vas? Encontrarlo con mi ubicación" style={styles.rowWrap0}>
-            <Card style={styles.row}>
-              <View style={[styles.ico, { backgroundColor: c.accent }]}><SymbolView name="bus.fill" tintColor="#ffffff" size={16} /></View>
-              <View style={styles.rowText}><Text style={[type.headline, { color: c.text }]}>¿En qué bus vas?</Text><Text style={[type.caption, { color: c.muted }]}>Lo encontramos con tu ubicación, aunque no salga en el mapa</Text></View>
-              <SymbolView name="chevron.right" tintColor={c.muted} size={14} />
-            </Card>
-          </Tap>
         </View>
       ) : null}
       {kind === "paradas" && q.length < 2 ? (
