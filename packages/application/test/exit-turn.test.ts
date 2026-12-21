@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exitTurn, transferDetail, type RideLeg } from "@transmi/application";
+import { exitTurn, transferDetail, trunkStationKey, type RideLeg } from "@transmi/application";
 
 /** Un bus troncal que llega hacia el norte (sube la latitud) a una parada en 4.70. */
 const ride = (system: RideLeg["system"] = "troncal"): RideLeg => ({
@@ -23,5 +23,17 @@ describe("al bajarse, ¿izquierda o derecha?", () => {
     const t = { station: "Calle 72", boardStation: "Calle 72", fromWagon: "vagón 1", toWagon: "vagón 2", fromRoute: "B12", toRoute: "G43", meters: 70, seconds: 60, legIndex: 2 };
     expect(transferDetail({ ...t, turn: "right" })).toBe("Del vagón 1 al vagón 2 · sal a la derecha y camina 1 min (70 m) · toma el G43");
     expect(transferDetail({ ...t, toWagon: "vagón 1", turn: "left", meters: 40 })).toBe("En el vagón 1 · sal a la izquierda y camina 1 min (40 m) · toma el G43");
+  });
+});
+
+describe("no sacar al usuario de TransMilenio", () => {
+  it("reconoce la misma estación aunque el GTFS la escriba distinto", () => {
+    expect(trunkStationKey("Campiña")).toBe(trunkStationKey("La Campiña"));
+    expect(trunkStationKey("AV. 1 de mayo")).toBe(trunkStationKey("Av. 1 de Mayo"));
+    expect(trunkStationKey("Castellana")).not.toBe(trunkStationKey("San Martín"));
+  });
+  it("si hay que salir a la calle, lo dice: se paga otro pasaje", () => {
+    const t = { station: "Alcalá", boardStation: "Br. San José del Prado", fromWagon: "vagón 3", fromRoute: "D10", toRoute: "CB118", meters: 120, seconds: 100, legIndex: 2, exit: true };
+    expect(transferDetail(t)).toMatch(/sales de la estación \(pagas otro pasaje\)/i);
   });
 });

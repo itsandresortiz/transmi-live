@@ -74,6 +74,7 @@ Una sola página con mapa a pantalla completa y una hoja deslizable (`ui/Sheet.t
 - **Llegadas**: espera de semáforos confirmados por los buses (`signal-eta.ts`); los buses del mapa avanzan con el ritmo aprendido de cada tramo (`motion.ts`).
 
 ## Añadido 2026-12-21
+- «Cómo llegar» sin botones de ordenar (siempre la mejor primero) y sin viajes que te saquen de TransMilenio a mitad de camino (si no hay otra, dice «pagas otro pasaje»).
 - **Aprender de los trasbordos** (apagado hasta encender el servidor): en un viaje seguido con trasbordo, la app envía de forma anónima cuánto caminaste y a qué lado saliste; con datos de todos, «Cómo llegar» y el viaje usan la caminata real y el lado aprendido. En Más, el interruptor ahora se llama «Compartir de forma anónima» (cubre buses y trasbordos).
 
 ## Añadido 2026-11-27

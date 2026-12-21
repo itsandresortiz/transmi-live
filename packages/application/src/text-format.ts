@@ -78,6 +78,6 @@ export function transferDetail(t: TransferPoint): string {
   const walk = other && t.meters > 150 ? `camina ${durText(t.seconds)} (${metersText(t.meters)})` : t.cross === "bridge" ? `sube al puente y cruza (${durText(t.seconds)})` : t.cross === "side" ? `pasa al otro costado (${durText(t.seconds)})`
     : t.turn && !other ? `sal a la ${t.turn === "left" ? "izquierda" : "derecha"} y camina ${durText(t.seconds)} (${metersText(t.meters)})`
     : t.meters > 20 ? `camina ${durText(t.seconds)} (${metersText(t.meters)})` : "";
-  const d = [wagons, walk, `toma el ${t.toRoute}`].filter(Boolean).join(" · ");
+  const d = [wagons, t.exit ? "sales de la estación (pagas otro pasaje)" : "", walk, `toma el ${t.toRoute}`].filter(Boolean).join(" · ");
   return d.charAt(0).toUpperCase() + d.slice(1);
 }

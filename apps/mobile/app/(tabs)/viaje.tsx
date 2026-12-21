@@ -10,7 +10,7 @@ import { router, useIsFocused } from "expo-router";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { SymbolView } from "@/ui/Symbol";
 import * as Haptics from "expo-haptics";
-import { TRAVEL_MODES, alertView, destinationNotices, type Itinerary, type PlanPlace, type PlanSort, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
+import { TRAVEL_MODES, alertView, destinationNotices, type Itinerary, type PlanPlace, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
 import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { placeText } from "@/trip";
 import { NextBus } from "@/ui/NextBus";
@@ -32,7 +32,6 @@ import { RouteBadge } from "@/ui/RouteBadge";
 import { SYSTEM_COLOR, lift, radius, space, type, useColors } from "@/ui/theme";
 
 type Field = "origin" | "dest";
-const SORTS: [PlanSort, string][] = [["mejor", "Mejor"], ["rapida", "Más rápida"], ["trasbordos", "Menos trasbordos"], ["caminata", "Menos caminata"]];
 
 export default function Viaje() {
   const c = useColors();
@@ -332,9 +331,7 @@ function Results() {
   );
   return (
     <>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.chips, { paddingHorizontal: space[5], marginTop: space[3] }]}>
-        {SORTS.map(([k, l]) => <Chip key={k} label={l} selected={p.sortBy === k} onPress={() => p.setSort(k)} />)}
-      </ScrollView>
+      {/* sin botones para ordenar (pedido del dueño, 2026-12-21): siempre va primero la mejor opción */}
       <View style={[styles.pad, { gap: space[3], marginTop: space[3] }]}>
         {nowMode() === "schedule" && p.when.mode === "now" ? <Text style={[type.caption, { color: c.muted }]}>Sin buses en vivo: tiempos según horarios.</Text> : null}
         {notices.map(({ alert, index }) => { const v = alertView(transit, alert); return (

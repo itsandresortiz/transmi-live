@@ -12,7 +12,7 @@ import { etaText } from "./format";
 import { geocode } from "./geocode";
 import { useFavs } from "./favorites";
 import { useLocation } from "./location";
-import { type Field, type SortBy, nowMode, sortedResults, timeToMs, usePlanner } from "./plannerStore";
+import { type Field, nowMode, sortedResults, timeToMs, usePlanner } from "./plannerStore";
 import { useRide } from "./ride";
 import { useTrip } from "./trip";
 import { SLOT_LABEL, type Slot, usePlaces } from "./places";
@@ -198,7 +198,6 @@ function Suggestions({ field }: { field: Field }) {
 
 /* ---------- resultados ---------- */
 
-const SORTS: [SortBy, string][] = [["mejor", "Mejor"], ["rapida", "Más rápida"], ["trasbordos", "Menos trasbordos"], ["caminata", "Menos caminata"]];
 
 /** Enlace del viaje actual para compartirlo (WhatsApp, etc.). */
 async function shareTrip() {
@@ -212,7 +211,7 @@ async function shareTrip() {
 }
 
 function Results({ th, act }: { th: MapTheme; act: Actions }) {
-  const { results, sel, busy, origin, originMe, dest, error, select, plan, sortBy, setSort, computedAt, when } = usePlanner();
+  const { results, sel, busy, origin, originMe, dest, error, select, plan, sortBy, computedAt, when } = usePlanner();
   const me = useLocation((l) => l.me);
   const now = useNow();
   if (!dest) return (
@@ -232,9 +231,6 @@ function Results({ th, act }: { th: MapTheme; act: Actions }) {
   return (
     <div className="tlist" role="region" aria-label="Opciones para llegar">
       <p className="sr" role="status">{list.length} {list.length === 1 ? "opción encontrada" : "opciones encontradas"}.</p>
-      <div className="tchips" role="group" aria-label="Ordenar opciones">
-        {SORTS.map(([k, l]) => <button key={k} className="chip" aria-pressed={sortBy === k} onClick={() => { haptic(); setSort(k); }}>{l}</button>)}
-      </div>
       <div className="tnote">
         <span>{when.mode === "now" ? (nowMode() === "schedule" ? `Sales ahora (${hm(now / 1000)}) · sin buses en vivo: tiempos según horarios` : `Sales ahora (${hm(now / 1000)}) · actualizado hace ${age < 5 ? "unos segundos" : `${age} s`}`)
           : when.mode === "depart" ? `Sales a las ${hm(when.at / 1000)} · según horarios y frecuencias`

@@ -69,6 +69,8 @@ export interface Itinerary {
   live: boolean;
   /** Etiquetas: «Más rápida», «Menos trasbordos», «Menos caminata»… */
   tags: string[];
+  /** Veces que hay que salir de una estación de TransMilenio a la calle a mitad del viaje para tomar otro bus (se paga otro pasaje). */
+  exits?: number;
 }
 
 export interface PlanOptions {
@@ -84,6 +86,8 @@ export interface PlanOptions {
   systems?: readonly SystemType[];
   /** Máximo de opciones a devolver. */
   limit?: number;
+  /** Uso interno: buscar solo viajes que no salen de TransMilenio a mitad de camino. */
+  stayInside?: boolean;
   /** Calles para caminar (`WalkNet`): si están, la caminata a la primera parada y desde la última se mide por las calles de verdad y no en
    *  línea recta. Sin esto (o donde no han llegado las calles) se estima como antes. */
   streets?: StreetMeters;
@@ -145,6 +149,8 @@ interface Index {
   byRoute: Map<string, number[]>;
   /** Estación de la troncal a la que pertenece cada parada ("" si no es un vagón) y hacia dónde van los buses ahí (radianes; NaN si no se sabe). */
   station: string[]; head: Float64Array;
+  /** Estación de TransMilenio (vagón o plataforma de portal) de cada parada, con el nombre normalizado; "" si es un paradero de la calle. */
+  trunkKey: string[];
   /** Trasbordos aprendidos de viajes reales («a>b» con ids de parada). */
   learned: ReadonlyMap<string, LearnedTransfer>;
 }
@@ -198,7 +204,19 @@ function buildIndex(state: TransitState): Index {
   }
   const head = Float64Array.from(stopIds, (_, i) => (Math.hypot(hx[i]!, hy[i]!) >= 0.5 ? Math.atan2(hx[i]!, hy[i]!) : NaN));
   const station = stopIds.map((id) => { const st = state.stopById(id), l = st ? state.labelOf(st) : undefined; return l?.wagon != null ? l.title : ""; });
-  const out: Index = { timeKey: "", stopIds, stopIdx, lat: Float64Array.from(lat), lon: Float64Array.from(lon), patterns, atStop, grid, neighbors: new Map(), byRoute, station, head, learned: state.network.learnedTransfers };
+  const trunkKey = stopIds.map((id) => { const st = state.stopById(id), l = st ? state.labelOf(st) : undefined; return l?.wagon != null || l?.platform ? trunkStationKey(l.title) : ""; });
+  // las plataformas de alimentadores de un portal («Portal Suba Alim Plat1», «Portal Norte Alimentación») están adentro: pasar a ellas no es
+  // salir del sistema. Se les da la estación del portal más cercano (a menos de 500 m)
+  const portals = stopIds.map((id, i) => ({ i, st: state.stopById(id) })).filter((x) => x.st && state.labelOf(x.st).platform);
+  stopIds.forEach((id, i) => {
+    if (trunkKey[i]) return;
+    const st = state.stopById(id);
+    if (!st) return;
+    let best = 500, key = "";
+    for (const p of portals) { const d = hav(st.position, p.st!.position); if (d < best) { best = d; key = trunkKey[p.i]!; } }
+    if (key && (/alim/i.test(st.name) || atStop[i]!.some((x) => patterns[x.p]!.route.system === "alimentador"))) trunkKey[i] = key;
+  });
+  const out: Index = { trunkKey, timeKey: "", stopIds, stopIdx, lat: Float64Array.from(lat), lon: Float64Array.from(lon), patterns, atStop, grid, neighbors: new Map(), byRoute, station, head, learned: state.network.learnedTransfers };
   indexCache.set(state.network, out);
   return out;
 }
@@ -272,12 +290,21 @@ function crossingOf(ix: Index, a: number, b: number): Crossing | null {
 }
 const crossSeconds = (c: Crossing | null) => (c === "bridge" ? BRIDGE_S : c === "side" ? SIDE_S : 0);
 
+/** El nombre de una estación para saber si dos vagones son de la misma: sin tildes, mayúsculas ni «La»/«El» al inicio (el GTFS trae
+ *  «Campiña» y «La Campiña», «AV. 1 de mayo» y «Av. 1 de Mayo» para la misma estación). */
+export function trunkStationKey(title: string): string {
+  return title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^(la|el|los|las)\s+/, "").replace(/\s+/g, " ").trim();
+}
+
 function neighborsOf(ix: Index, s: number): { s: number; sec: number }[] {
   let n = ix.neighbors.get(s);
   if (!n) {
     const here = { lat: ix.lat[s]!, lon: ix.lon[s]! };
     // si ya se aprendió de viajes reales cuánto se tarda de verdad de esta parada a esa, manda eso (más los 20 s de margen de siempre)
-    n = stopsNear(ix, here, TRANSFER_WALK_M).filter((x) => x.s !== s).map((x) => {
+    // NUNCA caminar por la calle de una estación de TransMilenio a OTRA: hay que salir y pagar otro pasaje (el dueño, 2026-12-21: «Castellana
+    // → caminar 690 m → San Martín» no debe pasar por ningún motivo). Entre vagones de la misma estación, o de estación a paradero, sí.
+    const tk = ix.trunkKey[s]!;
+    n = stopsNear(ix, here, TRANSFER_WALK_M).filter((x) => x.s !== s && !(tk && ix.trunkKey[x.s] && ix.trunkKey[x.s] !== tk)).map((x) => {
       const learned = ix.learned.get(`${ix.stopIds[s]}>${ix.stopIds[x.s]}`)?.seconds;
       return { s: x.s, sec: learned != null ? learned + 20 : walkSeconds(x.m) + 20 + crossSeconds(crossingOf(ix, s, x.s)) };
     });
@@ -296,6 +323,8 @@ interface Live {
    *  «TransMilenio» sin «Dual». Las estaciones nuevas de la Av. 68 (Bomberos, Col. Nicolás Esguerra) solo las sirven duales
    *  (K63, Z63, P85-M85) y quedaban sin ningún viaje con «TransMilenio» (2026-12-19). */
   stationOnly?: { routes: ReadonlySet<string>; trunk: Uint8Array };
+  /** Sin salir de TransMilenio a mitad del viaje: de un vagón o plataforma no se camina a un paradero de la calle. */
+  stayInside?: boolean;
 }
 function liveInfo(state: TransitState, ix: Index, nowMs: number, scheduled = false): Live {
   const counts = new Map<string, number>();
@@ -434,6 +463,7 @@ function raptor(ix: Index, live: Live, origin: GeoPoint, dest: GeoPoint, nowSec:
     // a pie entre paradas cercanas
     const walked = new Set<number>();
     for (const s of improved) for (const n of neighborsOf(ix, s)) {
+      if (live.stayInside && ix.trunkKey[s] && !ix.trunkKey[n.s]) continue;
       const t = tau[k]![s]! + n.sec;
       if (t < tau[k]![n.s]! && t < bestAll[n.s]! && t < bound) { tau[k]![n.s] = t; parents[k]![n.s] = { t: "walk", from: s, sec: n.sec }; walked.add(n.s); }
     }
@@ -610,7 +640,14 @@ function build(state: TransitState, ix: Index, live: Live, run: RunResult, k: nu
   if (rides.length > 1 && rides.some((r, i) => r.stops < 2 && hav(r.board.position, r.alight.position) < SHORT_HOP_M && !intoStation(r, i))) return null;
   const arriveAt = run.best.find((b) => b.k === k && b.stop === stop)!.arrive + shift;
   const walk = all.filter((l): l is WalkLeg => l.kind === "walk");
+  // salir de TransMilenio a la calle a mitad del viaje (bajarse en una estación y tomar el siguiente bus afuera): se paga otro pasaje
+  let exits = 0;
+  for (let q = 1; q < rides.length; q++) {
+    const ka = ix.trunkKey[ix.stopIdx.get(rides[q - 1]!.alight.id) ?? -1] ?? "", kb = ix.trunkKey[ix.stopIdx.get(rides[q]!.board.id) ?? -1] ?? "";
+    if (ka && kb !== ka) exits++;
+  }
   return {
+    ...(exits ? { exits } : {}),
     legs: all, departAt: nowSec, arriveAt, seconds: arriveAt - nowSec,
     walkMeters: walk.reduce((a, l) => a + l.meters, 0), walkSeconds: walk.reduce((a, l) => a + l.seconds, 0),
     waitSeconds: rides.reduce((a, l) => a + l.waitSeconds, 0), transfers: rides.length - 1, live: rides[0]!.waitKind === "live", tags: [],
@@ -670,6 +707,23 @@ function boardNearer(state: TransitState, ix: Index, legs: Leg[], fr: { pat: Pat
 
 /** Planifica un viaje desde `origin` hasta `dest`, saliendo ahora. Devuelve de 0 a `limit` opciones ordenadas por llegada. */
 export function planTrip(state: TransitState, origin: PlanPlace, dest: PlanPlace, opts: PlanOptions = {}): Itinerary[] {
+  const list = planTripStations(state, origin, dest, opts);
+  // si alguna opción te saca de TransMilenio a la calle a mitad del viaje (pagas otro pasaje), se busca también la mejor sin salir: la
+  // búsqueda normal se queda con la más rápida y la de dentro del sistema, más lenta, a veces ni aparecía (el dueño, 2026-12-21: «no debe
+  // sacar al usuario porque eso le hace pagar otro pasaje»)
+  if (opts.stayInside || !list.some((x) => x.exits)) return list;
+  const inside = planTripStations(state, origin, dest, { ...opts, stayInside: true }).filter((x) => !x.exits && x.legs.some((l) => l.kind === "ride"));
+  if (!inside.length) return list;
+  const seen = new Set(list.map(sig));
+  // con una opción sin salir que llega a lo sumo 20 min después, las que salen sobran
+  const merged = [...list, ...inside.filter((x) => !seen.has(sig(x)))].filter((a) => !a.exits || !inside.some((b) => b.arriveAt <= a.arriveAt + 1200));
+  merged.sort((a, b) => (a.exits ? 1 : 0) - (b.exits ? 1 : 0) || a.arriveAt - b.arriveAt);
+  const out = merged.slice(0, opts.limit ?? 7).map((x) => ({ ...x, tags: [] as string[] }));
+  tagAll(out, [...out].filter((x) => !x.exits).sort((a, b) => a.arriveAt - b.arriveAt)[0] ?? out[0]!);
+  return out;
+}
+
+function planTripStations(state: TransitState, origin: PlanPlace, dest: PlanPlace, opts: PlanOptions): Itinerary[] {
   const atStation = !!(origin.stopIds?.length || dest.stopIds?.length);
   if (atStation && opts.stationEdgeMeters == null) {
     const strict = planTripCore(state, origin, dest, { ...opts, stationEdgeMeters: 0 });
@@ -686,6 +740,7 @@ function planTripCore(state: TransitState, origin: PlanPlace, dest: PlanPlace, o
   if (!ix.patterns.length) return [];
   timeIndex(state, ix, nowMs);
   let live = liveInfo(state, ix, nowMs, opts.scheduled);
+  if (opts.stayInside) live = { ...live, stayInside: true };
   if (opts.systems) {
     // la persona eligió con qué viajar: las rutas de los demás sistemas se tratan como si no operaran
     const ok = new Set<SystemType>(opts.systems);
@@ -831,12 +886,24 @@ function planTripCore(state: TransitState, origin: PlanPlace, dest: PlanPlace, o
   const routesOf = (x: Itinerary) => x.legs.filter((l): l is RideLeg => l.kind === "ride").map((l) => l.shortName).join(">");
   list = list.filter((a, i) => protect.has(sig(a)) || !list.some((b, j) => j !== i && b.transfers <= a.transfers && b.walkMeters <= a.walkMeters + 50
     && (b.arriveAt <= a.arriveAt - 300 || (routesOf(b) === routesOf(a) && b.arriveAt <= a.arriveAt && (b.arriveAt < a.arriveAt || j < i)))));
+  // salir de una estación a la calle para tomar otro bus es pagar otro pasaje (el dueño, 2026-12-21: «no debe sacar al usuario»): esas
+  // opciones solo quedan si no hay ninguna sin salir que llegue a lo sumo 20 min después
+  list = list.filter((a) => !a.exits || !list.some((b) => !b.exits && b.transfers >= 0 && b.arriveAt <= a.arriveAt + 1200));
   // y las que llegan mucho después de la mejor (más de 35 min o el doble del tiempo)
-  const best = [...list].sort((a, b) => a.arriveAt - b.arriveAt)[0]!;
+  // la referencia de «demasiado lenta» es la mejor que NO te saca de TransMilenio: si la única más rápida obliga a salir y pagar otro pasaje,
+  // la de dentro del sistema no se pierde por tardar más (Calle 146 → Suba - Tv. 91 solo ofrecía salir en Alcalá y tomar un zonal)
+  const inside = list.filter((x) => !x.exits && x.transfers >= 0);
+  const best = [...(inside.length ? inside : list)].sort((a, b) => a.arriveAt - b.arriveAt)[0]!;
   // (una opción sin trasbordos se conserva aunque sea bastante más lenta: mucha gente prefiere no cambiar de bus)
   list = list.filter((a) => (protect.has(sig(a)) && a.seconds <= Math.max(best.seconds * 1.8, best.seconds + 1200)) || (a.transfers <= 0 ? a.seconds <= Math.max(best.seconds * 2.2, best.seconds + 1800) : a.seconds <= Math.max(best.seconds * 1.8, best.seconds + 900) && a.seconds <= best.seconds + 2400));
   list = [...list.slice(0, limit), ...list.slice(limit).filter((a) => protect.has(sig(a)))];      // el «mismo bus + uno corto» no se pierde por el tope
 
+  tagAll(list, best);
+  return list.map((it) => ({ ...it, transfers: Math.max(0, it.transfers) }));
+}
+
+/** Pone las etiquetas «Más rápida», «Menos trasbordos»… (`best`: la referencia para no marcar opciones que llegan mucho después). */
+function tagAll(list: Itinerary[], best: Itinerary): void {
   const rideOnes = list.filter((x) => x.transfers >= 0);
   const mark = (it: Itinerary | undefined, tag: string) => { if (it && !it.tags.includes(tag)) it.tags.push(tag); };
   const earliest = [...list].sort((a, b) => a.arriveAt - b.arriveAt)[0];
@@ -846,7 +913,6 @@ function planTripCore(state: TransitState, origin: PlanPlace, dest: PlanPlace, o
   else if (fewest && fewest === earliest && fewest.transfers === 0) mark(fewest, "Sin trasbordos");
   const leastWalk = [...list].sort((a, b) => a.walkMeters - b.walkMeters || a.arriveAt - b.arriveAt)[0];
   if (leastWalk && leastWalk !== earliest && leastWalk.transfers >= 0 && leastWalk.arriveAt <= best.arriveAt + 15 * 60) mark(leastWalk, "Menos caminata");
-  return list.map((it) => ({ ...it, transfers: Math.max(0, it.transfers) }));
 }
 
 /** Un cambio de bus dentro de un viaje: en qué estación (o paradero), de qué vagón a cuál y cuánto se camina. */
@@ -861,6 +927,8 @@ export interface TransferPoint {
   meters: number; seconds: number;
   /** Hay que pasar al otro lado de la estación: subir al puente («bridge») o cruzar al otro costado («side»). */
   cross?: "bridge" | "side";
+  /** Te bajas en una estación de TransMilenio y el siguiente bus se toma afuera: sales y pagas otro pasaje. */
+  exit?: boolean;
   /** Al salir del bus, el vagón del siguiente queda a la izquierda o a la derecha. */
   turn?: "left" | "right";
   /** Te bajas y te subes en la misma parada (mismo vagón y costado). */
@@ -878,7 +946,9 @@ export function transfersOf(state: TransitState, it: Itinerary): TransferPoint[]
       const a = state.stopById(lastRide.alight.id), b = state.stopById(l.board.id);
       const la = a ? state.labelOf(a) : undefined, lb = b ? state.labelOf(b) : undefined;
       const station = la?.title ?? lastRide.alight.name, boardStation = lb?.title ?? l.board.name;
-      out.push({ station, boardStation, fromWagon: la?.wagon != null ? `vagón ${la.wagon}` : la?.platform, toWagon: lb?.wagon != null ? `vagón ${lb.wagon}` : lb?.platform, fromRoute: lastRide.shortName, toRoute: l.shortName, meters: walkM, seconds: walkS, legIndex: i, ...(cross ? { cross } : {}), ...(turn && !cross ? { turn } : {}), ...(lastRide.alight.id === l.board.id ? { same: true } : {}) });
+      const ix = buildIndex(state), ka = ix.trunkKey[ix.stopIdx.get(lastRide.alight.id) ?? -1] ?? "", kb = ix.trunkKey[ix.stopIdx.get(l.board.id) ?? -1] ?? "";
+      const exit = !!ka && kb !== ka;
+      out.push({ ...(exit ? { exit: true } : {}), station, boardStation, fromWagon: la?.wagon != null ? `vagón ${la.wagon}` : la?.platform, toWagon: lb?.wagon != null ? `vagón ${lb.wagon}` : lb?.platform, fromRoute: lastRide.shortName, toRoute: l.shortName, meters: walkM, seconds: walkS, legIndex: i, ...(cross ? { cross } : {}), ...(turn && !cross ? { turn } : {}), ...(lastRide.alight.id === l.board.id ? { same: true } : {}) });
     }
     lastRide = l; walkM = 0; walkS = 0; cross = undefined; turn = undefined;
   });
@@ -903,7 +973,7 @@ export function sortItineraries(list: readonly Itinerary[], by: PlanSort): Itine
     // caminar todo el trayecto solo va primero si es corto. Dentro de cada grupo, la que llega antes.
     const walkOnly = (x: Itinerary) => !x.legs.some((l) => l.kind === "ride");
     // la caminata final larga pesa algo más que un trasbordo: «7 y B11 hasta la estación» va antes que «7 y caminar 580 m desde Polo»
-    const weight = (x: Itinerary) => (walkOnly(x) ? (x.walkMeters <= 800 ? 0 : 2) : x.transfers + (finalWalk(x) > LONG_FINAL_WALK_M ? 1.5 : 0) + (x.walkMeters > 700 ? 1 : 0));
+    const weight = (x: Itinerary) => (walkOnly(x) ? (x.walkMeters <= 800 ? 0 : 2) : x.transfers + (finalWalk(x) > LONG_FINAL_WALK_M ? 1.5 : 0) + (x.walkMeters > 700 ? 1 : 0) + 3 * (x.exits ?? 0));
     // cada «peso» (un trasbordo, una caminata final larga) equivale a ~10 min: una opción con un trasbordo más que llega 25 min antes
     // va primero (antes «Mejor» ponía siempre primero la de menos trasbordos aunque tardara mucho más)
     r.sort((a, b) => a.arriveAt + 600 * weight(a) - (b.arriveAt + 600 * weight(b)) || a.arriveAt - b.arriveAt);

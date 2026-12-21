@@ -234,6 +234,12 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - Descartado: «hacia adelante/atrás» (menos natural); decirlo en portales (plataformas mal ubicadas en el GTFS) o al cruzar al otro lado (depende de dónde esté el puente, que no se conoce).
 - Riesgo: si una estación tiene vagones mal ubicados en el GTFS, el lado sale al revés.
 
+## 2026-12-21 · No salir de TransMilenio a mitad del viaje
+- Contexto: el plan proponía bajarse en Castellana y caminar a San Martín (otra estación): eso es pagar otro pasaje.
+- Decisión: prohibido caminar entre dos estaciones distintas. Salir a un zonal o dual de la calle queda solo si no hay opción dentro del sistema que llegue a lo sumo 20 min después, y se avisa «pagas otro pasaje».
+- Descartado: prohibir también todo trasbordo estación → paradero (dejaría sin viaje a barrios sin troncal); dejarlo solo como peso en el orden (la opción de adentro a veces ni se calculaba).
+- Riesgo: estaciones unidas por dentro con nombres distintos en el GTFS (se trataron Campiña/La Campiña y Av. 1 de Mayo); si aparece otra, agregarla a `trunkStationKey`.
+
 ## 2026-12-21 · Caminata real (calles) para elegir la parada en «Cómo llegar»
 - Contexto: se elegía la parada midiendo en línea recta; una estación al otro lado de la avenida salía «más cerca» que el portal.
 - Decisión: antes de planear se bajan las calles alrededor del origen y el destino (espera máx. ~1,2 s) y se mide a pie a todas las paradas cercanas en una sola búsqueda. Nunca se usa menos que la línea recta; si una parada no se alcanza por calles (interiores de portales mal unidos en OpenStreetMap) se usa la estimación de siempre.
