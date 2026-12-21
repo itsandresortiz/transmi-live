@@ -16,10 +16,9 @@ from collections import Counter, defaultdict
 from datetime import date
 
 # (ruta vieja, ruta nueva, hasta cuándo se aplica, por qué). Si TransMilenio ya corrigió (la vieja no existe o ya para igual), no hace nada.
-REROUTES = [
-    ("14049", "14175", "2027-03-31", "F19 por la troncal Av. 68 de lunes a sábado (cartel oficial, 19-dic-2026)"),
-    ("14050", "14193", "2027-03-31", "C19 por la troncal Av. 68 de lunes a sábado (cartel oficial, 19-dic-2026)"),
-]
+# (2026-12-21) Vacía: TransMilenio ya publica la C19 (14193) y la F19 (14175) por la Av. 68 de lunes a sábado; las viejas 14049/14050 salieron
+# del GTFS. Formato de cada entrada: (ruta vieja, ruta nueva, vigente hasta AAAA-MM-DD, por qué).
+REROUTES = []
 
 
 def secs(t):
