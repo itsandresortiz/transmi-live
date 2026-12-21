@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { streetsAround, withStreets } from "../walk";
-import { type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode, type StreetMeters } from "@transmi/application";
+import { pushRecent, rememberable, samePlace, RECENTS_MAX, type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode, type StreetMeters } from "@transmi/application";
 import type { SystemType } from "@transmi/domain";
 import { transit } from "../composition-root";
 import { safeStorage } from "../storage";
@@ -17,7 +17,7 @@ const KEY = "tm.recents.v1";
 const loadRecents = (): PlanPlace[] => {
   try {
     const a = JSON.parse(safeStorage.get(KEY) ?? "[]") as PlanPlace[];
-    return Array.isArray(a) ? a.filter((p) => p && typeof p.name === "string" && Number.isFinite(p.position?.lat) && Number.isFinite(p.position?.lon)).slice(0, 6) : [];
+    return Array.isArray(a) ? a.filter(rememberable).slice(0, RECENTS_MAX) : [];
   } catch { return []; }
 };
 
@@ -46,6 +46,7 @@ interface PlannerState {
   picking: Field | null;
   sortBy: SortBy;
   recents: PlanPlace[];
+  clearRecents(): void;
   setSort(s: SortBy): void;
   setPlace(f: Field, p: PlanPlace | "me"): void;
   setEditing(f: Field | null): void;
@@ -57,7 +58,6 @@ interface PlannerState {
   plan(): void;
 }
 
-const samePlace = (a: PlanPlace, b: PlanPlace) => Math.abs(a.position.lat - b.position.lat) < 1e-5 && Math.abs(a.position.lon - b.position.lon) < 1e-5;
 
 export const usePlanner = create<PlannerState>((set, get) => ({
   origin: null, originMe: true, dest: null, editing: null, text: { origin: "", dest: "" },
@@ -65,14 +65,18 @@ export const usePlanner = create<PlannerState>((set, get) => ({
   toggleMode: (k) => { set((c) => ({ modes: toggleMode(c.modes, k), results: null, sel: 0 })); get().plan(); },
   setWhen: (when) => { set({ when, results: null, sel: 0 }); get().plan(); },
   setSort: (sortBy) => set({ sortBy, sel: 0 }),
+  clearRecents: () => { safeStorage.set(KEY, "[]"); set({ recents: [] }); },
 
   setPlace: (f, p) => {
     if (p === "me") { if (f === "origin") set({ originMe: true, origin: null }); }
-    else if (f === "origin") set({ origin: p, originMe: false });
     else {
-      const recents = [p, ...get().recents.filter((r) => !samePlace(r, p))].slice(0, 6);
-      safeStorage.set(KEY, JSON.stringify(recents));
-      set({ dest: p, recents });
+      // origen o destino elegido a mano: queda en «Recientes» para no escribirlo otra vez
+      if (rememberable(p)) {
+        const recents = pushRecent(get().recents, p, samePlace);
+        safeStorage.set(KEY, JSON.stringify(recents));
+        set({ recents });
+      }
+      if (f === "origin") set({ origin: p, originMe: false }); else set({ dest: p });
     }
     set((s) => ({ editing: null, text: { ...s.text, [f]: "" }, picking: null, results: null, sel: 0, error: null }));
     get().plan();

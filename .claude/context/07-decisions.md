@@ -234,6 +234,11 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - Descartado: «hacia adelante/atrás» (menos natural); decirlo en portales (plataformas mal ubicadas en el GTFS) o al cruzar al otro lado (depende de dónde esté el puente, que no se conoce).
 - Riesgo: si una estación tiene vagones mal ubicados en el GTFS, el lado sale al revés.
 
+## 2026-12-21 · El 3D se apaga solo al alejarse (no un botón que haya que apagar)
+- **Contexto**: el dueño pidió que el 3D «aparezca hasta el acercamiento donde justo los buses se vuelven 3D». El botón ya salía solo de cerca, pero si el 3D quedaba encendido y se alejaba el mapa, todo seguía inclinado con buses planos.
+- **Decisión**: el 3D es una preferencia que se recuerda; lo que se ve depende del acercamiento (`deep3d`: entra a 16,5 y sale por debajo de 16, para que no parpadee). Al alejarse, el mapa se endereza solo; al acercarse, se vuelve a inclinar. El cambio se aplica al terminar el gesto (en la web en `moveend`; en la app `onRegionDidChange`), no en medio del pellizco.
+- **Descartado**: apagar la preferencia al alejarse (habría que volver a tocar el botón cada vez) e inclinar durante el pellizco (pelea con los dedos).
+
 ## 2026-12-21 · No salir de TransMilenio a mitad del viaje
 - Contexto: el plan proponía bajarse en Castellana y caminar a San Martín (otra estación): eso es pagar otro pasaje.
 - Decisión: prohibido caminar entre dos estaciones distintas. Salir a un zonal o dual de la calle queda solo si no hay opción dentro del sistema que llegue a lo sumo 20 min después, y se avisa «pagas otro pasaje».

@@ -23,6 +23,7 @@ import { useNow, useTransitVersion } from "@/hooks";
 import { durText, hm, isRide, isWalk, meters, mins, transfersText } from "@/planner/format";
 import { nowMode, sorted, usePlanner, type When } from "@/planner/store";
 import { useSaved } from "@/favorites";
+import { useRecents } from "@/recents";
 import { Card, Chip, PrimaryButton, RoundButton, Tap, PAGE } from "@/ui/kit";
 import { TripBanner } from "@/ui/TripBanner";
 import { allowAlerts } from "@/notify";
@@ -77,7 +78,9 @@ export default function Viaje() {
     setEditing(null); setText("");
     if (usePlanner.getState().saveAs) usePlanner.getState().setSaveAs(null);
   }, [p.dest, p.origin]);
+  const recents = useRecents((r) => r.places);
   const choose = (place: PlanPlace) => {
+    useRecents.getState().addPlace(place);
     if (editing === "origin") p.setOrigin(place);
     else {
       p.setDest(place);
@@ -136,6 +139,7 @@ export default function Viaje() {
         {editing ? (
           <View style={styles.pad}>
             {editing === "origin" ? <Row symbol="location.fill" title="Mi ubicación" sub="Usar donde estoy ahora" onPress={useMe} /> : null}
+            {!text.trim() && recents.length ? <RecentPlaces places={recents} onPick={choose} /> : null}
             {local.map((r) => <Row key={`l${r.name}${r.position.lat}`} symbol={r.kind === "Portal" ? "building.2.fill" : r.kind === "Estación" ? "tram.fill" : "signpost.right.fill"} tint={r.kind === "Paradero" ? SYSTEM_COLOR.zonal : SYSTEM_COLOR.troncal} title={r.name} sub={r.detail} onPress={() => choose(r)} />)}
             {official.map((r) => <Row key={`o${r.name}${r.position.lat}`} symbol="mappin.circle.fill" tint={c.accent} title={r.name} sub={r.detail} onPress={() => choose(r)} />)}
             {remote.filter((r) => !official.some((o) => sameName(o.name, r.name))).map((r) => <Row key={`r${r.name}${r.position.lat}`} symbol="mappin.circle.fill" title={r.name.split(" · ")[0]!} sub={r.detail ?? `Dirección o lugar · ${r.name.split(" · ").slice(1).join(" · ") || "Bogotá"}`} onPress={() => choose(r)} />)}
@@ -159,6 +163,8 @@ export default function Viaje() {
         ) : (
           <View style={styles.pad}>
             <Card><Text style={[type.headline, { color: c.text }]}>Elige un destino</Text><Text style={[type.body, { color: c.muted, marginTop: space[1] }]}>Te mostramos las mejores opciones con los buses que van en vivo, los trasbordos y cuánto caminas.</Text></Card>
+            {/* lo que buscaste hace poco: un toque y sale el viaje, sin escribirlo otra vez */}
+            {recents.length ? <View style={{ marginTop: space[4] }}><RecentPlaces places={recents.slice(0, 4)} onPick={(pl) => { useRecents.getState().addPlace(pl); p.setDest(pl); }} /></View> : null}
           </View>
         )}
       </ScrollView>
@@ -248,6 +254,22 @@ function Row({ symbol, title, sub, tint, onPress }: { symbol: React.ComponentPro
       <View style={[styles.sico, { backgroundColor: tint ?? c.cardAlt }]}><SymbolView name={symbol} tintColor={tint ? "#ffffff" : c.text} size={16} /></View>
       <View style={{ flex: 1 }}><Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{title}</Text>{sub ? <Text style={[type.caption, { color: c.muted }]} numberOfLines={1}>{sub}</Text> : null}</View>
     </Tap>
+  );
+}
+
+/** Lugares buscados hace poco (los de «Cómo llegar» y los que se abrieron desde Buscar), con «Borrar» para quien no quiera dejarlos. */
+function RecentPlaces({ places, onPick }: { places: PlanPlace[]; onPick(p: PlanPlace): void }) {
+  const c = useColors();
+  return (
+    <View>
+      <View style={styles.recentHead}>
+        <Text style={[type.eyebrow, { color: c.muted }]} accessibilityRole="header">RECIENTES</Text>
+        <Tap onPress={() => { void Haptics.selectionAsync(); useRecents.getState().clearPlaces(); }} accessibilityRole="button" accessibilityLabel="Borrar las búsquedas recientes" hitSlop={10}>
+          <Text style={[type.caption, { color: c.accent, fontSize: 14 }]}>Borrar</Text>
+        </Tap>
+      </View>
+      {places.map((r) => <Row key={`h${r.name}${r.position.lat}`} symbol="clock.arrow.circlepath" title={r.name.split(" · ")[0]!} sub={r.detail ?? (r.name.includes(" · ") ? r.name.split(" · ").slice(1).join(" · ") : undefined)} onPress={() => onPick(r)} />)}
+    </View>
   );
 }
 
@@ -446,6 +468,7 @@ const styles = StyleSheet.create({
   fdot: { width: 12, height: 12, borderRadius: 6 },
   sep: { height: StyleSheet.hairlineWidth, marginLeft: space[10] },
   swap: { position: "absolute", right: space[3], top: "50%", marginTop: -20, width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  recentHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space[2] },
   sugg: { flexDirection: "row", alignItems: "center", gap: space[3], paddingVertical: space[3] },
   sico: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   chips: { flexDirection: "row", gap: space[2] },

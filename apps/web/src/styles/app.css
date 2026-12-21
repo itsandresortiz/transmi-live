@@ -124,6 +124,8 @@ button.stat:active{transform:scale(.97)}
 .seg button{min-height:34px;padding:0 10px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .seg button[aria-pressed=true]{background:var(--surface);color:var(--fg);box-shadow:0 1px 4px rgba(0,0,0,.14)}
 .sec{margin:20px 0 6px;font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--faint)}
+.sec.sec-act{display:flex;align-items:center;justify-content:space-between}
+.linkbtn{background:none;border:0;padding:4px 2px;font:inherit;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--accent);cursor:pointer}
 .tl{list-style:none;margin:6px 0 0;padding:0 0 0 10px}
 .tl li{position:relative;padding:9px 0 9px 22px;font-size:14.5px;border-left:2px solid color-mix(in srgb,var(--rc,var(--otro)) 45%,transparent);cursor:pointer}
 .tl li::before{content:"";position:absolute;left:-6px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--rc,var(--otro))}
@@ -308,10 +310,13 @@ button.stat:active{transform:scale(.97)}
 /* texto largo que se desplaza para poder leerse completo */
 .mq{display:block;overflow:hidden;white-space:nowrap;max-width:100%}
 .mq .mqi{display:inline-block;white-space:nowrap}
+.mq .mqb{display:none}
+.mq.on .mqa{padding-right:40px}
+.mq.on .mqb{display:inline}
 .mq.on{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent)}
-.mq.on .mqi{animation:mq var(--dur,10s) ease-in-out infinite}
-@keyframes mq{0%,16%{transform:translateX(0)}46%,62%{transform:translateX(calc(var(--shift,0px) * -1))}92%,100%{transform:translateX(0)}}
-@media (prefers-reduced-motion:reduce){.mq.on .mqi{animation:none}.mq{text-overflow:ellipsis}.mq.on{-webkit-mask-image:none;mask-image:none}}
+.mq.on .mqi{animation:mq var(--dur,10s) linear infinite}
+@keyframes mq{0%,12%{transform:translateX(0)}100%{transform:translateX(calc(var(--shift,0px) * -1))}}
+@media (prefers-reduced-motion:reduce){.mq.on .mqi{animation:none}.mq.on .mqb{display:none}.mq.on .mqa{padding-right:0}.mq{text-overflow:ellipsis}.mq.on{-webkit-mask-image:none;mask-image:none}}
 
 .settings .stats{margin:0;grid-template-columns:repeat(2,1fr)}.settings .stat{background:var(--hover)}
 

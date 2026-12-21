@@ -7,7 +7,7 @@ import { SYSTEM_LABEL } from "@transmi/domain";
 import { transit } from "../composition-root";
 import { routeBadgeColor, type MapTheme } from "../map/theme";
 import { nowSec } from "../clock";
-import { Back, Directions, Locate, Pin, Swap, Walk } from "./icons";
+import { Back, Clock, Directions, Locate, Pin, Swap, Walk } from "./icons";
 import { etaText } from "./format";
 import { geocode } from "./geocode";
 import { useFavs } from "./favorites";
@@ -179,8 +179,8 @@ function Suggestions({ field }: { field: Field }) {
       <Row title="Mi ubicación" sub={me ? "Usar donde estoy ahora" : "Activar la ubicación"} icon={<Locate />} onClick={async () => { const g = await useLocation.getState().locate(); if (g) setPlace(field, field === "origin" ? "me" : { name: "Mi ubicación", position: g }); }} />
       <Row title="Elegir en el mapa" sub="Toca el punto exacto" icon={<Pin />} onClick={() => setPicking(field)} />
       {!q && (["home", "work"] as Slot[]).map((s) => saved[s] && <Row key={s} title={SLOT_LABEL[s]} sub={saved[s]!.name} icon={<Pin />} onClick={() => pick(saved[s]!)} />)}
-      {!q && recents.length > 0 && <div className="sec">Recientes</div>}
-      {!q && recents.map((r) => <Row key={r.name + r.position.lat} title={r.name} icon={<Pin />} onClick={() => pick(r)} />)}
+      {!q && recents.length > 0 && <div className="sec sec-act">Recientes <button className="linkbtn" onClick={() => usePlanner.getState().clearRecents()} aria-label="Borrar las búsquedas recientes">Borrar</button></div>}
+      {!q && recents.map((r) => <Row key={r.name + r.position.lat} title={r.name.split(" · ")[0]!} sub={r.detail} icon={<Clock />} onClick={() => pick(r)} />)}
       {!q && favs.length > 0 && <div className="sec">Tus paradas favoritas</div>}
       {!q && favs.map((r) => <Row key={r.name + r.position.lat} title={r.name} icon={<Pin />} onClick={() => pick(r)} />)}
       {local.length > 0 && <div className="sec">Estaciones y paradas</div>}

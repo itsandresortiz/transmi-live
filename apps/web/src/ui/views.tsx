@@ -29,7 +29,7 @@ import { routeBadgeColor, type MapTheme } from "../map/theme";
 import { placeToPlan, type PlanPlace } from "@transmi/application";
 import { usePlaceIndex } from "./lugaresOficiales";
 import { geocode } from "./geocode";
-import { usePlanner } from "./plannerStore";
+import { RecentSearches, goPlace, rememberSearch } from "./recentSearch";
 
 /** Lugares y direcciones que coinciden con lo escrito: un clic abre «Cómo llegar» con ese destino (buscador único). */
 function PlacesSection({ query }: { query: string }) {
@@ -48,7 +48,7 @@ function PlacesSection({ query }: { query: string }) {
   const places: PlanPlace[] = [...official];
   for (const r of remote) if (places.length < 4 && !places.some((o) => Math.abs(o.position.lat - r.position.lat) + Math.abs(o.position.lon - r.position.lon) < 0.0008)) places.push(r);
   if (!places.length) return null;
-  const go = (pl: PlanPlace) => { usePlanner.getState().setPlace("origin", "me"); usePlanner.getState().setPlace("dest", pl); useUi.getState().setTab("viaje"); };
+  const go = (pl: PlanPlace) => goPlace(pl);
   return (
     <>
       <h3 className="sh-mini">Lugares · cómo llegar</h3>
@@ -153,13 +153,14 @@ export function RoutesView({ th, act }: Props) {
       <NoDataNote />
       {!transit.network.routes.size && <div aria-label="Cargando rutas" role="status">{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="skel" style={{ height: 58, marginBottom: 8, opacity: 1 - i * 0.12 }} />)}</div>}
       <FavoritesSection th={th} act={act} />
+      {!query.trim() && !system && <RecentSearches th={th} act={act} only="routes" />}
       {!query.trim() && !system && <><QuickTrips /><NearbySection th={th} act={act} compact /></>}
       {!query.trim() && !system && <div className="sec" style={{ marginTop: 14 }}>Todas las rutas</div>}
       <Chips th={th} />
       {!list.length ? <Empty title="Sin resultados" text="Prueba con otro número de ruta o destino." /> : (
         <div className="list">
           {page.map((r) => (
-            <button key={r.id} className="row" aria-label={`Ruta ${r.shortName}, ${SYSTEM_LABEL[r.system]}${r.longName ? `, ${routeTitle(r)}` : ""}, ${liveDown() ? "sin datos en vivo" : `${counts.get(r.id) ?? 0} buses en servicio`}`} onClick={() => act.openRoute(r.id)}>
+            <button key={r.id} className="row" aria-label={`Ruta ${r.shortName}, ${SYSTEM_LABEL[r.system]}${r.longName ? `, ${routeTitle(r)}` : ""}, ${liveDown() ? "sin datos en vivo" : `${counts.get(r.id) ?? 0} buses en servicio`}`} onClick={() => { rememberSearch({ k: "route", id: r.id }); act.openRoute(r.id); }}>
               <span className="rb" style={{ ["--c" as string]: routeBadgeColor(th, r) }}>{r.shortName}</span>
               <span className="rm"><span className="rt" title={routeOfficialName(r)}>{r.longName ? routeTitle(r) : SYSTEM_LABEL[r.system]}</span><span className="rs">{routeSub(r)}</span></span>
               <span className="rr">{liveDown() ? "" : `${counts.get(r.id) ?? 0} `}<Bus /></span>
@@ -245,7 +246,7 @@ export function StopsView({ th, act }: Props) {
   const seen = new Set<string>();
   const uniq = stations.filter(({ e }) => !seen.has(e[2]) && !!seen.add(e[2]));
   const groups = useMemo(() => searchStopGroups(transit, query, limit), [query, limit, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
-  if (!q) return <><FavoritesSection th={th} act={act} /><NearbySection th={th} act={act} /><p className="hint" style={{ margin: "16px 2px" }}>O escribe arriba el nombre de una parada o estación, por ejemplo «Portal Norte».</p></>;
+  if (!q) return <><RecentSearches th={th} act={act} only="stops" /><FavoritesSection th={th} act={act} /><NearbySection th={th} act={act} /><p className="hint" style={{ margin: "16px 2px" }}>O escribe arriba el nombre de una parada o estación, por ejemplo «Portal Norte».</p></>;
   if (!uniq.length && !groups.length) return <><PlacesSection query={query} /><Empty title="Sin resultados" text={transit.network.stops.size ? "No encontramos esa parada." : "Cargando las paradas de la ciudad…"} /></>;
   // las estaciones de la troncal que ya salen como grupo de vagones no se repiten
   const groupTitles = new Set(groups.map((g) => normalize(g.title)));
@@ -267,7 +268,7 @@ export function StopsView({ th, act }: Props) {
           : wagons.length >= 2 ? `${kind} · vagones ${[...new Set(wagons)].sort((a, b) => a - b).join(", ")}`
           : plats ? `${kind} · ${plats} plataformas` : `${kind} · ${g.stops.length} paradas`;
         return (
-          <button key={g.stops[0]!.id} className="row" onClick={() => (g.stops.length === 1 ? act.openStop(g.stops[0]!.id) : act.openGroup(g.stops.map((s) => s.id)))}>
+          <button key={g.stops[0]!.id} className="row" onClick={() => { const ids = g.stops.map((s) => s.id); rememberSearch(ids.length === 1 ? { k: "stop", id: ids[0]! } : { k: "stop", id: ids[0]!, ids }); if (ids.length === 1) act.openStop(ids[0]!); else act.openGroup(ids); }}>
             <span className="rb sm" style={{ ["--c" as string]: g.stops.length > 1 ? th.troncal : th.system.otro }}>{g.stops.length > 1 ? "TM" : (stopCode(g.stops[0]).slice(0, 5) || "·")}</span>
             <span className="rm"><span className="rt">{g.title}</span><span className="rs">{sub}</span></span><span className="chev"><Chevron /></span>
           </button>

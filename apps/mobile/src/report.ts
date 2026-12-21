@@ -2,7 +2,7 @@ import { Alert, Linking } from "react-native";
 import Constants from "expo-constants";
 
 /** Correo público de contacto de TransMi LIVE. */
-export const CONTACT = "info@transmilive.com";
+export const CONTACT = "transmilive@dixfm.com";
 
 /** Abre un correo ya redactado para reportar un problema o dar una idea (sin servidor ni cuenta). No lleva datos personales: solo lo que se estaba viendo. */
 export function reportProblem(context: { what: string; lines?: string[] }): void {

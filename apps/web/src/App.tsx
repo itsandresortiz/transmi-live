@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { alertKey, firstRun, useAlertsSeen } from "./ui/alertsSeen";
 import { createRoot } from "react-dom/client";
-import { type SignalRow, VIEW_3D_MIN_ZOOM, prepareNetworkInSlices, simulatedCabins, alertStretch, connectionStatus, routeAlertViews, trafficSegments, trunkStations, rideAhead, upcomingAtStop, type ConnectionStatus, serviceClosedNow } from "@transmi/application";
+import { type SignalRow, deep3d, prepareNetworkInSlices, simulatedCabins, alertStretch, connectionStatus, routeAlertViews, trafficSegments, trunkStations, rideAhead, upcomingAtStop, type ConnectionStatus, serviceClosedNow } from "@transmi/application";
 import { RoadPath, SYSTEM_LABEL, toWorld } from "@transmi/domain";
 import { CONFIG, liveData, loadDepartures, loadHopProfile, loadServiceEnds, loadSignalWaits, networkSource, transit } from "./composition-root";
 import { nowMs, nowSec } from "./clock";
@@ -95,7 +95,7 @@ export function App() {
         s().setSheet("peek");
         m.flyTo(p, Math.max(m.zoom, 16), { ...mapPadding(), top: 420 });
         popup(p, <BusPopup v={v} th={thRef.current} following={s().followId === id}
-          onFollow={() => { const f = s().followId === id ? null : id; s().setFollow(f); closePopup(); if (f) { s().setSheet("peek"); mc.current?.flyTo(br.current?.position(id) ?? v.position, Math.max(mc.current.zoom, mc.current.is3D ? 17.4 : 16), mapPadding()); /* en 3D, lo bastante cerca para ver el bus modelado */ } }}
+          onFollow={() => { const f = s().followId === id ? null : id; s().setFollow(f); closePopup(); if (f) { s().setSheet("peek"); mc.current?.flyTo(br.current?.position(id) ?? v.position, Math.max(mc.current.zoom, uiRef.current.view3d ? 17.4 : 16), mapPadding()); /* en 3D, lo bastante cerca para ver el bus modelado */ } }}
           onRoute={() => a.openRoute(v.routeId, v.id)} />);
       },
       focusStop(id) { a.openStop(id); s().setSheet("half"); },      // tocar una parada en el mapa: el mapa sigue a la vista
@@ -142,8 +142,10 @@ export function App() {
     const onRotate = () => setBearing(m.bearing);
     m.map.on("rotate", onRotate);
     // el botón «3D» solo se ofrece de cerca (más lejos no se ve volumen); con un margen para que no parpadee justo en el borde
-    const onZoom = () => setNear3d((was) => (was ? m.zoom >= VIEW_3D_MIN_ZOOM - 0.3 : m.zoom >= VIEW_3D_MIN_ZOOM));
-    m.map.on("zoom", onZoom); void m.ready.then(onZoom);
+    // y, con el 3D encendido, el mapa solo se inclina desde ahí (donde los buses ya tienen volumen): al alejarse vuelve a plano y al
+    // acercarse otra vez, a 3D. Se decide al terminar cada gesto (inclinar en medio de un pellizco peleaba con los dedos)
+    const onZoom = () => setNear3d((was) => deep3d(was, m.zoom));
+    m.map.on("moveend", onZoom); void m.ready.then(onZoom);
     (window as unknown as { __tm: unknown }).__tm = { transit, map: m, renderer: r, liveData, act, ui: useUi, planner: usePlanner };
     let stopped = false;
     void m.ready.then(() => { if (!stopped) { r.start(); m.setToggles(uiRef.current.layers); } });
@@ -178,7 +180,7 @@ export function App() {
   /* ---------- estado de la interfaz → mapa ---------- */
   useEffect(() => { document.documentElement.dataset.scheme = scheme; void mc.current?.ready.then(() => { mc.current?.setScheme(scheme); if (transit.network.routes.size) mc.current?.recolorNetwork(transit.network); br.current?.refresh(); }); }, [scheme]);
   useEffect(() => { void mc.current?.ready.then(() => mc.current?.setToggles(ui.layers)); br.current?.refresh(); }, [ui.layers]);
-  useEffect(() => { void mc.current?.ready.then(() => mc.current?.set3D(ui.view3d)); }, [ui.view3d]);
+  useEffect(() => { void mc.current?.ready.then(() => mc.current?.set3D(ui.view3d && near3d)); }, [ui.view3d, near3d]);
   /* viaje planeado: se dibuja la opción elegida en el mapa y se encuadra */
   const planner = usePlanner();
   const alertCount = useAlertCount();
@@ -458,7 +460,7 @@ export function App() {
           </button>
           <button className="fab glass" aria-label={headingUp ? "Dejar el mapa fijo" : following ? "Girar el mapa según hacia dónde miro" : "Mi ubicación"} aria-pressed={following} onClick={() => void locate()}><Locate /></button>
           {/* solo de cerca, o si ya está encendido (para poder apagarlo) */}
-          {(near3d || ui.view3d) && <button className="fab glass t3d" aria-label={ui.view3d ? "Volver al mapa plano" : "Ver el mapa en 3D"} title={ui.view3d ? "Mapa plano" : "Mapa en 3D"} aria-pressed={ui.view3d} onClick={() => ui.setView3d(!ui.view3d)}>3D</button>}
+          {near3d && <button className="fab glass t3d" aria-label={ui.view3d ? "Volver al mapa plano" : "Ver el mapa en 3D"} title={ui.view3d ? "Mapa plano" : "Mapa en 3D"} aria-pressed={ui.view3d} onClick={() => ui.setView3d(!ui.view3d)}>3D</button>}
           <button className="fab glass" aria-label="Ajustes del mapa" aria-pressed={ui.settingsOpen} onClick={() => ui.setSettingsOpen(true)}><Sliders /></button>
         </div>
       </header>

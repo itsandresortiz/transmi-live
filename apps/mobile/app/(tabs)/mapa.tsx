@@ -7,7 +7,7 @@ import * as Haptics from "expo-haptics";
 import { StatusBar } from "expo-status-bar";
 import { SymbolView } from "@/ui/Symbol";
 import { router, useIsFocused, usePathname } from "expo-router";
-import { VIEW_3D_MIN_ZOOM, hav, rideAhead, upcomingAtStop } from "@transmi/application";
+import { VIEW_3D_MIN_ZOOM, VIEW_3D_OFF_ZOOM, hav, rideAhead, upcomingAtStop } from "@transmi/application";
 import { SYSTEMS, SYSTEM_LABEL, routeTitle, type SystemType } from "@transmi/domain";
 import { toGeo } from "@transmi/domain";
 import { transit } from "@/composition-root";
@@ -277,9 +277,10 @@ export default function Mapa() {
       <View pointerEvents="box-none" style={[styles.bottomRow, { bottom: insets.bottom + 12 }]}>
         <View pointerEvents="none"><FeedStatus light /></View>
         <View pointerEvents="box-none" style={styles.rightCol}>
-          {/* vista 3D (como en Mapas de Apple): inclina el mapa y levanta los edificios; se recuerda en el teléfono */}
+          {/* vista 3D (como en Mapas de Apple): inclina el mapa y levanta los edificios; se recuerda en el teléfono. Solo de cerca, donde los buses
+              ya tienen volumen: más lejos el mapa vuelve a plano solo (y el botón se esconde) y al acercarse vuelve el 3D */}
           {/* solo de cerca (más lejos no se ve volumen), o si ya está encendido, para poder apagarlo */}
-          {layers.view3d || (center?.zoom ?? 0) >= VIEW_3D_MIN_ZOOM ? <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(160)}>
+          {(center?.zoom ?? 0) >= (layers.view3d ? VIEW_3D_OFF_ZOOM : VIEW_3D_MIN_ZOOM) ? <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(160)}>
           <Tap onPress={() => { void Haptics.selectionAsync(); layers.set3d(!layers.view3d); }} accessibilityRole="button" accessibilityState={{ selected: layers.view3d }}
             accessibilityLabel={layers.view3d ? "Volver al mapa plano" : "Ver el mapa en 3D"} style={styles.round3d}>
             <Glass interactive scheme="light" style={styles.round3dGlass}>

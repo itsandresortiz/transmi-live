@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUS_DIMENSIONS, busVolumes, mixHex, signalVolumes, stationVolumes } from "../src/map-volumes";
+import { BUS_3D_MIN_ZOOM, BUS_DIMENSIONS, busVolumes, deep3d, mixHex, signalVolumes, stationVolumes } from "../src/map-volumes";
 
 const M_LAT = 110_540, M_LON = 111_320 * Math.cos((4.6 * Math.PI) / 180);
 /** Extensión de un conjunto de anillos en metros (este-oeste y norte-sur). */
@@ -99,5 +99,15 @@ describe("stationVolumes", () => {
     const ps = out.features.map((f) => f.properties);
     expect(ps.length).toBe(3);                                         // piso y dos barandas
     expect(ps.every((p) => p.h <= 2.1 && !p.g && p.c !== "#00a650")).toBe(true);
+  });
+});
+
+describe("deep3d", () => {
+  it("el 3D aparece justo donde los buses ya tienen volumen y se va al alejarse, sin parpadear en el borde", () => {
+    expect(deep3d(false, BUS_3D_MIN_ZOOM - 0.01)).toBe(false);
+    expect(deep3d(false, BUS_3D_MIN_ZOOM)).toBe(true);
+    expect(deep3d(true, BUS_3D_MIN_ZOOM - 0.3)).toBe(true);      // margen: no vuelve a plano por un pellizco pequeño
+    expect(deep3d(true, BUS_3D_MIN_ZOOM - 0.6)).toBe(false);
+    expect(deep3d(true, 12)).toBe(false);
   });
 });

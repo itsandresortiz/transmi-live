@@ -43,6 +43,13 @@ const WHEEL_SLICES_LITE: [number, number][] = [[0, 0.18], [0.18, 0.82], [0.82, 1
 /** Desde este zoom se ofrece el botón «3D»: el mismo en que los buses ya se ven con volumen (más lejos, todo en 3D con buses planos no
  *  se veía bien). */
 export const VIEW_3D_MIN_ZOOM = BUS_3D_MIN_ZOOM;      // desde donde los buses ya se ven con volumen (antes 14,5: todo en 3D con buses planos)
+/** Con el 3D encendido, al alejarse por debajo de esto el mapa vuelve a plano (y al acercarse otra vez a `VIEW_3D_MIN_ZOOM`, a 3D):
+ *  así el 3D solo se ve donde los buses ya tienen volumen. El margen evita que parpadee justo en el borde. */
+export const VIEW_3D_OFF_ZOOM = VIEW_3D_MIN_ZOOM - 0.5;
+/** ¿Se ve el 3D a este acercamiento? `was`: si se estaba viendo (margen para que no cambie de ida y vuelta en el borde). */
+export function deep3d(was: boolean, zoom: number): boolean {
+  return was ? zoom >= VIEW_3D_OFF_ZOOM : zoom >= VIEW_3D_MIN_ZOOM;
+}
 const WHEEL = "#1b1f27", BELLOWS = "#1b1f27";
 
 /** Mezcla dos colores #rrggbb (t = 0 da `a`, t = 1 da `b`). */

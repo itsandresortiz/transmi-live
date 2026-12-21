@@ -63,7 +63,7 @@ Una sola página con mapa a pantalla completa y una hoja deslizable (`ui/Sheet.t
 
 - **Web · anuncio de la app de iPhone**: tarjeta de una sola vez (`AppPromo.tsx`, enlace `APP_STORE_URL`) y grupo «App para iPhone» en Ajustes; en Android ofrece Google Play y en computador las dos tiendas (la app está publicada en ambas).
 
-- **Mensajes del dueño** (web y app desde 1.0.1): `mensajes.json` en la raíz del repo → en la línea de «En vivo», AL LADO del estado (desde 2026-11-19: «En vivo · hace N s | ● mensaje», el mensaje se desliza si no cabe; antes lo reemplazaba) y primera tarjeta de Avisos, rotulado «Aviso de TransMi LIVE». Cómo escribirlos: clave `como_usarlo` y `ejemplo` dentro del mismo archivo.
+- **Mensajes del dueño** (web y app desde 1.0.1): `mensajes.json` en la raíz del repo → en la línea de «En vivo», AL LADO del estado (desde 2026-11-19: «En vivo · hace N s | ● mensaje», el mensaje se desliza si no cabe, siempre hacia la izquierda como una cinta desde 2026-12-21; antes lo reemplazaba) y primera tarjeta de Avisos, rotulado «Aviso de TransMi LIVE». Cómo escribirlos: clave `como_usarlo` y `ejemplo` dentro del mismo archivo.
 
 - **TransMiCable** (2026-11-21, web y app): línea y estaciones siempre visibles en el mapa (cabina roja y negra), ficha de estación con el horario oficial (cada 10–16 s, «según horario», nunca «en vivo»: las cabinas no reportan posición), incluido en «Cómo llegar». Solo la línea de Ciudad Bolívar (C_1); la de San Cristóbal no está en el GTFS.
 
@@ -74,11 +74,12 @@ Una sola página con mapa a pantalla completa y una hoja deslizable (`ui/Sheet.t
 - **Llegadas**: espera de semáforos confirmados por los buses (`signal-eta.ts`); los buses del mapa avanzan con el ritmo aprendido de cada tramo (`motion.ts`).
 
 ## Añadido 2026-12-21
+- **Recientes** (2026-12-21, web y app): «Cómo llegar» muestra los lugares buscados hace poco al tocar un campo vacío (y en la app también bajo «Elige un destino»); Buscar muestra las rutas, paradas y lugares abiertos hace poco. «Borrar» los quita. Solo en el aparato (`recents.ts`).
 - «Cómo llegar» sin botones de ordenar (siempre la mejor primero) y sin viajes que te saquen de TransMilenio a mitad de camino (si no hay otra, dice «pagas otro pasaje»).
 - **Aprender de los trasbordos** (apagado hasta encender el servidor): en un viaje seguido con trasbordo, la app envía de forma anónima cuánto caminaste y a qué lado saliste; con datos de todos, «Cómo llegar» y el viaje usan la caminata real y el lado aprendido. En Más, el interruptor ahora se llama «Compartir de forma anónima» (cubre buses y trasbordos).
 
 ## Añadido 2026-11-27
 - **Ficha de ruta con los dos sentidos** (app `app/route/[id].tsx`, web `RouteDetailView`): selector «Hacia X / Hacia Y»; favoritos por familia de ruta.
 - **Informe de semáforos** (web): `semaforos-informe.html` (+ `.csv`, `.json`), enlazado desde `soporte.html`.
-- **Vista 3D** (web y app): botón «3D» en el mapa; edificios, buses, estaciones y semáforos con volumen de cerca; relieve de los cerros solo en la web (en la app se quitó el sombreado el 2026-11-27: cerraba la app 1.1.0). `packages/application/src/map-volumes.ts`. Semáforos de poste en «L» con el brazo hacia la calle de bus más cercana (`signal-arms.ts`).
+- **Vista 3D** (web y app): botón «3D» en el mapa, solo de cerca (desde el acercamiento en que los buses tienen volumen); con el 3D encendido, al alejarse el mapa vuelve solo a plano y al acercarse vuelve el 3D (`deep3d`, 2026-12-21); edificios, buses, estaciones y semáforos con volumen de cerca; relieve de los cerros solo en la web (en la app se quitó el sombreado el 2026-11-27: cerraba la app 1.1.0). `packages/application/src/map-volumes.ts`. Semáforos de poste en «L» con el brazo hacia la calle de bus más cercana (`signal-arms.ts`).
 - **Otras del 2026-11-27**: buses de la ruta de regreso en las cabeceras (`returning-buses.ts`), mapa base sin conexión en la web (`sw.js`), «Compartir por dónde va mi bus» y avisos desde el servidor (apagados hasta desplegar `viajes`).
