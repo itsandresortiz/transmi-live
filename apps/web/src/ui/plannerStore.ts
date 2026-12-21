@@ -1,6 +1,6 @@
 import { create } from "zustand";
-import { withStreets } from "../walk";
-import { type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode } from "@transmi/application";
+import { streetsAround, withStreets } from "../walk";
+import { type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode, type StreetMeters } from "@transmi/application";
 import type { SystemType } from "@transmi/domain";
 import { transit } from "../composition-root";
 import { safeStorage } from "../storage";
@@ -97,9 +97,10 @@ export const usePlanner = create<PlannerState>((set, get) => ({
     if (!origin || !s.dest) { set({ results: null, busy: false }); return; }
     set({ busy: true, error: null });
     // un instante después, para que se vea «Buscando…» antes de que el cálculo ocupe el hilo principal
-    setTimeout(() => {
+    // primero las calles alrededor del origen y el destino (como mucho ~1 s): con ellas se elige la parada a la que de verdad se camina menos
+    void streetsAround(origin.position, s.dest.position).then((streets) => setTimeout(() => {
       let raw: Itinerary[];
-      try { raw = planFor(origin, s.dest!, s.when, systemsFor(s.modes)); }
+      try { raw = planFor(origin, s.dest!, s.when, systemsFor(s.modes), streets); }
       catch (e) { set({ busy: false, results: [], error: e instanceof Error ? e.message : "No pudimos calcular el viaje" }); return; }
       // las caminatas, por las calles de verdad (si las calles tardan, primero en línea recta y luego se cambian)
       let shown: Itinerary[] | null = null;
@@ -107,25 +108,25 @@ export const usePlanner = create<PlannerState>((set, get) => ({
         shown = results;
         set((c) => ({ results, busy: false, computedAt: Date.now(), sel: Math.min(c.sel, Math.max(0, results.length - 1)) }));
       });
-    }, 30);
+    }, 30));
   },
 }));
 
 /** Calcula las opciones según cuándo viaja la persona. «Llegar a las…» busca la hora de salida que lo logra. */
-function planFor(origin: PlanPlace, dest: PlanPlace, when: When, systems?: SystemType[]): Itinerary[] {
+function planFor(origin: PlanPlace, dest: PlanPlace, when: When, systems?: SystemType[], streets?: StreetMeters): Itinerary[] {
   const now = nowMs();
   const isNow = when.mode === "now" || (when.mode === "depart" && when.at - now < 120_000);
   // ahora: con buses en vivo; si el feed no reporta pero el horario dice que hay servicio (de día), se usa el horario; de madrugada, sin servicio, no hay nada que mostrar
   if (isNow) {
     const mode = nowMode();
-    return mode === "none" ? [] : planTrip(transit, origin, dest, { systems, nowMs: now, scheduled: mode === "schedule" });
+    return mode === "none" ? [] : planTrip(transit, origin, dest, { systems, streets, nowMs: now, scheduled: mode === "schedule" });
   }
-  if (when.mode === "depart") return planTrip(transit, origin, dest, { systems, nowMs: when.at, scheduled: true });
+  if (when.mode === "depart") return planTrip(transit, origin, dest, { systems, streets, nowMs: when.at, scheduled: true });
   // llegar a las…: se parte de una salida estimada y se corrige según a qué hora llega realmente la mejor opción
   let depart = Math.max(now, when.at - 45 * 60_000), res: Itinerary[] = [];
   for (let i = 0; i < 3; i++) {
     const scheduled = depart - now > 120_000;
-    res = planTrip(transit, origin, dest, { systems, nowMs: depart, scheduled });
+    res = planTrip(transit, origin, dest, { systems, streets, nowMs: depart, scheduled });
     if (!res.length) break;
     const best = Math.min(...res.map((r) => r.arriveAt * 1000));
     const next = Math.max(now, depart + (when.at - best));

@@ -84,7 +84,14 @@ export interface PlanOptions {
   systems?: readonly SystemType[];
   /** Máximo de opciones a devolver. */
   limit?: number;
+  /** Calles para caminar (`WalkNet`): si están, la caminata a la primera parada y desde la última se mide por las calles de verdad y no en
+   *  línea recta. Sin esto (o donde no han llegado las calles) se estima como antes. */
+  streets?: StreetMeters;
 }
+/** Lo que el planificador necesita de las calles para caminar: metros a pie desde un punto hasta varios. */
+export interface StreetMeters { metersFrom(from: GeoPoint, targets: readonly GeoPoint[], maxM: number): (number | null)[] }
+/** Metros a pie por las calles hasta cada parada cercana, pasados a «metros en línea recta equivalentes» (los que usa `walkSeconds`). */
+type WalkFix = ReadonlyMap<number, number>;
 
 const WALK_MPS = 1.25, WALK_DETOUR = 1.25, TRANSFER_WALK_M = 260, MAX_ACCESS_M = 900;
 const DETOUR = 1.15;
@@ -214,6 +221,25 @@ function timeIndex(state: TransitState, ix: Index, nowMs: number): void {
   }
 }
 
+/**
+ * La caminata real (por las calles) a cada parada cercana. Solo cuenta si las calles llegan a la parada: las de adentro de un portal o una
+ * estación a veces no se conectan con la calle en OpenStreetMap, y esas se quedan con la estimación de siempre (no se castigan).
+ */
+function streetFix(ix: Index, p: GeoPoint, maxM: number, streets: StreetMeters | undefined): WalkFix | undefined {
+  if (!streets) return undefined;
+  const near = stopsNear(ix, p, maxM);
+  if (!near.length) return undefined;
+  let got: (number | null)[];
+  try { got = streets.metersFrom(p, near.map((x) => ({ lat: ix.lat[x.s]!, lon: ix.lon[x.s]! })), maxM * 1.6); } catch { return undefined; }
+  const out = new Map<number, number>();
+  near.forEach((x, i) => {
+    const m = got[i];
+    // nunca menos que la línea recta (el GPS de la parada puede caer al otro lado de la calle)
+    if (m != null) out.set(x.s, Math.max(x.m, m / WALK_DETOUR));
+  });
+  return out.size ? out : undefined;
+}
+
 function stopsNear(ix: Index, p: GeoPoint, meters: number): { s: number; m: number }[] {
   const out: { s: number; m: number }[] = [];
   const r = Math.ceil(meters / 330), ci = Math.floor(p.lat / CELL), cj = Math.floor(p.lon / CELL);
@@ -327,21 +353,22 @@ function endsOf(ix: Index, origin: PlanPlace, dest: PlanPlace): Ends {
   return { from: new Map(idx(origin.stopIds).map((i) => [i, 0] as [number, number])), to: new Set(idx(dest.stopIds)) };
 }
 
-interface RunResult { best: { k: number; arrive: number; stop: number }[]; parents: (Parent | undefined)[][]; tau: Float64Array[] }
+interface RunResult { best: { k: number; arrive: number; stop: number }[]; parents: (Parent | undefined)[][]; tau: Float64Array[]; egressSec?: ReadonlyMap<number, number> }
 
 function raptor(ix: Index, live: Live, origin: GeoPoint, dest: GeoPoint, nowSec: number, banned: ReadonlySet<string>,
-  liveEtas: Map<number, Map<number, LiveBus[]>>, maxRounds: number, maxAccess: number, maxEgress = maxAccess, ends: Ends = NO_ENDS): RunResult {
+  liveEtas: Map<number, Map<number, LiveBus[]>>, maxRounds: number, maxAccess: number, maxEgress = maxAccess, ends: Ends = NO_ENDS,
+  fix: { from?: WalkFix; to?: WalkFix } = {}): RunResult {
   const nS = ix.stopIds.length, INF = Infinity;
   const tau = Array.from({ length: maxRounds + 1 }, () => new Float64Array(nS).fill(INF));
   const parents: (Parent | undefined)[][] = Array.from({ length: maxRounds + 1 }, () => new Array<Parent | undefined>(nS));
   const bestAll = new Float64Array(nS).fill(INF);
-  const egressSec = new Map(stopsNear(ix, dest, maxEgress).map((x) => [x.s, walkSeconds(x.m)] as [number, number]));
+  const egressSec = new Map(stopsNear(ix, dest, maxEgress).map((x) => [x.s, walkSeconds(fix.to?.get(x.s) ?? x.m)] as [number, number]));
   for (const s of ends.to) egressSec.set(s, 0);                         // los vagones de la estación de destino: ya llegaste
   const egress = [...egressSec].map(([s, sec]) => ({ s, sec }));
   let bound = INF;                                                    // mejor llegada al destino hasta ahora
   let marked = new Set<number>();
 
-  const access = stopsNear(ix, origin, maxAccess);
+  const access = stopsNear(ix, origin, maxAccess).map((a) => ({ s: a.s, m: fix.from?.get(a.s) ?? a.m }));
   for (const [s, m] of ends.from) access.push({ s, m });                // los vagones de la estación de origen (ya estás ahí) o una parada fija
   for (const a of access) {
     const t = nowSec + walkSeconds(a.m);
@@ -429,7 +456,7 @@ function raptor(ix: Index, live: Live, origin: GeoPoint, dest: GeoPoint, nowSec:
     }
     if (bs >= 0) best.push({ k, arrive: ba, stop: bs });
   }
-  return { best, parents, tau };
+  return { best, parents, tau, egressSec };
 }
 
 /* ---------- armar el itinerario ---------- */
@@ -482,7 +509,10 @@ function build(state: TransitState, ix: Index, live: Live, run: RunResult, k: nu
   const legs: Leg[] = [];
   // egreso
   const lastStop = stopRef(state, ix, stop);
-  const egress = walkLeg(lastStop.position, dest.position, lastStop.name, dest.name);
+  const eSec = run.egressSec?.get(stop);
+  const egress0 = walkLeg(lastStop.position, dest.position, lastStop.name, dest.name);
+  // con las calles, los minutos y metros a pie son los de la caminata real (los mismos con los que se eligió la parada)
+  const egress = eSec != null && eSec > egress0.seconds ? { ...egress0, seconds: eSec, meters: eSec * WALK_MPS } : egress0;
   if (egress.meters > 20 && !dest.stopIds?.includes(lastStop.id)) legs.push(egress);
   let round = k, s = stop;
   const rev: Leg[] = [];
@@ -492,7 +522,8 @@ function build(state: TransitState, ix: Index, live: Live, run: RunResult, k: nu
     if (!par) return null;
     if (par.t === "access") {
       const first = stopRef(state, ix, s);
-      const w = walkLeg(origin.position, first.position, origin.name, first.name);
+      const w0 = walkLeg(origin.position, first.position, origin.name, first.name);
+      const w = par.sec > w0.seconds + 1 ? { ...w0, seconds: par.sec, meters: par.sec * WALK_MPS } : w0;
       if (w.meters > 20 && !origin.stopIds?.includes(first.id)) rev.push(w);
       break;
     }
@@ -690,10 +721,11 @@ function planTripCore(state: TransitState, origin: PlanPlace, dest: PlanPlace, o
   // con una estación como origen o destino, poco a pie fuera de ella (lo normal es subir y bajar ahí mismo)
   const edge = opts.stationEdgeMeters ?? STATION_EDGE_M;
   const accessM = ends.from.size ? Math.min(maxAccess, edge) : maxAccess, egressM = ends.to.size ? Math.min(maxAccess, edge) : maxAccess;
+  const fix = { from: streetFix(ix, origin.position, accessM, opts.streets), to: streetFix(ix, dest.position, egressM, opts.streets) };
   const candidates = new Map<string, Itinerary>();
   const banned = new Set<string>();
   for (let pass = 0; pass < 6; pass++) {
-    const run = raptor(ix, live, origin.position, dest.position, nowSec, banned, liveEtas, maxRounds, accessM, egressM, ends);
+    const run = raptor(ix, live, origin.position, dest.position, nowSec, banned, liveEtas, maxRounds, accessM, egressM, ends, fix);
     if (!run.best.length) break;
     let fastest: Itinerary | null = null;
     for (const b of run.best) {
@@ -714,7 +746,7 @@ function planTripCore(state: TransitState, origin: PlanPlace, dest: PlanPlace, o
   if (stopsNear(ix, dest.position, DOOR_M).length || ends.to.size) {
     const doorBanned = new Set<string>();
     for (let pass = 0; pass < 3; pass++) {      // hasta tres alternativas distintas (la segunda y la tercera, sin la ruta principal de la anterior)
-      const run = raptor(ix, live, origin.position, dest.position, nowSec, doorBanned, liveEtas, maxRounds, accessM, ends.to.size ? egressM : DOOR_M, ends);
+      const run = raptor(ix, live, origin.position, dest.position, nowSec, doorBanned, liveEtas, maxRounds, accessM, ends.to.size ? egressM : DOOR_M, ends, fix);
       let fastest: Itinerary | null = null;
       for (const b of run.best) {
         const it = build(state, ix, live, run, b.k, b.stop, origin, dest, nowSec);
@@ -744,7 +776,7 @@ function planTripCore(state: TransitState, origin: PlanPlace, dest: PlanPlace, o
     // caminar» lleva a buscar «7 hasta Escuela Militar y B11 hasta la Calle 85». Se buscan aparte (sin mostrarlas).
     const seeds = [...candidates.values()];
     if (ends.to.size && egressM < MAX_ACCESS_M) {
-      const loose = raptor(ix, live, origin.position, dest.position, nowSec, new Set<string>(), liveEtas, maxRounds, accessM, MAX_ACCESS_M, ends);
+      const loose = raptor(ix, live, origin.position, dest.position, nowSec, new Set<string>(), liveEtas, maxRounds, accessM, MAX_ACCESS_M, ends, fix);
       for (const b of loose.best) { const it = build(state, ix, live, loose, b.k, b.stop, origin, dest, nowSec); if (it) seeds.push(it); }
     }
     const longWalk = seeds.filter((it) => it.transfers >= 0 && it.transfers <= 1 && finalWalk(it) > LONG_FINAL_WALK_M)

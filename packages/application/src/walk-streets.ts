@@ -190,6 +190,40 @@ export class WalkNet {
     return out;
   }
 
+  /**
+   * Metros a pie por las calles desde `from` hasta cada punto de `targets` (null si no se llega por calles o pasa de `maxM`). Una sola
+   * búsqueda para todos: la usa «Cómo llegar» para elegir la parada a la que de verdad se camina menos (antes se elegía en línea recta y una
+   * estación al otro lado de la avenida salía «más cerca» que el portal al que se llega derecho).
+   */
+  metersFrom(from: GeoPoint, targets: readonly GeoPoint[], maxM: number): (number | null)[] {
+    const s = this.snap(from);
+    if (!s) return targets.map(() => null);
+    const g = new Map<number, number>();
+    const heap = new Heap();
+    const sLen = this.elen[s.edge]!, sa = this.ea[s.edge]!, sb = this.eb[s.edge]!;
+    for (const [v, d] of [[sa, s.along], [sb, Math.max(0, sLen - s.along)]] as const) if (d < (g.get(v) ?? Infinity)) { g.set(v, d); heap.push(d, v); }
+    const done = new Set<number>();
+    while (heap.size) {
+      const v = heap.pop();
+      if (done.has(v)) continue; done.add(v);
+      const gv = g.get(v)!;
+      if (gv > maxM || done.size > 200_000) break;
+      for (const e of this.adj[v]!) {
+        const w = this.ea[e] === v ? this.eb[e]! : this.ea[e]!, nd = gv + this.elen[e]!;
+        if (nd < (g.get(w) ?? Infinity)) { g.set(w, nd); heap.push(nd, w); }
+      }
+    }
+    return targets.map((p) => {
+      const t = this.snap(p);
+      if (!t) return null;
+      const tLen = this.elen[t.edge]!;
+      let best = Math.min((done.has(this.ea[t.edge]!) ? g.get(this.ea[t.edge]!)! : Infinity) + t.along, (done.has(this.eb[t.edge]!) ? g.get(this.eb[t.edge]!)! : Infinity) + tLen - t.along);
+      if (t.edge === s.edge) best = Math.min(best, Math.abs(t.along - s.along));
+      const m = best + s.dist + t.dist;
+      return Number.isFinite(m) && m <= maxM + s.dist + t.dist ? m : null;
+    });
+  }
+
   /** El camino más corto a pie entre dos puntos, o null si no hay calles cerca o no se conectan. Los metros incluyen salir hasta la calle. */
   route(from: GeoPoint, to: GeoPoint): { meters: number; line: GeoPoint[] } | null {
     const ck = `${from.lon.toFixed(5)},${from.lat.toFixed(5)}>${to.lon.toFixed(5)},${to.lat.toFixed(5)}`;

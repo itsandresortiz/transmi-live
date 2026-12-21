@@ -51,6 +51,17 @@ describe("planificador de viajes", () => {
     expect(names).toEqual(["X1", "Z2"]);
     expect(best!.waitSeconds).toBeGreaterThan(0);
   });
+  it("elige la parada por la caminata real por las calles, no en línea recta", () => {
+    const o = at(1.6, 0.0003), d = at(8, 0.0003);
+    const first = (r: Itinerary[]) => (r[0]!.legs.find((l) => l.kind === "ride") as { board: { id: string } }).board.id;
+    expect(first(planTrip(world(), o, d, { nowMs: now }))).toBe("A2");
+    // A2 queda más cerca en línea recta pero al otro lado de algo (un caño, una avenida sin cruce): por las calles son 1.100 m
+    const streets = { metersFrom: (_f: unknown, ts: readonly { lon: number }[]) => ts.map((t) => (Math.abs(t.lon - (lon0 + 0.008)) < 1e-6 ? 1100 : Math.abs(t.lon - (lon0 + 0.004)) < 1e-6 ? 300 : null)) };
+    const r = planTrip(world(), o, d, { nowMs: now, streets });
+    expect(first(r)).toBe("A1");
+    expect(r[0]!.legs[0]).toMatchObject({ kind: "walk" });
+    expect((r[0]!.legs[0] as { meters: number }).meters).toBeGreaterThanOrEqual(299);
+  });
   it("no ofrece nada si no hay paradas cerca del origen", () => {
     expect(planTrip(world(), { name: "lejos", position: { lat: 5.5, lon: -74.5 } }, at(3), { nowMs: now })).toEqual([]);
   });

@@ -45,6 +45,17 @@ describe("caminar por las calles", () => {
     expect(r.meters).toBeLessThan(85);
   });
 
+  it("mide de una vez la caminata a varios puntos (igual que de a uno)", () => {
+    const ts = [P(300, 300), P(150, 120), P(110, 0), P(50000, 0)];
+    const many = net.metersFrom(P(0, 0), ts, 2000);
+    ts.forEach((t, i) => {
+      const one = net.route(P(0, 0), t);
+      if (!one) expect(many[i]).toBeNull();
+      else expect(many[i]!).toBeCloseTo(one.meters, 0);
+    });
+    expect(net.metersFrom(P(0, 0), [P(600, 600)], 300)[0]).toBeNull();          // más lejos que el máximo
+  });
+
   it("sin calles cerca no inventa nada", () => {
     expect(net.route(P(0, 0), P(50000, 0))).toBeNull();
   });

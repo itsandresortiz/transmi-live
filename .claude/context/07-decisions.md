@@ -234,6 +234,12 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - Descartado: «hacia adelante/atrás» (menos natural); decirlo en portales (plataformas mal ubicadas en el GTFS) o al cruzar al otro lado (depende de dónde esté el puente, que no se conoce).
 - Riesgo: si una estación tiene vagones mal ubicados en el GTFS, el lado sale al revés.
 
+## 2026-12-21 · Caminata real (calles) para elegir la parada en «Cómo llegar»
+- Contexto: se elegía la parada midiendo en línea recta; una estación al otro lado de la avenida salía «más cerca» que el portal.
+- Decisión: antes de planear se bajan las calles alrededor del origen y el destino (espera máx. ~1,2 s) y se mide a pie a todas las paradas cercanas en una sola búsqueda. Nunca se usa menos que la línea recta; si una parada no se alcanza por calles (interiores de portales mal unidos en OpenStreetMap) se usa la estimación de siempre.
+- Descartado: medir por calles también los trasbordos (son dentro de estaciones; ya tienen su regla y ahora lo aprendido); esperar siempre las calles (sin señal y sin copia el plan saldría tarde).
+- Costo: hasta ~1 s más la primera vez en una zona (luego quedan guardadas).
+
 ## 2026-12-21 · Aprender de los trasbordos con datos anónimos de todos
 - Contexto: el dueño pidió que la app aprenda de los viajes «con datos anónimos de todos».
 - Decisión: primer paso solo con trasbordos (segundos caminando y lado al salir), porque es lo que más falla y no tiene otra fuente. El teléfono calcula todo y envía 4 datos sin coordenadas ni hora; el servidor guarda solo el día (para borrar a los 90 días) y publica medianas; la app exige ≥5 datos y ≥75 % de acuerdo en el lado. Mismo permiso que compartir el bus (encendido por defecto, se apaga en Más) para no sumar otra pregunta.

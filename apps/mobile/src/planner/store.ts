@@ -1,6 +1,6 @@
 import { create } from "zustand";
-import { withStreets } from "./walk";
-import { type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode } from "@transmi/application";
+import { streetsAround, withStreets } from "./walk";
+import { type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode, type StreetMeters } from "@transmi/application";
 import type { SystemType } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs } from "@/clock";
@@ -19,14 +19,14 @@ export function nowMode(): "live" | "schedule" | "none" {
 }
 
 /** Calcula las opciones según cuándo viaja la persona. «Llegar a las…» busca la hora de salida que lo logra. */
-export function planFor(origin: PlanPlace, dest: PlanPlace, when: When, systems?: SystemType[]): Itinerary[] {
+export function planFor(origin: PlanPlace, dest: PlanPlace, when: When, systems?: SystemType[], streets?: StreetMeters): Itinerary[] {
   const now = nowMs();
   const isNow = when.mode === "now" || (when.mode === "depart" && when.at - now < 120_000);
-  if (isNow) { const m = nowMode(); return m === "none" ? [] : planTrip(transit, origin, dest, { systems, nowMs: now, scheduled: m === "schedule" }); }
-  if (when.mode === "depart") return planTrip(transit, origin, dest, { systems, nowMs: when.at, scheduled: true });
+  if (isNow) { const m = nowMode(); return m === "none" ? [] : planTrip(transit, origin, dest, { systems, streets, nowMs: now, scheduled: m === "schedule" }); }
+  if (when.mode === "depart") return planTrip(transit, origin, dest, { systems, streets, nowMs: when.at, scheduled: true });
   let depart = Math.max(now, when.at - 45 * 60_000), res: Itinerary[] = [];
   for (let i = 0; i < 3; i++) {
-    res = planTrip(transit, origin, dest, { systems, nowMs: depart, scheduled: depart - now > 120_000 });
+    res = planTrip(transit, origin, dest, { systems, streets, nowMs: depart, scheduled: depart - now > 120_000 });
     if (!res.length) break;
     const best = Math.min(...res.map((r) => r.arriveAt * 1000));
     const next = Math.max(now, depart + (when.at - best));
@@ -86,16 +86,17 @@ export const usePlanner = create<PlannerState>((set, get) => ({
     const origin: PlanPlace | null = s.origin ?? (me ? { name: "Mi ubicación", position: me } : null);
     if (!origin) { set({ busy: false, results: [] }); return; }
     // un instante después, para que se vea «Buscando…» antes de que el cálculo ocupe el hilo principal
-    setTimeout(() => {
+    // primero las calles alrededor del origen y el destino (como mucho ~1 s): con ellas se elige la parada a la que de verdad se camina menos
+    void streetsAround(origin.position, s.dest.position).then((streets) => setTimeout(() => {
       let raw: Itinerary[];
-      try { raw = planFor(origin, s.dest!, s.when, systemsFor(s.modes)); } catch { set({ results: [], busy: false }); return; }
+      try { raw = planFor(origin, s.dest!, s.when, systemsFor(s.modes), streets); } catch { set({ results: [], busy: false }); return; }
       // las caminatas, por las calles de verdad (si las calles tardan, primero en línea recta y luego se cambian)
       let shown: Itinerary[] | null = null;
       void withStreets(raw, 1500, (better) => { if (get().results === shown) set({ results: better }); }).then((results) => {
         shown = results;
         set((c) => ({ results, plannedAt: Date.now(), busy: false, sel: Math.min(c.sel, Math.max(0, results.length - 1)) }));
       });
-    }, 30);
+    }, 30));
   },
 }));
 
