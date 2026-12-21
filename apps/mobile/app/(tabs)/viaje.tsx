@@ -40,6 +40,10 @@ export default function Viaje() {
   useTransitVersion();
   const [editing, setEditing] = useState<Field | null>(null);
   const [text, setText] = useState("");
+  // al tocar un campo se ve lo que ya tenía (seleccionado: si escribes, lo reemplazas). Mientras no escribas nada se muestran «Recientes»,
+  // no resultados de búsqueda para ese nombre; antes se borraba todo al tocar y, sin escribir, volvía a aparecer
+  const [typed, setTyped] = useState(false);
+  const q = typed ? text.trim() : "";
   const [remote, setRemote] = useState<PlanPlace[]>([]);
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
@@ -47,23 +51,22 @@ export default function Viaje() {
   const tabFocused = useIsFocused();
   useEffect(() => { if (tabFocused) void tipOnce("plan", 600); }, [tabFocused]);
 
-  const local = useMemo(() => (text.trim().length >= 2 ? searchPlanPlaces(transit, text.trim(), 6) : []), [text]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const local = useMemo(() => (q.length >= 2 ? searchPlanPlaces(transit, q, 6) : []), [q]);   // eslint-disable-line react-hooks/exhaustive-deps
   // lugares oficiales de Bogotá (Catastro), buscados en el teléfono al instante y sin señal: centros comerciales, colegios, hospitales…
   const placeIx = usePlaceIndex();
   const [near, setNear] = useState<{ lat: number; lon: number } | null>(null);
   useEffect(() => { if (editing) void locateMe().then((m) => setNear(m ?? null)).catch(() => undefined); }, [editing]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const official = useMemo(() => (placeIx && text.trim().length >= 2 ? placeIx.search(text.trim(), near, 5).map((pl) => placeToPlan(transit, pl)) : []), [placeIx, text, near]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const official = useMemo(() => (placeIx && q.length >= 2 ? placeIx.search(q, near, 5).map((pl) => placeToPlan(transit, pl)) : []), [placeIx, q, near]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // direcciones y lugares (Photon / OpenStreetMap): cuando la persona deja de escribir un momento
   useEffect(() => {
     setRemote([]);
-    const q = text.trim();
     if (q.length < 3) { setBusy(false); return; }
     const id = ++seq.current, ctl = new AbortController();
     setBusy(true);
     const t = setTimeout(() => { void locateMe().then((me) => geocode(q, me, ctl.signal)).then((r) => { if (id === seq.current) setRemote(r); }).catch(() => undefined).finally(() => { if (id === seq.current) setBusy(false); }); }, 380);
     return () => { clearTimeout(t); ctl.abort(); };
-  }, [text]);
+  }, [q]);
 
   const saveAs = usePlanner((st) => st.saveAs);
   const saved = useSaved();
@@ -92,8 +95,10 @@ export default function Viaje() {
   // Al elegir un lugar el campo puede seguir con el cursor puesto: si la persona vuelve a escribir o borra ahí mismo,
   // no llega un «foco» nuevo, así que la búsqueda se reabre también con el primer cambio de texto.
   // Si la persona toca un campo y cierra el teclado sin escribir nada, vuelven las opciones del viaje (antes quedaba la pantalla vacía).
-  const leave = (f: Field) => () => { if (!text.trim() && !saveAs) setEditing((e) => (e === f ? null : e)); };
-  const typeIn = (f: Field) => (t: string) => { if (editing !== f) setEditing(f); setText(t); };
+  const leave = (f: Field) => () => { if (!q && !saveAs) setEditing((e) => (e === f ? null : e)); };
+  const typeIn = (f: Field) => (t: string) => { if (editing !== f) setEditing(f); setText(t); setTyped(true); };
+  const focus = (f: Field, current: string) => () => { setEditing(f); setText(current); setTyped(false); };
+  const clear = () => { setText(""); setTyped(true); };
 
   // la opción que se ve en el mapa
   const selected = !editing && p.dest ? sorted(p.results, p.sortBy)[p.sel] : undefined;
@@ -127,9 +132,9 @@ export default function Viaje() {
 
         <View style={styles.pad}>
           <Card style={styles.fields}>
-            <FieldRow dot="#3b82f6" label="Desde" value={p.origin?.name ?? "Mi ubicación"} active={editing === "origin"} text={text} onFocus={() => { setEditing("origin"); setText(""); }} onChange={typeIn("origin")} onBlur={leave("origin")} />
+            <FieldRow dot="#3b82f6" label="Desde" value={p.origin?.name ?? "Mi ubicación"} active={editing === "origin"} text={text} onFocus={focus("origin", p.origin?.name ?? "")} onClear={clear} onChange={typeIn("origin")} onBlur={leave("origin")} />
             <View style={[styles.sep, { backgroundColor: c.line }]} />
-            <FieldRow dot={c.accent} label="Hasta" value={p.dest?.name ?? ""} placeholder="¿A dónde vas?" active={editing === "dest"} text={text} onFocus={() => { setEditing("dest"); setText(""); }} onChange={typeIn("dest")} onBlur={leave("dest")} />
+            <FieldRow dot={c.accent} label="Hasta" value={p.dest?.name ?? ""} placeholder="¿A dónde vas?" active={editing === "dest"} text={text} onFocus={focus("dest", saveAs ? "" : p.dest?.name ?? "")} onClear={clear} onChange={typeIn("dest")} onBlur={leave("dest")} />
             <Tap onPress={() => void p.swap()} accessibilityRole="button" accessibilityLabel="Intercambiar origen y destino" style={[styles.swap, { backgroundColor: c.ink }]}>
               <SymbolView name="arrow.up.arrow.down" tintColor={c.onInk} size={16} />
             </Tap>
@@ -139,13 +144,13 @@ export default function Viaje() {
         {editing ? (
           <View style={styles.pad}>
             {editing === "origin" ? <Row symbol="location.fill" title="Mi ubicación" sub="Usar donde estoy ahora" onPress={useMe} /> : null}
-            {!text.trim() && recents.length ? <RecentPlaces places={recents} onPick={choose} /> : null}
+            {!q && recents.length ? <RecentPlaces places={recents} onPick={choose} /> : null}
             {local.map((r) => <Row key={`l${r.name}${r.position.lat}`} symbol={r.kind === "Portal" ? "building.2.fill" : r.kind === "Estación" ? "tram.fill" : "signpost.right.fill"} tint={r.kind === "Paradero" ? SYSTEM_COLOR.zonal : SYSTEM_COLOR.troncal} title={r.name} sub={r.detail} onPress={() => choose(r)} />)}
             {official.map((r) => <Row key={`o${r.name}${r.position.lat}`} symbol="mappin.circle.fill" tint={c.accent} title={r.name} sub={r.detail} onPress={() => choose(r)} />)}
             {remote.filter((r) => !official.some((o) => sameName(o.name, r.name))).map((r) => <Row key={`r${r.name}${r.position.lat}`} symbol="mappin.circle.fill" title={r.name.split(" · ")[0]!} sub={r.detail ?? `Dirección o lugar · ${r.name.split(" · ").slice(1).join(" · ") || "Bogotá"}`} onPress={() => choose(r)} />)}
             {busy ? <ActivityIndicator style={{ marginTop: space[3] }} /> : null}
-            {text.trim().length >= 3 && !busy && !remote.length && downText().offline ? <Text style={[type.caption, { color: c.muted, padding: space[3] }]}>Sin conexión: ahora solo se pueden buscar paradas y estaciones, no direcciones.</Text> : null}
-            {text.trim().length >= 3 && !busy && !local.length && !official.length && !remote.length ? <Text style={[type.body, { color: c.muted, padding: space[3] }]}>No encontramos «{text.trim()}». Prueba con una estación, una calle con número o un lugar conocido.</Text> : null}
+            {q.length >= 3 && !busy && !remote.length && downText().offline ? <Text style={[type.caption, { color: c.muted, padding: space[3] }]}>Sin conexión: ahora solo se pueden buscar paradas y estaciones, no direcciones.</Text> : null}
+            {q.length >= 3 && !busy && !local.length && !official.length && !remote.length ? <Text style={[type.body, { color: c.muted, padding: space[3] }]}>No encontramos «{q}». Prueba con una estación, una calle con número o un lugar conocido.</Text> : null}
           </View>
         ) : p.dest ? (
           <>
@@ -233,16 +238,23 @@ function PlanMap({ it, bottom }: { it: Itinerary | null; bottom: number }) {
   );
 }
 
-function FieldRow({ dot, label, value, placeholder, active, text, onFocus, onChange, onBlur }: { dot: string; label: string; value: string; placeholder?: string; active: boolean; text: string; onFocus(): void; onChange(t: string): void; onBlur(): void }) {
+function FieldRow({ dot, label, value, placeholder, active, text, onFocus, onClear, onChange, onBlur }: { dot: string; label: string; value: string; placeholder?: string; active: boolean; text: string; onFocus(): void; /** La X: borra lo escrito sin salir del campo. */ onClear(): void; onChange(t: string): void; onBlur(): void }) {
   const c = useColors();
   return (
     <View style={styles.field}>
       <View style={[styles.fdot, { backgroundColor: dot }]} />
       <View style={{ flex: 1 }}>
         <Text style={[type.caption, { color: c.muted }]}>{label}</Text>
-        <TextInput selectionColor={c.accent} cursorColor={c.accent} underlineColorAndroid="transparent" accessibilityLabel={label} value={active ? text : value} placeholder={placeholder} placeholderTextColor={c.muted} onFocus={onFocus} onBlur={onBlur} onChangeText={onChange}
-          autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" style={[type.headline, { color: c.text, paddingVertical: 2, marginRight: 44 }]} />
+        <TextInput selectionColor={c.accent} cursorColor={c.accent} underlineColorAndroid="transparent" accessibilityLabel={label} value={active ? text : value} placeholder={active ? "Escribe un lugar, estación o dirección" : placeholder} placeholderTextColor={c.muted} onFocus={onFocus} onBlur={onBlur} onChangeText={onChange}
+          selectTextOnFocus autoCorrect={false} returnKeyType="search" style={[type.headline, { color: c.text, paddingVertical: 2 }]} />
       </View>
+      {/* X propia (la del sistema solo existe en iPhone y no se veía junto al botón de intercambiar) */}
+      {active && text ? (
+        <Tap onPress={onClear} haptic={false} accessibilityRole="button" accessibilityLabel={`Borrar ${label.toLowerCase()}`} style={styles.clearX}>
+          <SymbolView name="xmark.circle.fill" tintColor={c.muted} size={18} />
+        </Tap>
+      ) : null}
+      <View style={{ width: 44 }} />
     </View>
   );
 }
@@ -467,6 +479,7 @@ const styles = StyleSheet.create({
   field: { flexDirection: "row", alignItems: "center", gap: space[3], paddingHorizontal: space[4], paddingVertical: space[2] },
   fdot: { width: 12, height: 12, borderRadius: 6 },
   sep: { height: StyleSheet.hairlineWidth, marginLeft: space[10] },
+  clearX: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   swap: { position: "absolute", right: space[3], top: "50%", marginTop: -20, width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   recentHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space[2] },
   sugg: { flexDirection: "row", alignItems: "center", gap: space[3], paddingVertical: space[3] },
