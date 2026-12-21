@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { streetsAround, withStreets } from "./walk";
-import { type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode, type StreetMeters } from "@transmi/application";
+import { type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, alreadyThere, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode, type StreetMeters } from "@transmi/application";
 import type { SystemType } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs } from "@/clock";
@@ -47,6 +47,8 @@ interface PlannerState {
   plannedAt: number;
   sel: number;
   busy: boolean;
+  /** El destino es donde ya estás (no hay viaje que mostrar). */
+  here: boolean;
   /** Si es «home» o «work», el próximo lugar que se elija como destino se guarda como casa o trabajo. */
   saveAs: "home" | "work" | null;
   setSaveAs(s: "home" | "work" | null): void;
@@ -62,8 +64,9 @@ interface PlannerState {
   plan(): Promise<void>;
 }
 
+let planSeq = 0;
 export const usePlanner = create<PlannerState>((set, get) => ({
-  origin: null, dest: null, when: { mode: "now" }, sortBy: "mejor", results: null, plannedAt: 0, sel: 0, busy: false, saveAs: null,
+  origin: null, dest: null, when: { mode: "now" }, sortBy: "mejor", results: null, plannedAt: 0, sel: 0, busy: false, here: false, saveAs: null,
   setSaveAs: (saveAs) => set({ saveAs }),
   setDest: (dest) => { set({ dest, results: null, sel: 0 }); void get().plan(); },
   setOrigin: (origin) => { set({ origin, results: null, sel: 0 }); void get().plan(); },
@@ -79,20 +82,27 @@ export const usePlanner = create<PlannerState>((set, get) => ({
     void get().plan();
   },
   plan: async () => {
+    // cada búsqueda lleva su número: si mientras tanto empezó otra (se cambió el destino, la hora…), su resultado se descarta. Antes, si
+    // la ubicación tardaba, el resultado viejo podía llegar después y reemplazar al nuevo
+    const id = ++planSeq, stale = () => id !== planSeq;
     const s = get();
-    if (!s.dest) { set({ results: null, busy: false }); return; }
-    set({ busy: true });
+    if (!s.dest) { set({ results: null, busy: false, here: false }); return; }
+    set({ busy: true, here: false });
     const me = s.origin ? null : await locateMe();
+    if (stale()) return;
     const origin: PlanPlace | null = s.origin ?? (me ? { name: "Mi ubicación", position: me } : null);
     if (!origin) { set({ busy: false, results: [] }); return; }
+    if (alreadyThere(origin, s.dest)) { set({ busy: false, results: [], here: true, plannedAt: Date.now() }); return; }
     // un instante después, para que se vea «Buscando…» antes de que el cálculo ocupe el hilo principal
     // primero las calles alrededor del origen y el destino (como mucho ~1 s): con ellas se elige la parada a la que de verdad se camina menos
     void streetsAround(origin.position, s.dest.position).then((streets) => setTimeout(() => {
+      if (stale()) return;
       let raw: Itinerary[];
-      try { raw = planFor(origin, s.dest!, s.when, systemsFor(s.modes), streets); } catch { set({ results: [], busy: false }); return; }
+      try { raw = planFor(origin, s.dest!, s.when, systemsFor(s.modes), streets); } catch { if (!stale()) set({ results: [], busy: false }); return; }
       // las caminatas, por las calles de verdad (si las calles tardan, primero en línea recta y luego se cambian)
       let shown: Itinerary[] | null = null;
-      void withStreets(raw, 1500, (better) => { if (get().results === shown) set({ results: better }); }).then((results) => {
+      void withStreets(raw, 1500, (better) => { if (!stale() && get().results === shown) set({ results: better }); }).then((results) => {
+        if (stale()) return;
         shown = results;
         set((c) => ({ results, plannedAt: Date.now(), busy: false, sel: Math.min(c.sel, Math.max(0, results.length - 1)) }));
       });

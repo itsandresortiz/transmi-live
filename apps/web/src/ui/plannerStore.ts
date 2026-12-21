@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { streetsAround, withStreets } from "../walk";
-import { pushRecent, rememberable, samePlace, RECENTS_MAX, type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode, type StreetMeters } from "@transmi/application";
+import { pushRecent, rememberable, samePlace, RECENTS_MAX, type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, alreadyThere, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode, type StreetMeters } from "@transmi/application";
 import type { SystemType } from "@transmi/domain";
 import { transit } from "../composition-root";
 import { safeStorage } from "../storage";
@@ -41,7 +41,11 @@ interface PlannerState {
   /** Origen elegido; `null` + `originMe` = «Mi ubicación». */
   origin: PlanPlace | null; originMe: boolean; dest: PlanPlace | null;
   editing: Field | null; text: Record<Field, string>;
-  results: Itinerary[] | null; sel: number; busy: boolean; computedAt: number; error: string | null;
+  results: Itinerary[] | null; sel: number; busy: boolean;
+  /** El destino es donde ya estás (no hay viaje que mostrar). */
+  here: boolean;
+  /** Si la persona ya escribió algo en el campo que está editando (si no, se ven «Recientes», no resultados para el nombre que tenía). */
+  typed: boolean; computedAt: number; error: string | null;
   /** Se está esperando un toque en el mapa para este campo. */
   picking: Field | null;
   sortBy: SortBy;
@@ -49,7 +53,8 @@ interface PlannerState {
   clearRecents(): void;
   setSort(s: SortBy): void;
   setPlace(f: Field, p: PlanPlace | "me"): void;
-  setEditing(f: Field | null): void;
+  /** `current`: lo que ya tenía el campo (se muestra seleccionado; si se escribe, se reemplaza). */
+  setEditing(f: Field | null, current?: string): void;
   setText(f: Field, t: string): void;
   setPicking(f: Field | null): void;
   swap(): void;
@@ -59,9 +64,10 @@ interface PlannerState {
 }
 
 
+let planSeq = 0;
 export const usePlanner = create<PlannerState>((set, get) => ({
   origin: null, originMe: true, dest: null, editing: null, text: { origin: "", dest: "" },
-  results: null, sel: 0, busy: false, computedAt: 0, error: null, picking: null, sortBy: "mejor", recents: loadRecents(), when: { mode: "now" }, modes: ALL_MODES,
+  results: null, sel: 0, busy: false, here: false, typed: false, computedAt: 0, error: null, picking: null, sortBy: "mejor", recents: loadRecents(), when: { mode: "now" }, modes: ALL_MODES,
   toggleMode: (k) => { set((c) => ({ modes: toggleMode(c.modes, k), results: null, sel: 0 })); get().plan(); },
   setWhen: (when) => { set({ when, results: null, sel: 0 }); get().plan(); },
   setSort: (sortBy) => set({ sortBy, sel: 0 }),
@@ -81,9 +87,9 @@ export const usePlanner = create<PlannerState>((set, get) => ({
     set((s) => ({ editing: null, text: { ...s.text, [f]: "" }, picking: null, results: null, sel: 0, error: null }));
     get().plan();
   },
-  setEditing: (editing) => set({ editing }),
+  setEditing: (editing, current) => set((s) => ({ editing, typed: false, text: editing && current !== undefined ? { ...s.text, [editing]: current } : s.text })),
   // también reabre la búsqueda: tras elegir un lugar el campo puede seguir con el cursor y no llega un «foco» nuevo
-  setText: (f, t) => set((s) => ({ editing: f, text: { ...s.text, [f]: t } })),
+  setText: (f, t) => set((s) => ({ editing: f, typed: true, text: { ...s.text, [f]: t } })),
   setPicking: (picking) => set({ picking, editing: null }),
   swap: () => {
     const s = get(), me = useLocation.getState().me;
@@ -96,19 +102,24 @@ export const usePlanner = create<PlannerState>((set, get) => ({
   reset: () => set({ when: { mode: "now" }, origin: null, originMe: true, dest: null, editing: null, results: null, sel: 0, picking: null, error: null, text: { origin: "", dest: "" } }),
 
   plan: () => {
+    // cada búsqueda lleva su número: si mientras tanto empezó otra, su resultado se descarta (uno viejo no reemplaza al nuevo)
+    const id = ++planSeq, stale = () => id !== planSeq;
     const s = get(), me = useLocation.getState().me;
     const origin: PlanPlace | null = s.originMe ? (me ? { name: "Mi ubicación", position: me } : null) : s.origin;
-    if (!origin || !s.dest) { set({ results: null, busy: false }); return; }
-    set({ busy: true, error: null });
+    if (!origin || !s.dest) { set({ results: null, busy: false, here: false }); return; }
+    if (alreadyThere(origin, s.dest)) { set({ results: [], busy: false, here: true, error: null, computedAt: Date.now() }); return; }
+    set({ busy: true, error: null, here: false });
     // un instante después, para que se vea «Buscando…» antes de que el cálculo ocupe el hilo principal
     // primero las calles alrededor del origen y el destino (como mucho ~1 s): con ellas se elige la parada a la que de verdad se camina menos
     void streetsAround(origin.position, s.dest.position).then((streets) => setTimeout(() => {
+      if (stale()) return;
       let raw: Itinerary[];
       try { raw = planFor(origin, s.dest!, s.when, systemsFor(s.modes), streets); }
-      catch (e) { set({ busy: false, results: [], error: e instanceof Error ? e.message : "No pudimos calcular el viaje" }); return; }
+      catch (e) { if (stale()) return; set({ busy: false, results: [], error: e instanceof Error ? e.message : "No pudimos calcular el viaje" }); return; }
       // las caminatas, por las calles de verdad (si las calles tardan, primero en línea recta y luego se cambian)
       let shown: Itinerary[] | null = null;
-      void withStreets(raw, 1500, (better) => { if (get().results === shown) set({ results: better }); }).then((results) => {
+      void withStreets(raw, 1500, (better) => { if (!stale() && get().results === shown) set({ results: better }); }).then((results) => {
+        if (stale()) return;
         shown = results;
         set((c) => ({ results, busy: false, computedAt: Date.now(), sel: Math.min(c.sel, Math.max(0, results.length - 1)) }));
       });

@@ -234,6 +234,11 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - Descartado: «hacia adelante/atrás» (menos natural); decirlo en portales (plataformas mal ubicadas en el GTFS) o al cruzar al otro lado (depende de dónde esté el puente, que no se conoce).
 - Riesgo: si una estación tiene vagones mal ubicados en el GTFS, el lado sale al revés.
 
+## 2026-12-21 · Brújula del trasbordo: flecha solo si el GPS es confiable
+- **Contexto**: idea del dueño: al bajarte, una flecha hacia el vagón del siguiente bus, como el haz de tu punto en el mapa.
+- **Decisión**: la flecha sale solo en trasbordos (no en el primer bus), con la distancia, y se esconde si la precisión del GPS es peor que 30 m o que la distancia al vagón (dentro de las estaciones el GPS falla); la ubicación fina y la brújula se piden solo mientras se ve ese paso.
+- **Descartado**: mostrarla siempre (con el GPS bajo techo apuntaría al lado equivocado: peor que no mostrar nada) y ponerla en la web (Safari pide permiso aparte para la brújula y casi nadie sigue un viaje en la web).
+
 ## 2026-12-21 · El 3D se apaga solo al alejarse (no un botón que haya que apagar)
 - **Contexto**: el dueño pidió que el 3D «aparezca hasta el acercamiento donde justo los buses se vuelven 3D». El botón ya salía solo de cerca, pero si el 3D quedaba encendido y se alejaba el mapa, todo seguía inclinado con buses planos.
 - **Decisión**: el 3D es una preferencia que se recuerda; lo que se ve depende del acercamiento (`deep3d`: entra a 16,5 y sale por debajo de 16, para que no parpadee). Al alejarse, el mapa se endereza solo; al acercarse, se vuelve a inclinar. El cambio se aplica al terminar el gesto (en la web en `moveend`; en la app `onRegionDidChange`), no en medio del pellizco.

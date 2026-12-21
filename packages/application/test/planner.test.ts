@@ -152,3 +152,15 @@ describe("dónde se hace el trasbordo", () => {
     expect(t[0]).toMatchObject({ station: "C72", boardStation: "C72b", fromRoute: "H15", toRoute: "8", meters: 200, seconds: 160, legIndex: 2 });
   });
 });
+
+describe("alreadyThere", () => {
+  it("el mismo punto, a pocos metros o la misma estación es «ya estás aquí»; dos lugares distintos no", async () => {
+    const { alreadyThere } = await import("../src/planner");
+    const a = { name: "A", position: { lat: 4.65, lon: -74.06 } };
+    expect(alreadyThere(a, a)).toBe(true);
+    expect(alreadyThere(a, { name: "B", position: { lat: 4.6505, lon: -74.06 } })).toBe(true);        // ~55 m
+    expect(alreadyThere(a, { name: "C", position: { lat: 4.652, lon: -74.06 } })).toBe(false);        // ~220 m
+    const st = { name: "Estación", position: { lat: 4.66, lon: -74.06 }, stopIds: ["1", "2"] };
+    expect(alreadyThere({ name: "Vagón 2", position: { lat: 4.6614, lon: -74.06 }, stopIds: ["2"] }, st)).toBe(true);
+  });
+});

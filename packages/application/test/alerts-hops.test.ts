@@ -203,3 +203,15 @@ describe("semáforos en su sitio", () => {
     expect(pts[2]).toMatchObject({ lon: -74.1, label: "AK 7 X CL 1", tm: false });
   });
 });
+
+describe("avisos que vencen sin que llegue un archivo nuevo", () => {
+  it("con el siguiente lote de buses, el aviso vencido deja de salir", () => {
+    const s = world(), now = Date.UTC(2026, 11, 21, 15, 0);
+    s.applyAlerts([{ id: 1, headline: "OBRA", description: "", effect: "detour", routeIds: [], stopIds: [], endsAt: now / 1000 + 120 }], now);
+    expect(s.alerts.length).toBe(1);
+    s.applyPositions([], now + 60_000);
+    expect(s.alerts.length).toBe(1);
+    s.applyPositions([], now + 5 * 60_000);
+    expect(s.alerts.length).toBe(0);
+  });
+});

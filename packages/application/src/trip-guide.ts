@@ -311,3 +311,29 @@ export function rideAhead(shape: RouteShape, fromIndex: number, from: GeoPoint, 
     points: [{ kind: "dest", leg: 0, position: alight.position, name: `Te bajas: ${alight.name}` }],
   };
 }
+
+/** La brújula del trasbordo (idea del dueño, 2026-12-21): al bajarte, una flecha que apunta hacia el vagón o paradero donde tomas el
+ *  siguiente bus, girada según hacia dónde mira el teléfono. Solo cuando de verdad hay que ir a otro lado: en un trasbordo (caminando o
+ *  esperando el siguiente bus tras bajarte de otro). En el primer bus del viaje no: ahí el mapa ya te lleva. */
+export function compassTarget(it: Itinerary, s: GuideState): StopRef | null {
+  const l = it.legs[s.leg], prev = it.legs[s.leg - 1], next = it.legs[s.leg + 1];
+  if (!l || s.phase === "done") return null;
+  if (l.kind === "walk" && prev?.kind === "ride" && next?.kind === "ride") return next.board;
+  if (l.kind === "ride" && s.phase === "wait" && (prev?.kind === "ride" || (prev?.kind === "walk" && it.legs[s.leg - 2]?.kind === "ride"))) return l.board;
+  return null;
+}
+
+/** Hacia dónde girar la flecha (grados en el sentido del reloj desde el frente del teléfono) y a cuántos metros está el punto.
+ *  `heading`: hacia dónde mira el teléfono (0 = norte). */
+export function compassArrow(here: GeoPoint, target: GeoPoint, heading: number): { deg: number; meters: number } {
+  const k = Math.cos((here.lat * Math.PI) / 180);
+  const bearing = (Math.atan2((target.lon - here.lon) * k, target.lat - here.lat) * 180) / Math.PI;
+  return { deg: (((bearing - heading) % 360) + 540) % 360 - 180, meters: hav(here, target) };
+}
+
+/** ¿Vale la pena mostrar la flecha? Con el GPS dentro de una estación (techos, multitud) el error puede ser de 20–30 m: si el punto está
+ *  más cerca que el error, la flecha mentiría. Tampoco muy lejos (ya no es un trasbordo a pie). */
+export function compassUseful(meters: number, accuracy: number | null | undefined): boolean {
+  const acc = accuracy ?? 99;
+  return acc <= 30 && meters >= Math.max(10, acc * 1.2) && meters <= 400;
+}

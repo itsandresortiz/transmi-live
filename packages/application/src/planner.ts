@@ -706,6 +706,15 @@ function boardNearer(state: TransitState, ix: Index, legs: Leg[], fr: { pat: Pat
 }
 
 /** Planifica un viaje desde `origin` hasta `dest`, saliendo ahora. Devuelve de 0 a `limit` opciones ordenadas por llegada. */
+/** A menos de esto, el destino es donde ya estás: no hay viaje que mostrar (antes salía «A pie 0 m»). */
+export const ALREADY_THERE_M = 80;
+/** ¿El destino es el mismo lugar que el origen? A menos de `ALREADY_THERE_M`, o la misma estación (comparten vagones). */
+export function alreadyThere(origin: PlanPlace, dest: PlanPlace): boolean {
+  if (hav(origin.position, dest.position) < ALREADY_THERE_M) return true;
+  const a = new Set(origin.stopIds ?? []);
+  return !!dest.stopIds?.some((id) => a.has(id));
+}
+
 export function planTrip(state: TransitState, origin: PlanPlace, dest: PlanPlace, opts: PlanOptions = {}): Itinerary[] {
   const list = planTripStations(state, origin, dest, opts);
   // si alguna opción te saca de TransMilenio a la calle a mitad del viaje (pagas otro pasaje), se busca también la mejor sin salir: la

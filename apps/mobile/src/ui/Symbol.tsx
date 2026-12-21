@@ -9,7 +9,7 @@ export type { SFSymbol };
  *  En iOS esto es exactamente `SymbolView` de expo-symbols, sin cambios. */
 type IonName = ComponentProps<typeof Ionicons>["name"];
 const ANDROID: Record<string, IonName> = {
-  "arrow.down.circle.fill": "arrow-down-circle", "arrow.right": "arrow-forward", "arrow.triangle.2.circlepath": "refresh",
+  "arrow.down.circle.fill": "arrow-down-circle", "arrow.right": "arrow-forward", "arrow.up": "arrow-up", "arrow.triangle.2.circlepath": "refresh",
   "arrow.triangle.turn.up.right.diamond": "arrow-redo", "arrow.triangle.turn.up.right.diamond.fill": "arrow-redo",
   "arrow.up.arrow.down": "swap-vertical", "arrow.triangle.swap": "swap-horizontal", "arrow.up.left.and.arrow.down.right": "expand", "arrow.up.right": "open-outline",
   bell: "notifications-outline", "bell.fill": "notifications", "bell.badge.fill": "notifications", "bell.slash": "notifications-off",

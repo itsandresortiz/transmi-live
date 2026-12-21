@@ -350,6 +350,17 @@ function Results() {
 
   // avisos de la parada a la que vas (p. ej. una estación que funciona en un solo sentido): explican un camino raro
   const notices = useMemo(() => destinationNotices(transit, p.dest, p.results), [p.dest, p.results]);
+  if (p.here && p.dest) return (
+    <View style={styles.pad}>
+      <Card style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
+        <SymbolView name="checkmark.circle.fill" tintColor={c.accent} size={28} />
+        <View style={{ flex: 1 }}>
+          <Text style={[type.headline, { color: c.text }]}>Ya estás aquí</Text>
+          <Text style={[type.body, { color: c.muted }]}>{p.dest.name.split(" · ")[0]} queda a pocos pasos de donde sales. Elige otro destino o cambia el punto de partida.</Text>
+        </View>
+      </Card>
+    </View>
+  );
   if (p.busy && !p.results) return <View style={styles.pad}><Card><Text style={[type.headline, { color: c.text }]}>Buscando cómo llegar…</Text><Text style={[type.body, { color: c.muted }]}>Combinando rutas y buses que van en vivo.</Text></Card></View>;
   if (!p.results) return null;
   if (!list.length) return (

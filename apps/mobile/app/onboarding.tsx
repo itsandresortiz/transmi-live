@@ -1,4 +1,5 @@
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect } from "react";
+import { BackHandler, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SymbolView, type SFSymbol } from "@/ui/Symbol";
@@ -27,6 +28,11 @@ export default function Onboarding() {
     router.dismiss();
     if (askLocation) void locateMe();
   };
+  // Android: el botón atrás cerraba la bienvenida sin guardarla y volvía a salir en cada apertura; ahora es como «Ahora no»
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => { void done(false); return true; });
+    return () => sub.remove();
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View style={[styles.screen, { backgroundColor: c.bg }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: space[4] }} showsVerticalScrollIndicator={false}>

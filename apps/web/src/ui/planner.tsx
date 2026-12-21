@@ -85,12 +85,14 @@ export function PlannerView({ th, act }: { th: MapTheme; act: Actions }) {
 function PlaceInput({ field, label, placeholder }: { field: Field; label: string; placeholder: string }) {
   const { editing, text, setEditing, setText } = usePlanner();
   const active = editing === field;
+  // al tocar se ve lo que ya tenía, seleccionado (escribir lo reemplaza); antes se vaciaba y, sin escribir, volvía a aparecer
+  const keep = field === "origin" && label === "Mi ubicación" ? "" : label;
   return (
     <label className={`pin${active ? " on" : ""}`}>
       <input
         type="search" enterKeyHint="search" autoComplete="off" spellCheck={false} aria-label={field === "origin" ? "Desde" : "Hasta"}
         placeholder={placeholder} value={active ? text[field] : label}
-        onFocus={(e) => { setEditing(field); e.currentTarget.select(); }}
+        onFocus={(e) => { if (active) return; const el = e.currentTarget; setEditing(field, keep); requestAnimationFrame(() => el.select()); }}
         onChange={(e) => setText(field, e.target.value)}
       />
     </label>
@@ -144,11 +146,12 @@ function SavePlace() {
 /* ---------- sugerencias ---------- */
 
 function Suggestions({ field }: { field: Field }) {
-  const { text, recents, setPlace, setEditing, setPicking } = usePlanner();
+  const { text, typed, recents, setPlace, setEditing, setPicking } = usePlanner();
   const me = useLocation((l) => l.me);
   const favStops = useFavs((f) => f.stops);
   const saved = usePlaces();
-  const q = useDeferredValue(text[field].trim());
+  // mientras no se escriba (el campo muestra lo que tenía), se ven «Recientes» y no resultados para ese nombre
+  const q = useDeferredValue(typed ? text[field].trim() : "");
   const local = useMemo(() => (q.length >= 2 ? searchPlanPlaces(transit, q, 6) : []), [q]);
   // lugares oficiales de Bogotá (Catastro), buscados aquí mismo y al instante: centros comerciales, colegios, hospitales, parques…
   const placeIx = usePlaceIndex();
@@ -211,7 +214,7 @@ async function shareTrip() {
 }
 
 function Results({ th, act }: { th: MapTheme; act: Actions }) {
-  const { results, sel, busy, origin, originMe, dest, error, select, plan, sortBy, computedAt, when } = usePlanner();
+  const { results, sel, busy, origin, originMe, dest, error, select, plan, sortBy, computedAt, when, here } = usePlanner();
   const me = useLocation((l) => l.me);
   const now = useNow();
   if (!dest) return (
@@ -225,6 +228,7 @@ function Results({ th, act }: { th: MapTheme; act: Actions }) {
   if (busy && !results) return <div className="empty"><Directions /><b>Buscando cómo llegar…</b>Combinando rutas y buses que van en vivo.</div>;
   if (error) return <div className="empty"><Directions /><b>No pudimos calcular el viaje</b>{error}<button className="btn" style={{ marginTop: 12 }} onClick={() => plan()}>Reintentar</button></div>;
   if (!results) return null;
+  if (here && dest) return <div className="empty"><Directions /><b>Ya estás aquí</b>{dest.name.split(" · ")[0]} queda a pocos pasos de donde sales. Elige otro destino o cambia el punto de partida.</div>;
   if (!results.length) return <NoResults />;
   const list = sortedResults(results, sortBy);
   const age = Math.max(0, Math.round((now - computedAt) / 1000));

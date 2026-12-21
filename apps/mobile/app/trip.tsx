@@ -3,7 +3,7 @@ import { Alert, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "@/ui/Symbol";
-import { type TransferPoint, boardingNow, hav, guideNow, guideSteps, legProgress, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
+import { type TransferPoint, boardingNow, compassTarget, hav, guideNow, guideSteps, legProgress, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
 import * as Location from "expo-location";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeInDown, ZoomIn } from "react-native-reanimated";
@@ -23,6 +23,7 @@ import { SYSTEM_COLOR, radius, space, type, useColors } from "@/ui/theme";
 import { Eta } from "@/ui/Eta";
 import { TripRide } from "@/ui/TripRide";
 import { NextBus } from "@/ui/NextBus";
+import { WagonCompass } from "@/ui/WagonCompass";
 
 /** El viaje que estás siguiendo, paso a paso: qué hacer ahora, qué sigue y a qué hora llegas. Los avisos salen aunque cierres esta ventana. */
 export default function Trip() {
@@ -113,6 +114,7 @@ export default function Trip() {
     return t && s.kind === "walk" ? { ...s, title: transferTitle(t), detail: transferDetail(t) } : s;
   });
   const nowDo = guideNow(it, guide, placeText);
+  const compass = compassTarget(it, guide);
   const mapH = Math.round(Math.min(300, height * 0.3));
   const leg = it.legs[guide.leg];
   // hora que más importa en este momento: cuándo llega el bus (esperando) o cuándo te bajas (a bordo)
@@ -215,6 +217,8 @@ export default function Trip() {
               </View>
             ) : null}
             <Text style={[type.body, { color: c.muted }]}>{nowDo.body}</Text>
+            {/* en un trasbordo: flecha hacia el vagón o paradero del siguiente bus, con la brújula del teléfono */}
+            {compass ? <WagonCompass target={compass} label={`Hacia ${placeText(compass)}`} /> : null}
             {busId && !askBoard ? <Tap onPress={() => { useMapFocus.getState().set({ followBusId: busId }); router.back(); router.navigate("/mapa"); }} accessibilityRole="button" accessibilityLabel="Ver este bus en el mapa" style={styles.link}>
               <SymbolView name="location.fill" tintColor={c.accent} size={13} /><Text style={[type.caption, { color: c.accent, fontSize: 14, fontWeight: "600" }]}>Ver el bus en el mapa</Text>
             </Tap> : null}

@@ -256,6 +256,7 @@ export class TransitState {
     const times = reports.map((r) => r.reportedAt).sort((a, b) => a - b), mid = times[times.length >> 1] ?? 0;
     for (const t of times) if (t > latest && t <= mid + 600) latest = t;
     if (latest) this.lastBatchAt = latest;
+    this.refreshAlerts(nowMs);
     this.resolveSystems();
     this.travelTimes.observe(this);
     this.touch();
@@ -266,9 +267,21 @@ export class TransitState {
     this.touch();
   }
 
+  private alertsCheckedAt = 0;
+  /** Los avisos se filtran por vigencia al llegar; si TransMilenio no vuelve a mandar su archivo, uno vencido seguía saliendo (y uno que
+   *  empezaba más tarde no salía). Con cada lote de buses, como mucho una vez por minuto, se vuelve a mirar cuáles valen ahora. */
+  refreshAlerts(nowMs: number = Date.now()): void {
+    if (nowMs - this.alertsCheckedAt < 60_000) return;
+    this.alertsCheckedAt = nowMs;
+    const t = nowMs / 1000;
+    const active = this.network.notices.filter((a) => isAlertActive(a, t)).length + this.feedAlerts.filter((a) => isAlertActive(a, t)).length;
+    if (active !== this.alerts.length || this.alerts.some((a) => !isAlertActive(a, t))) this.applyAlerts(this.feedAlerts, nowMs);
+  }
+
   applyAlerts(alerts: readonly ServiceAlert[], nowMs: number = Date.now()): void {
     // solo los avisos vigentes: los vencidos (o que aún no empiezan) no le sirven a nadie
     this.feedAlerts = alerts;
+    this.alertsCheckedAt = nowMs;
     this.alerts = [...this.network.notices, ...alerts].filter((a) => isAlertActive(a, nowMs / 1000));
     this.alertsByRoute = new Map();
     this.alertsByStop = new Map();
