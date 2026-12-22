@@ -1,4 +1,4 @@
-// GENERADO por tools/edge-core.ts: no editar a mano. huella adc2bf8720a60756
+// GENERADO por tools/edge-core.ts: no editar a mano. huella 238e363191cfcda4
 // packages/domain/src/shared/geo.ts
 var METERS_PER_WORLD_UNIT = 40075016686e-3 * Math.cos(4.65 * Math.PI / 180);
 function toWorld(p) {
@@ -21,6 +21,9 @@ function bearingDegrees(from, to) {
 }
 
 // packages/domain/src/transit/system.ts
+function isYellowZonal(system, codes) {
+  return system === "zonal" && codes.some((c) => /^C\d{3}$/.test(c));
+}
 var strip = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 function classifyRoute(r) {
   const sn = r.shortName.trim().toUpperCase();
@@ -40,6 +43,17 @@ function inferSystemFromReport(r) {
   if ((r.tripId ?? "").startsWith("TTBD")) return "troncal";
   if (/^Z\d/.test(r.label ?? r.id ?? "")) return "zonal";
   return "otro";
+}
+
+// packages/domain/src/transit/route.ts
+var CODE = /^([A-Z]{1,3}\d{1,4}[A-Z]?)\s+\S/;
+function routeCodes(r) {
+  const out = [];
+  for (const side of r.longName.split("||")) {
+    const m = CODE.exec(side.trim());
+    if (m && !out.includes(m[1])) out.push(m[1]);
+  }
+  return out.length ? out : [r.shortName];
 }
 
 // packages/domain/src/transit/stop.ts
@@ -101,6 +115,8 @@ var Vehicle = class {
   velocity = null;
   /** Sistema de transporte, resuelto por la aplicación a partir de la ruta o del propio reporte. */
   system = "otro";
+  /** Va pintado de amarillo (zonal de las rutas C): se dibuja así en el mapa. */
+  yellow = false;
   lastSeenMs;
   history = [];
   constructor(r, nowMs) {
@@ -224,6 +240,14 @@ var Fleet = class {
 };
 
 // packages/domain/src/transit/network.ts
+var LEARN_MIN = 5;
+var LEARN_AGREE = 0.75;
+function learnedTransferOf(x) {
+  const seconds = x.n >= LEARN_MIN && x.w != null && x.w >= 5 && x.w <= 900 ? Math.round(x.w) : void 0;
+  const votes = x.r + x.l;
+  const turn = votes >= LEARN_MIN ? x.r / votes >= LEARN_AGREE ? "right" : x.l / votes >= LEARN_AGREE ? "left" : void 0 : void 0;
+  return seconds != null || turn ? { ...seconds != null ? { seconds } : {}, ...turn ? { turn } : {} } : null;
+}
 var TransitNetwork = class {
   routes = /* @__PURE__ */ new Map();
   stops = /* @__PURE__ */ new Map();
@@ -232,6 +256,11 @@ var TransitNetwork = class {
   shapes = /* @__PURE__ */ new Map();
   /** Avisos que trae la red misma (cierres temporales de vagones anunciados por TransMilenio que no vienen en sus avisos en vivo). */
   notices = [];
+  /** Plataformas que se corrigieron de sitio (ver `STOP_POSITIONS`): parada → dónde la tenía el GTFS. Los buses que esperan en ellas
+   *  reportan ese punto viejo (TransMilenio los pone justo en la parada), así que se dibujan en el nuevo. */
+  movedStops = /* @__PURE__ */ new Map();
+  /** Trasbordos aprendidos de viajes reales, por «paradaDondeTeBajas>paradaDondeTeSubes». */
+  learnedTransfers = /* @__PURE__ */ new Map();
   get isLoaded() {
     return this.routes.size > 0 && !this.hasOnlyProvisional();
   }
@@ -668,13 +697,18 @@ var SharedRides = class {
     return out;
   }
 };
+function pathHeading(path, s) {
+  const L = path.length, a = Math.max(0, Math.min(s, L - 15)), b = Math.min(L, a + 15);
+  if (b <= a) return 0;
+  return bearingDegrees(path.pointAt(a), path.pointAt(b));
+}
 function sharedPosition(state, r, nowSec) {
   const shape = state.network.shapes.get(r.routeId)?.[r.shape];
   const ss = shape ? shapeStops(state, shape) : null;
   if (!ss) return null;
   const s = Math.min(ss.path.length, r.meters + speedOf(r) * Math.min(AHEAD_MAX_S, Math.max(0, nowSec - r.at)));
-  const here = ss.path.pointAt(s), ahead = ss.path.pointAt(Math.min(ss.path.length, s + 15)), g = toGeo(here);
-  return { lat: g.lat, lon: g.lon, heading: bearingDegrees(here, ahead) };
+  const here = ss.path.pointAt(s), g = toGeo(here);
+  return { lat: g.lat, lon: g.lon, heading: pathHeading(ss.path, s) };
 }
 
 // packages/application/src/signal-timing.ts
@@ -1132,6 +1166,14 @@ var ServiceEnds = class {
     const nextFirstStart = state === "ended" ? this.byRoute[routeId]?.[this.nextDayType(nowMs)]?.first[1] : void 0;
     return { state, firstStart, lastStart, nextFirstStart };
   }
+  /** ¿La ruta tiene salidas programadas hoy? `undefined` si no se conoce su horario. TransMilenio a veces publica un recorrido nuevo solo
+   *  para unos días y deja el viejo para otros (Av. 68, 19-dic-2026: la C19 nueva solo los sábados, la vieja de lunes a viernes): el que
+   *  no sale hoy no debe usarse aunque haya buses de su ruta en la calle (son los del otro recorrido). */
+  runsToday(routeId, nowMs) {
+    const r = this.byRoute[routeId];
+    if (!r) return void 0;
+    return r[serviceDay(nowMs, this.dates).type] != null;
+  }
   /** Tipo de horario del día de servicio que sigue al actual (para decir cuándo sale el primer bus una vez terminó el de hoy). */
   nextDayType(nowMs) {
     const { secs: secs2 } = serviceDay(nowMs, this.dates);
@@ -1186,6 +1228,13 @@ var Departures = class {
     const e = Object.values(this.data[routeId] ?? {})[0];
     return e ? { stops: e.stops, off: e.off } : null;
   }
+  /** ¿Ese sentido de la ruta pasa por `fromStop` y después por `toStop`? (las claves de sentido del horario no son las del GTFS) */
+  goesTo(routeId, direction, fromStop, toStop) {
+    const s = this.data[routeId]?.[direction]?.stops;
+    if (!s) return false;
+    const a = s.indexOf(fromStop);
+    return a >= 0 && s.indexOf(toStop, a + 1) > a;
+  }
   /** Última parada del recorrido (su destino). */
   terminusOf(routeId, direction) {
     const s = this.data[routeId]?.[direction]?.stops;
@@ -1209,6 +1258,58 @@ var Departures = class {
       if (starts.length) out.push({ routeId, direction, time: starts[starts.length - 1] + off });
     }
     return out.sort((a, b) => a.time - b.time);
+  }
+  /** Horario de un recorrido visto desde sus paradas: la próxima hora programada de paso por cada una (desde `secs`) y las próximas `n`
+   *  salidas desde la primera. Las claves de sentido del horario no son las del GTFS: se busca el sentido de la ruta que recorre esas
+   *  paradas en ese orden (el que más comparte). Devuelve `null` si no hay horario para ese recorrido ese tipo de día. */
+  passesAlong(routeId, stopIds, type, secs2, n = 2) {
+    let best = null, bestDir = "", bestHit = 0;
+    for (const [direction, e] of Object.entries(this.data[routeId] ?? {})) {
+      let hit = 0, j2 = 0;
+      for (const s of stopIds) {
+        const k = e.stops.indexOf(s, j2);
+        if (k >= 0) {
+          hit++;
+          j2 = k + 1;
+        }
+      }
+      if (hit >= 2 && hit > bestHit) {
+        best = e;
+        bestDir = direction;
+        bestHit = hit;
+      }
+    }
+    if (!best) return null;
+    const starts = this.startsOf(routeId, bestDir, type);
+    if (!starts.length) return null;
+    const firstAfter = (off) => {
+      let lo2 = 0, hi2 = starts.length;
+      while (lo2 < hi2) {
+        const mid = lo2 + hi2 >> 1;
+        if (starts[mid] + off < secs2 - 30) lo2 = mid + 1;
+        else hi2 = mid;
+      }
+      return lo2 < starts.length ? starts[lo2] + off : void 0;
+    };
+    const at = /* @__PURE__ */ new Map();
+    let j = 0;
+    for (const s of stopIds) {
+      const k = best.stops.indexOf(s, j);
+      if (k < 0) continue;
+      j = k + 1;
+      const off = best.off[k];
+      if (off == null) continue;
+      const t = firstAfter(off);
+      if (t != null) at.set(s, t);
+    }
+    const k0 = best.stops.indexOf(stopIds[0] ?? ""), off0 = k0 >= 0 ? best.off[k0] ?? 0 : 0;
+    let lo = 0, hi = starts.length;
+    while (lo < hi) {
+      const mid = lo + hi >> 1;
+      if (starts[mid] + off0 < secs2 - 30) lo = mid + 1;
+      else hi = mid;
+    }
+    return { starts: starts.slice(lo, lo + n).map((x) => x + off0), at };
   }
   /** Próximas `n` horas de paso de cada ruta y sentido por la parada, desde `secs` (segundos del día de servicio). */
   nextAt(stopId, type, secs2, n = 3) {
@@ -1668,12 +1769,18 @@ var TransitState = class {
     }
   }
   applyPositions(reports, nowMs) {
+    const moved = this.network.movedStops;
+    if (moved.size) reports = reports.map((r) => {
+      const old = r.lastStopId ? moved.get(r.lastStopId) : void 0, st = old ? this.network.stops.get(r.lastStopId) : void 0;
+      return st && old && Math.abs(r.position.lat - old.lat) < 15e-5 && Math.abs(r.position.lon - old.lon) < 15e-5 ? { ...r, position: st.position } : r;
+    });
     this.fleet.ingest(reports.filter((r) => r.reportedAt >= nowMs / 1e3 - MAX_REPORT_AGE_S), nowMs);
     this.reconcileLastStops();
     let latest = this.lastBatchAt ?? 0;
     const times = reports.map((r) => r.reportedAt).sort((a, b) => a - b), mid = times[times.length >> 1] ?? 0;
     for (const t of times) if (t > latest && t <= mid + 600) latest = t;
     if (latest) this.lastBatchAt = latest;
+    this.refreshAlerts(nowMs);
     this.resolveSystems();
     this.travelTimes.observe(this);
     this.touch();
@@ -1682,8 +1789,19 @@ var TransitState = class {
     this.tripUpdates = new Map(updates.map((u) => [u.tripId, u]));
     this.touch();
   }
+  alertsCheckedAt = 0;
+  /** Los avisos se filtran por vigencia al llegar; si TransMilenio no vuelve a mandar su archivo, uno vencido seguía saliendo (y uno que
+   *  empezaba más tarde no salía). Con cada lote de buses, como mucho una vez por minuto, se vuelve a mirar cuáles valen ahora. */
+  refreshAlerts(nowMs = Date.now()) {
+    if (nowMs - this.alertsCheckedAt < 6e4) return;
+    this.alertsCheckedAt = nowMs;
+    const t = nowMs / 1e3;
+    const active = this.network.notices.filter((a) => isAlertActive(a, t)).length + this.feedAlerts.filter((a) => isAlertActive(a, t)).length;
+    if (active !== this.alerts.length || this.alerts.some((a) => !isAlertActive(a, t))) this.applyAlerts(this.feedAlerts, nowMs);
+  }
   applyAlerts(alerts, nowMs = Date.now()) {
     this.feedAlerts = alerts;
+    this.alertsCheckedAt = nowMs;
     this.alerts = [...this.network.notices, ...alerts].filter((a) => isAlertActive(a, nowMs / 1e3));
     this.alertsByRoute = /* @__PURE__ */ new Map();
     this.alertsByStop = /* @__PURE__ */ new Map();
@@ -1719,6 +1837,7 @@ var TransitState = class {
       const route = this.network.routes.get(v.routeId);
       if (route) {
         v.system = route.system;
+        v.yellow = !!route.yellow;
         continue;
       }
       const sys = inferSystemFromReport({ tripId: v.tripId, label: v.label, id: v.id });
@@ -1730,7 +1849,10 @@ var TransitState = class {
       this.provisional.set(routeId, { id: routeId, shortName: routeId, longName: "", system, provisional: true });
     }
     for (const v of this.fleet.values()) {
-      if (!this.network.routes.has(v.routeId)) v.system = this.provisional.get(v.routeId)?.system ?? "otro";
+      if (!this.network.routes.has(v.routeId)) {
+        v.system = this.provisional.get(v.routeId)?.system ?? "otro";
+        v.yellow = false;
+      }
     }
   }
 };
@@ -1740,6 +1862,16 @@ var MAX_AHEAD_S = 40 * 60;
 
 // packages/application/src/queries.ts
 var collator = new Intl.Collator("es", { numeric: true });
+
+// packages/application/src/map-volumes.ts
+var BUS_3D_MIN_ZOOM = 16.5;
+var VIEW_3D_MIN_ZOOM = BUS_3D_MIN_ZOOM + 0.3;
+
+// packages/application/src/trees.ts
+var M_LON = 111320 * Math.cos(4.65 * Math.PI / 180);
+
+// packages/application/src/places.ts
+var M_LON2 = 111320 * Math.cos(4.65 * Math.PI / 180);
 
 // packages/application/src/ride-push.ts
 var RIDE_PUSH_MAX_MS = 3 * 36e5;
@@ -1947,13 +2079,65 @@ var STOP_NAMES = {
   cable_tunal: "Portal Tunal \xB7 TransMiCable",
   cable_jpablo: "Juan Pablo II",
   cable_manitas: "Manitas",
-  cable_paraiso: "Mirador del Para\xEDso"
+  cable_paraiso: "Mirador del Para\xEDso",
+  // NQS - Calle 75: el B12 (y la E32) hacia el norte paran en el vagón 3, al otro lado del puente (lo vio el dueño en la estación,
+  // 2026-12-18); el GTFS los trae como «A» (vagón 1), igual que el vagón 1 del otro sentido. El vagón de «B - 4 ó 6» (4, C25, D22) no se sabe (?).
+  "62017": "NQS - Calle 75 C - 4 \xF3 6"
 };
+var SUBA_WHY = "Portal Suba: T1\u2013T4 en la isla occidental, en el orden del plano oficial (F19 al norte, H15 al sur)";
+var SUBA = [
+  // [parada, lat y lon nuevos (borde occidental de la isla occidental, frente al carril de salida), lat y lon que trae hoy el GTFS]
+  ["74450", 4.748328, -74.09498, 4.748051, -74.094247],
+  // T4 · F19 (frente a la G30)
+  ["74451", 4.747566, -74.094799, 4.74809, -74.09425],
+  // T3 · J73 (frente a la H17)
+  ["74452", 4.747097, -74.094687, 4.748117, -74.094255],
+  // T2 · 7
+  ["74453", 4.746424, -74.094528, 4.748145, -74.094263]
+  // T1 · H15 (frente a la B50)
+];
+var STOP_POSITIONS = SUBA.map(([stop, lat, lon, fLat, fLon]) => ({ why: SUBA_WHY, stop, lat, lon, from: { lat: fLat, lon: fLon } }));
+var metersBetween = (a, b) => Math.hypot((a.lat - b.lat) * 110540, (a.lon - b.lon) * 111320 * Math.cos(a.lat * Math.PI / 180));
+function applyStopPositions(dto, fixes = STOP_POSITIONS) {
+  const byId = new Map(dto.stops.map((s) => [s.id, s]));
+  for (const fx of fixes) {
+    const st = byId.get(fx.stop);
+    if (!st || metersBetween(st, fx.from) > 25) continue;
+    st.lat = fx.lat;
+    st.lon = fx.lon;
+    const to = { lat: fx.lat, lon: fx.lon };
+    const nearest = (pts, until) => {
+      const ky = 110540, kx = 111320 * Math.cos(to.lat * Math.PI / 180);
+      let best = { i: -1, d: Infinity, lat: 0, lon: 0 };
+      for (let i = 0; i + 3 < Math.min(pts.length, until); i += 2) {
+        const ax = (pts[i + 1] - to.lon) * kx, ay = (pts[i] - to.lat) * ky, ex = (pts[i + 3] - pts[i + 1]) * kx, ey = (pts[i + 2] - pts[i]) * ky;
+        const L2 = ex * ex + ey * ey, t = L2 > 0 ? Math.max(0, Math.min(1, -(ax * ex + ay * ey) / L2)) : 0;
+        const d = Math.hypot(ax + t * ex, ay + t * ey);
+        if (d < best.d) best = { i, d, lat: pts[i] + t * (pts[i + 2] - pts[i]), lon: pts[i + 1] + t * (pts[i + 3] - pts[i + 1]) };
+      }
+      return best;
+    };
+    let loop = null;
+    for (const sh of dto.shapes) {
+      if (sh.stopIds[0] !== fx.stop || sh.pts.length < 4) continue;
+      const n = nearest(sh.pts, 400);
+      if (n.i < 0 || n.d > 40) continue;
+      if (!loop) loop = [...sh.pts.slice(0, n.i + 2), n.lat, n.lon];
+      sh.pts = [n.lat, n.lon, ...sh.pts.slice(n.i + 2)];
+    }
+    if (!loop) continue;
+    for (const sh of dto.shapes) {
+      if (sh.stopIds[sh.stopIds.length - 1] !== fx.stop || sh.stopIds[0] === fx.stop) continue;
+      sh.pts = [...sh.pts, ...loop.slice(2)];
+    }
+  }
+}
 function applyStopPatches(dto, patches = STOP_PATCHES) {
   for (const s of dto.stops) {
     const n = STOP_NAMES[s.id];
     if (n) s.name = n;
   }
+  applyStopPositions(dto);
   const known = new Set(dto.stops.map((s) => s.id));
   for (const p of patches) {
     if (!known.has(p.add)) continue;
@@ -1977,6 +2161,41 @@ var TEMP_STOP_CHANGES = [
   { why: ZONA_IND_2026_11, route: "E32", stop: "61718", replaceWith: "61641", from: "2026-11-17", to: "2026-11-23" },
   { why: ZONA_IND_2026_11, route: "B28", stop: "61718", from: "2026-11-17", to: "2026-11-23" }
 ];
+var SENA_2026_12 = "Reapertura parcial de la estaci\xF3n SENA (troncal NQS Sur): vag\xF3n sur, solo sentido sur-norte, rutas 4, D22 y K53, desde el 19 de diciembre de 2026";
+var TEMP_NEW_STOPS = [
+  {
+    // El GTFS trae la estación SENA (7009) sin vagones (desde el 19-dic trae «SENA A - 4», 74493, pero solo con la K53). El vagón sur queda en la Autopista Sur con Av. 1.° de Mayo: se pone ~80 m al sur del
+    // centro de la estación, sobre la NQS (posición aproximada (?)). 61764 = Santa Isabel A - 4 ó 6, la siguiente parada hacia el norte.
+    why: SENA_2026_12,
+    stop: { id: "TL-SENA-A", code: "SENA-A", name: "SENA A - 4 \xF3 6", lat: 4.59707, lon: -74.1113 },
+    routes: [{ route: "4", before: "61764" }, { route: "D22", before: "61764" }, { route: "K53", before: "61764" }],
+    skipIfStopName: /^SENA [A-D] -/i,
+    from: "2026-12-19",
+    to: "2027-12-31"
+  }
+];
+function applyTempNewStops(dto, nowMs = Date.now(), adds = TEMP_NEW_STOPS) {
+  const today = bogotaDate(nowMs), used = [];
+  for (const a of adds) {
+    if (today < a.from || today > a.to) continue;
+    const official = dto.stops.find((s) => s.id !== a.stop.id && a.skipIfStopName.test(s.name));
+    const id = official?.id ?? a.stop.id;
+    if (!official && !dto.stops.some((s) => s.id === a.stop.id)) dto.stops.push({ ...a.stop });
+    let any = false;
+    for (const r of a.routes) {
+      const ids = new Set(dto.routes.filter((x) => x.shortName === r.route).map((x) => x.id));
+      for (const sh of dto.shapes) {
+        if (!ids.has(sh.routeId) || sh.stopIds.includes(id)) continue;
+        const i = sh.stopIds.indexOf(r.before);
+        if (i <= 0) continue;
+        sh.stopIds.splice(i, 0, id);
+        any = true;
+      }
+    }
+    if (any) used.push(a);
+  }
+  return used;
+}
 var bogotaDate = (ms) => new Date(ms - 5 * 36e5).toISOString().slice(0, 10);
 function applyTempStopChanges(dto, nowMs = Date.now(), changes = TEMP_STOP_CHANGES) {
   const today = bogotaDate(nowMs), known = new Set(dto.stops.map((s) => s.id)), used = [];
@@ -1996,6 +2215,31 @@ function applyTempStopChanges(dto, nowMs = Date.now(), changes = TEMP_STOP_CHANG
   return used;
 }
 var TEMP_NOTICES = [
+  {
+    // anuncio de TransMilenio (2026-12-18); aún no vienen en el GTFS: cuando lleguen, la app las mostrará y calculará sola
+    title: "Nuevas rutas D80 y M80 por la Calle 80",
+    text: "Desde el 21 de diciembre, rutas duales nuevas por la Calle 80 (lunes a viernes). D80, 3 a 8 p. m.: de la Calle 90 con Av. 15, por la Carrera 7, a la Carrera 119. M80, 5 a 9 a. m.: de la Carrera 119 a la Calle 79 con Carrera 7. Paran en Polo, Boyac\xE1 y Granja - Cra. 77.",
+    routes: ["D80", "M80"],
+    stops: ["61490", "61491", "61492", "61494", "61496", "61497", "61498", "61499", "61479", "61481", "73779", "73780", "61521", "61523", "73569", "73570", "73571", "73572", "73653"],
+    from: "2026-12-18",
+    to: "2027-01-31"
+  },
+  {
+    title: "Nueva troncal Av. 68",
+    text: "Desde el 19 de diciembre funciona la troncal Av. 68: Col. Nicol\xE1s Esguerra, Calle 13, Bomberos y Av. La Esperanza. La C19 y la F19 van por la Av. 68 y la Calle 26 (Gobernaci\xF3n, Concejo, CAN) y ya no paran en Ricaurte, Distrito Grafiti, CDS - Cra. 32 ni De La Sabana: ah\xED siguen la F51 y la M51 (y en De La Sabana la 5, A60, F60, F23 y J23). K63 y Z63 paran en la Av. 68, Salitre El Greco y Quinta Paredes, y ya no en Pradera (ah\xED paran la A61 y la Z61). M85 y P85 pasan al carril exclusivo de la Av. 68. K10 y L10 paran en Av. Rojas y no en Salitre El Greco; B23 y K23 dejan de parar en CAN.",
+    routes: ["C19", "F19", "K63", "Z63", "P85-M85", "F51", "M51", "A61", "Z61", "K10", "L10", "B23", "K23"],
+    stops: ["74474", "74475", "74476", "74477", "74478", "74479", "74480", "74481", "74482", "74483", "74484", "74485", "74486", "74491", "74487", "74488", "74489", "74490"],
+    from: "2026-12-19",
+    to: "2027-01-31"
+  },
+  {
+    title: "SENA reabre: vag\xF3n sur, hacia el norte",
+    text: "Desde el 19 de diciembre la estaci\xF3n SENA abre en sentido sur-norte: solo el vag\xF3n 1 y el acceso sur (Calle 17 Sur); el vag\xF3n 2 sigue cerrado. Paran las rutas 4, D22 y K53. Si vienes del norte, los buses pasan de largo: b\xE1jate en Santa Isabel y camina, o sigue hacia el sur y regresa con la 4 o la D22. La zonal G536 conecta los alrededores con Santa Isabel.",
+    routes: ["4", "D22", "K53", "G536"],
+    stops: ["TL-SENA-A", "74493"],
+    from: "2026-12-19",
+    to: "2027-01-31"
+  },
   {
     title: "De La Sabana: vag\xF3n 1 cerrado hacia el oriente",
     text: "Del 17 al 23 de noviembre el vag\xF3n 1 de De La Sabana est\xE1 cerrado en sentido occidente-oriente por obras en la v\xEDa. Las rutas A60 y C19 paran en el vag\xF3n 2 de San Fac\xF3n - Cra. 22. La J23 no para en De La Sabana.",
@@ -2031,19 +2275,27 @@ function tempNoticeAlerts(nowMs, routeIdsOf, notices = TEMP_NOTICES) {
 }
 
 // packages/infrastructure/src/gtfs/parse.ts
+function fileNotices(dto) {
+  if (!Array.isArray(dto.notices)) return void 0;
+  const str = (x) => typeof x === "string";
+  const strs = (x) => Array.isArray(x) && x.every(str);
+  return dto.notices.filter((n) => n && str(n.title) && str(n.text) && str(n.from) && str(n.to) && strs(n.routes) && strs(n.stops));
+}
 function buildNetwork(dto) {
   applyStopPatches(dto);
+  applyTempNewStops(dto);
   applyTempStopChanges(dto);
   const net = new TransitNetwork();
   for (const r of dto.routes) {
-    net.routes.set(r.id, {
-      id: r.id,
-      shortName: r.shortName,
-      longName: r.longName,
-      system: classifyRoute({ shortName: r.shortName, longName: r.longName, description: r.description, agencyId: r.agencyId, routeType: r.routeType, routeColor: r.color })
-    });
+    const system = classifyRoute({ shortName: r.shortName, longName: r.longName, description: r.description, agencyId: r.agencyId, routeType: r.routeType, routeColor: r.color });
+    const route = { id: r.id, shortName: r.shortName, longName: r.longName, system };
+    net.routes.set(r.id, isYellowZonal(system, routeCodes(route)) ? { ...route, yellow: true } : route);
   }
   for (const s of dto.stops) net.stops.set(s.id, { id: s.id, code: s.code, name: s.name, position: { lat: s.lat, lon: s.lon } });
+  for (const fx of STOP_POSITIONS) {
+    const p = net.stops.get(fx.stop)?.position;
+    if (p && Math.abs(p.lat - fx.lat) < 1e-5 && Math.abs(p.lon - fx.lon) < 1e-5) net.movedStops.set(fx.stop, fx.from);
+  }
   for (const [rid, hs] of Object.entries(dto.headsigns)) net.headsigns.set(rid, hs);
   for (const sh of dto.shapes) {
     const points = [];
@@ -2056,7 +2308,12 @@ function buildNetwork(dto) {
       stopIds: sh.stopIds
     });
   }
-  net.notices = tempNoticeAlerts(Date.now(), (sn) => [...net.routes.values()].filter((r) => r.shortName === sn).map((r) => r.id));
+  for (const t of Array.isArray(dto.transfers) ? dto.transfers : []) {
+    if (!t || typeof t.a !== "string" || typeof t.b !== "string" || !net.stops.has(t.a) || !net.stops.has(t.b)) continue;
+    const l = learnedTransferOf({ n: +t.n || 0, w: typeof t.w === "number" ? t.w : null, r: +t.r || 0, l: +t.l || 0 });
+    if (l) net.learnedTransfers.set(`${t.a}>${t.b}`, l);
+  }
+  net.notices = tempNoticeAlerts(Date.now(), (sn) => [...net.routes.values()].filter((r) => r.shortName === sn).map((r) => r.id), fileNotices(dto) ?? TEMP_NOTICES);
   return net;
 }
 export {
