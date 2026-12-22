@@ -25,6 +25,10 @@ select bajada as a, subida as b,
 from public.trasbordos_observados
 where dia >= current_date - 90
 group by bajada, subida;
+-- La vista respeta los permisos de quien la consulta (sin esto Supabase la marca «Security Definer» y la llave pública de la app podría leerla
+-- por la API). Solo la función `viajes` (llave de servicio) la lee.
+alter view public.aprendizaje_trasbordos set (security_invoker = true);
+revoke all on public.aprendizaje_trasbordos from anon, authenticated;
 
 do $$
 begin
