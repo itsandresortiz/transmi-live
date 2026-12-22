@@ -297,12 +297,17 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     return JSON.stringify({ type: "FeatureCollection", features: st ? [{ type: "Feature", geometry: { type: "Point", coordinates: [st.position.lon, st.position.lat] }, properties: {} }] : [] });
   }, [focusStopId, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // mientras se acerca o se aleja con los dedos (no solo al soltar): si no, al alejar se veía el mapa inclinado con los buses ya planos
+  const decideDeep = (zoom: number) => {
+    if (Math.abs(zoom - deepZoom.current) >= 0.05 && Date.now() >= deepLock.current) { deepZoom.current = zoom; setDeep((was) => deep3d(was, zoom)); }
+  };
+  const onRegionMoving = useCallback((e: { nativeEvent: { zoom: number } }) => decideDeep(e.nativeEvent.zoom), []);   // eslint-disable-line react-hooks/exhaustive-deps
   const onRegion = useCallback((e: { nativeEvent: { bounds: [number, number, number, number]; zoom: number; bearing?: number; center?: [number, number]; pitch?: number } }) => {
     const { bounds, zoom, bearing, center, pitch } = e.nativeEvent;
     setView({ west: bounds[0], south: bounds[1], east: bounds[2], north: bounds[3], zoom });
     // 3D o plano según el acercamiento, pero solo cuando el acercamiento cambió de verdad y no justo después de inclinar o enderezar:
     // el movimiento de la propia cámara al cambiar de 3D a plano no debe volver a decidir (se quedaba cambiando de 3D a 2D sin parar)
-    if (Math.abs(zoom - deepZoom.current) >= 0.05 && Date.now() >= deepLock.current) { deepZoom.current = zoom; setDeep((was) => deep3d(was, zoom)); }
+    decideDeep(zoom);
     // con el mapa inclinado el recuadro visible se alarga hacia el horizonte: el centro de verdad es el de la cámara
     lastCenter.current = center && Number.isFinite(center[0]) && Number.isFinite(center[1]) ? [center[0], center[1]] : [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
     if (!compact) { lastView.center = lastCenter.current; lastView.zoom = zoom; lastView.pitch = pitch ?? 0; }
@@ -319,7 +324,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   }, [view3d]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <Map ref={mapRef} key={c.dark ? "oscuro" : "claro"} style={StyleSheet.absoluteFill} mapStyle={c.dark ? MAP_STYLE.dark : MAP_STYLE.light} logo={false} attribution attributionPosition={attributionPosition} compass={false} touchPitch={view3d} onRegionDidChange={onRegion} onDidFinishLoadingMap={() => undefined}>
+    <Map ref={mapRef} key={c.dark ? "oscuro" : "claro"} style={StyleSheet.absoluteFill} mapStyle={c.dark ? MAP_STYLE.dark : MAP_STYLE.light} logo={false} attribution attributionPosition={attributionPosition} compass={false} touchPitch={view3d} onRegionDidChange={onRegion} onRegionIsChanging={want3d ? onRegionMoving : undefined} onDidFinishLoadingMap={() => undefined}>
       <Camera ref={camera} initialViewState={compact ? { center: BOGOTA, zoom: 11.6 } : { center: lastView.center, zoom: lastView.zoom, pitch: view3d ? (lastView.pitch > 1 ? lastView.pitch : PITCH_3D) : 0 }} minZoom={9} maxZoom={19} />
       {/* vista 3D: edificios con volumen. Siempre montadas (no se agregan ni quitan capas en caliente): se
           muestran u ocultan con `visibility`. Van debajo de los nombres de calles del mapa base y de todo lo de TransMi LIVE. */}

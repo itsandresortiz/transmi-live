@@ -42,10 +42,13 @@ const WHEEL_SLICES_FULL: [number, number][] = [[0, 0.08], [0.08, 0.2], [0.2, 0.3
 const WHEEL_SLICES_LITE: [number, number][] = [[0, 0.18], [0.18, 0.82], [0.82, 1]];
 /** Desde este zoom se ofrece el botón «3D»: el mismo en que los buses ya se ven con volumen (más lejos, todo en 3D con buses planos no
  *  se veía bien). */
-export const VIEW_3D_MIN_ZOOM = BUS_3D_MIN_ZOOM;      // desde donde los buses ya se ven con volumen (antes 14,5: todo en 3D con buses planos)
+/** Desde aquí sale el botón 3D (y se inclina el mapa si está encendido): cuando ya TODO tiene volumen (buses, estaciones, semáforos,
+ *  árboles, edificios), con un pequeño margen. Pedido del dueño (2026-12-22): «el botón debe salir cuando todo esté en 3D». */
+export const VIEW_3D_MIN_ZOOM = BUS_3D_MIN_ZOOM + 0.3;      // los buses son lo último en tener volumen (una prueba lo vigila)
 /** Con el 3D encendido, al alejarse por debajo de esto el mapa vuelve a plano (y al acercarse otra vez a `VIEW_3D_MIN_ZOOM`, a 3D):
  *  así el 3D solo se ve donde los buses ya tienen volumen. El margen evita que parpadee justo en el borde. */
-export const VIEW_3D_OFF_ZOOM = VIEW_3D_MIN_ZOOM - 0.5;
+// el 3D se apaga justo donde los buses dejan de tener volumen (antes medio punto más lejos: se veía el mapa inclinado con buses planos)
+export const VIEW_3D_OFF_ZOOM = BUS_3D_MIN_ZOOM;
 /** ¿Se ve el 3D a este acercamiento? `was`: si se estaba viendo (margen para que no cambie de ida y vuelta en el borde). */
 export function deep3d(was: boolean, zoom: number): boolean {
   return was ? zoom >= VIEW_3D_OFF_ZOOM : zoom >= VIEW_3D_MIN_ZOOM;

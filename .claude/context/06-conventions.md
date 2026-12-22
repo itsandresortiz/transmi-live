@@ -35,7 +35,7 @@
 - App: un efecto que lanza una animación no debe depender del estado que él mismo cambia (p. ej. `phase`): al cambiarlo, React limpia el efecto y cancela sus esperas (así se quedó trabada la pantalla de arranque el 2026-12-18). Usar una marca `useRef` y limpiar solo al desmontar.
 - App: interruptores con `Toggle` (de `kit.tsx`), no con `Switch` directo (en iOS 26 queda descentrado).
 - Texto que no cabe (`Marquee`, app y web): corre solo hacia la izquierda como una cinta, nunca de ida y vuelta (el dueño, 2026-12-21: «al rebotar no se lee»).
-- Mapa: el 3D solo se ve desde el acercamiento en que los buses tienen volumen (`deep3d`); no volver a dejar todo inclinado con buses planos de lejos.
+- Mapa: el 3D solo se ve desde el acercamiento en que los buses tienen volumen (`deep3d`); no volver a dejar todo inclinado con buses planos de lejos. El botón 3D sale solo cuando todo ya tiene volumen (pedido del dueño, 2026-12-22): si se baja el zoom de alguna pieza 3D, la prueba de `map-volumes` lo avisa.
 - App: las filas que se deslizan de lado deben llegar a los bordes de la pantalla (`marginHorizontal` negativo + `paddingHorizontal` en el contenido); si no, las fichas se recortan en seco en el margen.
 - App: nada pesado en el primer instante tras abrir (la carga de datos arranca con un pequeño retraso en `_layout.tsx`): si se ocupa el hilo antes del primer cuadro, la pantalla de arranque no se pinta y se ve negro.
 - App: pantallas ocultas no deben repintarse (`useTransitVersion`/`useNow` ya dependen de `useIsFocused`); no calcular cosas pesadas en cada segundo.

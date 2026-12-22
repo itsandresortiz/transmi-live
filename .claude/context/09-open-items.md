@@ -127,7 +127,7 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 - **Brújula del trasbordo** (2026-12-21, sin ver en teléfono ni en la calle): en un viaje con trasbordo, al bajarte debe salir «Hacia …» con una flecha que gira al mover el teléfono y la distancia. ¿Apunta bien dentro de la estación (el GPS bajo techo puede fallar 20–30 m; si falla más, la flecha se esconde)? ¿Gasta mucha batería? Solo en la app (la web no la tiene). Ajustar 30 m / 10–400 m en `compassUseful` si sale de más o de menos.
 - **Ya estás aquí / resultados cruzados** (2026-12-21, app sin ver en teléfono): elegir de destino un lugar a pocos pasos; cambiar rápido varias veces de destino y ver que se quede el último.
 
-- **3D que cambiaba solo de 3D a plano** (2026-12-21, app sin ver en teléfono): encender el 3D a zoom 16,5–17 y dejarlo quieto: no debe volver a plano solo. Si sigue, decir en qué teléfono y a qué acercamiento; la causa no se pudo reproducir en el contenedor (la web no lo hace).
+- **3D que cambiaba solo de 3D a plano** (2026-12-21; 2026-12-22 el botón sale desde 16,8 y el 3D se apaga en 16,5, app sin ver en teléfono): el botón debe salir solo con los buses ya en 3D; al alejar con los dedos, el mapa se endereza en cuanto los buses se vuelven planos. Encender el 3D y dejarlo quieto: no debe volver a plano solo. Si sigue, decir en qué teléfono y a qué acercamiento; la causa no se pudo reproducir en el contenedor (la web no lo hace).
 
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.

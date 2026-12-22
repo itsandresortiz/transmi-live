@@ -103,11 +103,18 @@ describe("stationVolumes", () => {
 });
 
 describe("deep3d", () => {
-  it("el 3D aparece justo donde los buses ya tienen volumen y se va al alejarse, sin parpadear en el borde", () => {
-    expect(deep3d(false, BUS_3D_MIN_ZOOM - 0.01)).toBe(false);
-    expect(deep3d(false, BUS_3D_MIN_ZOOM)).toBe(true);
-    expect(deep3d(true, BUS_3D_MIN_ZOOM - 0.3)).toBe(true);      // margen: no vuelve a plano por un pellizco pequeño
-    expect(deep3d(true, BUS_3D_MIN_ZOOM - 0.6)).toBe(false);
+  it("el botón 3D sale cuando todo ya tiene volumen", async () => {
+    const v = await import("../src/map-volumes"), t = await import("../src/trees"), b = await import("../src/buildings");
+    const last = Math.max(v.BUS_3D_MIN_ZOOM, v.STATION_3D_MIN_ZOOM, v.SIGNAL_3D_MIN_ZOOM, t.TREE_3D_MIN_ZOOM, b.BUILDINGS_IDECA_MIN_ZOOM);
+    expect(v.VIEW_3D_MIN_ZOOM).toBeGreaterThan(last);
+    expect(v.VIEW_3D_OFF_ZOOM).toBeGreaterThanOrEqual(last);
+  });
+  it("el 3D solo se ve donde los buses tienen volumen", () => {
+    expect(deep3d(false, BUS_3D_MIN_ZOOM + 0.29)).toBe(false);
+    expect(deep3d(false, BUS_3D_MIN_ZOOM + 0.3)).toBe(true);
+    expect(deep3d(true, BUS_3D_MIN_ZOOM + 0.1)).toBe(true);      // margen: no vuelve a plano por un pellizco pequeño
+    expect(deep3d(true, BUS_3D_MIN_ZOOM)).toBe(true);
+    expect(deep3d(true, BUS_3D_MIN_ZOOM - 0.01)).toBe(false);   // nunca inclinado con buses planos
     expect(deep3d(true, 12)).toBe(false);
   });
 });
