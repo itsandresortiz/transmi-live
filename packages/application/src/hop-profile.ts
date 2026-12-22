@@ -59,7 +59,10 @@ export const HOP_EXTRA_BY: readonly number[] | null = null;
  *  primera deja el sesgo en −6 pero sube la mediana a 52).
  *  **Pico de la mañana** (posición 1), medido el 2026-12-17 de 7:10 a 7:40 a. m. (57.036 / 100.884 / 108.157 pronósticos): sin corrección
  *  sesgo −31 / −12 / −11 s, mediana 48 / 41 / 53 s. Con +20 y luego +5: mediana 47 / 41 / 53 s, sesgo −11 / −7 / −6 (+15 a las demás
- *  pasaba de largo: sesgo +3 / +4 y mediana 43 / 56). Huellas de semáforos: empeoran (mediana 46→48), siguen apagadas. */
+ *  pasaba de largo: sesgo +3 / +4 y mediana 43 / 56). Huellas de semáforos: empeoran (mediana 46→48), siguen apagadas.
+ *  **Madrugada** (posición 0), medida el 2026-12-22 de 4:50 a 5:20 a. m. (54 lotes de ~3.700 buses; 31.471 / 58.800 / 64.919 pronósticos):
+ *  sin corrección sesgo −15 / −3 / −1 s, mediana 28 / 24 / 31 s. Con +15 y luego +0 (lo mismo que el valle, que ya tenía): sesgo 0 / −3 / −1,
+ *  mediana 29 / 24 / 31 s. Huellas de semáforos: empeoran (mediana 29→30, 24→29). Todas las franjas quedan medidas. */
 export const HOP_SPLIT_NEXT: readonly number[] | null = [15, 20, 15, 25, 25];
 export const HOP_SPLIT_LATER: readonly number[] | null = [0, 5, 0, 15, 15];
 const MIN_S = 8, MAX_S = 900;
