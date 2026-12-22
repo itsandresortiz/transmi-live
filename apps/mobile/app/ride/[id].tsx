@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { allowAlerts } from "@/notify";
 import { shareAvailable, useShareRides } from "@/shareRide";
+import { CONFIG } from "@/config";
 import { useRide } from "@/ride";
 import { useTrip } from "@/trip";
 import { SymbolView } from "@/ui/Symbol";
@@ -137,7 +138,7 @@ export default function Ride() {
               : virtual ? <Card><Text style={[type.headline, { color: c.text }]}>Te seguimos con tu ubicación</Text><Text style={[type.body, { color: c.muted }]}>Este bus no aparece en los datos de TransMilenio en este momento. Mientras tengas la app abierta, el bus va donde vas tú y las paradas se cuentan desde ahí.</Text></Card> : null}
             {silent ? <Card><Text style={[type.headline, { color: "#d97706" }]}>Perdimos la señal de este bus</Text><Text style={[type.body, { color: c.muted }]}>Hace {Math.round((now - v.reportedAt) / 60)} min que no reporta. Los tiempos son aproximados.</Text></Card> : null}
 
-            {shareAvailable() && sharing && rideBus === id ? (
+            {shareAvailable() && CONFIG.shareLive && sharing && rideBus === id ? (
               <View style={styles.share}>
                 <SymbolView name="bus.fill" tintColor={c.muted} size={13} />
                 <Text style={[type.caption, { color: c.muted, flexShrink: 1 }]}>Compartes por dónde va este bus, de forma anónima.</Text>

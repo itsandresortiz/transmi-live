@@ -28,7 +28,7 @@ let lastShare = 0;
 
 /** Llamar con cada lectura del GPS que confirma que vas en el bus (`check.kind === "on"`). Solo envía si el permiso está encendido. */
 export function maybeShareRide(busId: string, routeId: string, shape: RouteShape, meters: number, speed: number | null | undefined): void {
-  if (!CONFIG.ridesUrl || !useShareRides.getState().on) return;
+  if (!CONFIG.ridesUrl || !CONFIG.shareLive || !useShareRides.getState().on) return;
   const now = nowMs();
   if (now - lastShare < EVERY_MS) return;
   const k = transit.network.shapes.get(routeId)?.indexOf(shape) ?? -1;

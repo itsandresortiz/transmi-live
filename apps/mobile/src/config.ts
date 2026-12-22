@@ -31,7 +31,11 @@ export const CONFIG = {
   /** Función de Supabase «viajes» (avisos del viaje que se corrigen con la app cerrada y posiciones compartidas). `null` = APAGADO:
    *  los avisos son solo del teléfono, como siempre. Se enciende cuando el dueño la despliegue (ver supabase/LEEME-avisos.md); los avisos
    *  remotos además necesitan compilar con TM_PUSH=1. Ejemplo: "https://<proyecto>.supabase.co/functions/v1/viajes". */
-  ridesUrl: null as string | null,
+  ridesUrl: "https://kmefztxxhipjowgcfxds.supabase.co/functions/v1/viajes" as string | null,
+  /** Enviar por dónde va tu bus cada 20 s (buses compartidos). APAGADO (2026-12-22): el dueño encendió solo el aprendizaje de los trasbordos,
+   *  con el reloj del servidor cada hora; sin el reloj cada 20 s nadie vería esas posiciones y cada envío gastaría una invocación.
+   *  Encender junto con `sharedRidesUrl` cuando el reloj corra cada 20 s (ver supabase/LEEME-avisos.md, paso 6). */
+  shareLive: false,
   /** Posiciones compartidas vigentes (archivo público que publica la función «viajes»). `null` = apagado (no se pide nada). */
   sharedRidesUrl: null as string | null,
 } as const;

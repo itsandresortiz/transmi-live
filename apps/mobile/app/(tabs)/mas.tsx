@@ -17,6 +17,7 @@ import { useOfflineMap } from "@/map/offlineMap";
 import { useSaved } from "@/favorites";
 import { useDemo } from "@/demo";
 import { shareAvailable, useShareRides } from "@/shareRide";
+import { CONFIG } from "@/config";
 import { usePlanner } from "@/planner/store";
 import { Tap, PAGE, Toggle } from "@/ui/kit";
 import { useTestsMode } from "@/tests";
@@ -134,12 +135,14 @@ export default function Mas() {
 
         {/* anónimo, encendido por defecto y se puede apagar; solo aparece cuando el servidor está configurado (ver supabase/LEEME-avisos.md) */}
         {shareAvailable() ? (
-        <Group title="AYUDAR A MEJORAR EL MAPA" footer="Cuando usas «Voy en este bus» y tu ubicación confirma que vas en él, la app envía cada 20 segundos por dónde va ese bus en su recorrido. No se envía nada tuyo: ni tu nombre, ni tu teléfono, ni tus coordenadas. Así los demás ven ese bus donde va de verdad. En los trasbordos de un viaje que sigues, envía solo en qué paradas te bajaste y subiste, cuánto caminaste y a qué lado saliste: así la app aprende cada trasbordo. Puedes apagarlo aquí cuando quieras.">
+        <Group title="AYUDAR A MEJORAR EL MAPA" footer={CONFIG.shareLive
+          ? "Cuando usas «Voy en este bus» y tu ubicación confirma que vas en él, la app envía cada 20 segundos por dónde va ese bus en su recorrido. No se envía nada tuyo: ni tu nombre, ni tu teléfono, ni tus coordenadas. Así los demás ven ese bus donde va de verdad. En los trasbordos de un viaje que sigues, envía solo en qué paradas te bajaste y subiste, cuánto caminaste y a qué lado saliste: así la app aprende cada trasbordo. Puedes apagarlo aquí cuando quieras."
+          : "Cuando sigues un viaje con trasbordo, la app envía solo en qué paradas te bajaste y subiste, cuánto caminaste y a qué lado saliste. No se envía nada tuyo: ni tu nombre, ni tu teléfono, ni tus coordenadas, ni la hora. Así la app aprende cuánto toma cada trasbordo para todos. Puedes apagarlo aquí cuando quieras."}>
           <View style={styles.row}>
             <View style={[styles.tile, { backgroundColor: "#16a34a" }]}><SymbolView name="bus.fill" tintColor="#ffffff" size={15} /></View>
             <View style={styles.rowBody}>
               <Text style={[type.body, { color: c.text, flex: 1 }]}>Compartir de forma anónima</Text>
-              <Toggle value={sharing.on} onChange={(v) => sharing.set(v)} label="Compartir de forma anónima por dónde va mi bus y mis trasbordos" />
+              <Toggle value={sharing.on} onChange={(v) => sharing.set(v)} label={CONFIG.shareLive ? "Compartir de forma anónima por dónde va mi bus y mis trasbordos" : "Compartir de forma anónima mis trasbordos"} />
             </View>
           </View>
         </Group>

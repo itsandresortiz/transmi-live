@@ -234,6 +234,11 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - Descartado: «hacia adelante/atrás» (menos natural); decirlo en portales (plataformas mal ubicadas en el GTFS) o al cruzar al otro lado (depende de dónde esté el puente, que no se conoce).
 - Riesgo: si una estación tiene vagones mal ubicados en el GTFS, el lado sale al revés.
 
+## 2026-12-22 · Solo trasbordos, sin buses compartidos (por ahora)
+- **Contexto**: el dueño encendió el servidor `viajes` para aprender de los trasbordos, con el reloj cada hora (no cada 20 s) y sin avisos.
+- **Decisión**: la app envía solo los trasbordos (`shareLive: false`); el mismo interruptor de Más ya no habla de compartir el bus.
+- **Descartado**: dejar que envíe la posición del bus cada 20 s: con el reloj cada hora nadie la vería y cada envío gasta una invocación de Supabase (≈180 por hora por persona).
+
 ## 2026-12-21 · Brújula del trasbordo: flecha solo si el GPS es confiable
 - **Contexto**: idea del dueño: al bajarte, una flecha hacia el vagón del siguiente bus, como el haz de tu punto en el mapa.
 - **Decisión**: la flecha sale solo en trasbordos (no en el primer bus), con la distancia, y se esconde si la precisión del GPS es peor que 30 m o que la distancia al vagón (dentro de las estaciones el GPS falla); la ubicación fina y la brújula se piden solo mientras se ve ese paso.
