@@ -7,7 +7,7 @@ import * as Haptics from "expo-haptics";
 import { StatusBar } from "expo-status-bar";
 import { SymbolView } from "@/ui/Symbol";
 import { router, useIsFocused, usePathname } from "expo-router";
-import { VIEW_3D_MIN_ZOOM, VIEW_3D_OFF_ZOOM, hav, rideAhead, upcomingAtStop } from "@transmi/application";
+import { deep3d, hav, rideAhead, upcomingAtStop } from "@transmi/application";
 import { SYSTEMS, SYSTEM_LABEL, routeTitle, type SystemType } from "@transmi/domain";
 import { toGeo } from "@transmi/domain";
 import { transit } from "@/composition-root";
@@ -142,7 +142,10 @@ export default function Mapa() {
     if (hav(me, BOGOTA) < 60_000) setTimeout(() => map.current?.flyTo(me.lat, me.lon, 15.6), 250);
   }, [me, focused, focus.stopId, focus.routeId, focus.followBusId, focus.busIds.length, focus.locate]);
 
-  const onView = useCallback((v: { lat: number; lon: number; zoom: number; bearing: number }) => { zoomNow.current = v.zoom; setCenter(v); }, []);
+  // el botón 3D sale con la misma regla (y el mismo margen) con que el mapa decide 3D o plano: así no aparece con los buses aún planos
+  // ni desaparece y vuelve a salir al acercar (antes miraba otro umbral según estuviera encendido o no)
+  const [near3d, setNear3d] = useState(false);
+  const onView = useCallback((v: { lat: number; lon: number; zoom: number; bearing: number }) => { zoomNow.current = v.zoom; setCenter(v); setNear3d((was) => deep3d(was, v.zoom)); }, []);
   const rotated = !!center && Math.abs(((center.bearing + 180) % 360) - 180) > 1.5;      // la brújula solo se muestra cuando el mapa está girado
   const away = !me || !center || hav(center, me) > AWAY_METERS || center.zoom < 12.5;       // el botón solo hace falta cuando te alejaste (o aún no sabemos dónde estás)
   const locate = async () => {
@@ -280,7 +283,7 @@ export default function Mapa() {
           {/* vista 3D (como en Mapas de Apple): inclina el mapa y levanta los edificios; se recuerda en el teléfono. Solo de cerca, donde los buses
               ya tienen volumen: más lejos el mapa vuelve a plano solo (y el botón se esconde) y al acercarse vuelve el 3D */}
           {/* solo de cerca (más lejos no se ve volumen), o si ya está encendido, para poder apagarlo */}
-          {(center?.zoom ?? 0) >= (layers.view3d ? VIEW_3D_OFF_ZOOM : VIEW_3D_MIN_ZOOM) ? <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(160)}>
+          {near3d ? <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(160)}>
           <Tap onPress={() => { void Haptics.selectionAsync(); layers.set3d(!layers.view3d); }} accessibilityRole="button" accessibilityState={{ selected: layers.view3d }}
             accessibilityLabel={layers.view3d ? "Volver al mapa plano" : "Ver el mapa en 3D"} style={styles.round3d}>
             <Glass interactive scheme="light" style={styles.round3dGlass}>

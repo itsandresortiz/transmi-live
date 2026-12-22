@@ -297,22 +297,30 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     return JSON.stringify({ type: "FeatureCollection", features: st ? [{ type: "Feature", geometry: { type: "Point", coordinates: [st.position.lon, st.position.lat] }, properties: {} }] : [] });
   }, [focusStopId, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // mientras se acerca o se aleja con los dedos (no solo al soltar): si no, al alejar se veía el mapa inclinado con los buses ya planos
-  const decideDeep = (zoom: number) => {
-    if (Math.abs(zoom - deepZoom.current) >= 0.05 && Date.now() >= deepLock.current) { deepZoom.current = zoom; setDeep((was) => deep3d(was, zoom)); }
+  // mientras se acerca o se aleja con los dedos (no solo al soltar): si no, al alejar se veía el mapa inclinado con los buses ya planos.
+  // `user`: lo movió la persona (no la cámara al inclinarse): eso decide siempre; lo demás no, justo después de inclinar o enderezar
+  const decideDeep = (zoom: number, user: boolean) => {
+    if (Math.abs(zoom - deepZoom.current) >= 0.05 && (user || Date.now() >= deepLock.current)) { deepZoom.current = zoom; setDeep((was) => deep3d(was, zoom)); }
   };
-  const onRegionMoving = useCallback((e: { nativeEvent: { zoom: number } }) => decideDeep(e.nativeEvent.zoom), []);   // eslint-disable-line react-hooks/exhaustive-deps
-  const onRegion = useCallback((e: { nativeEvent: { bounds: [number, number, number, number]; zoom: number; bearing?: number; center?: [number, number]; pitch?: number } }) => {
-    const { bounds, zoom, bearing, center, pitch } = e.nativeEvent;
+  const onRegionMoving = useCallback((e: { nativeEvent: { zoom: number; userInteraction?: boolean } }) => decideDeep(e.nativeEvent.zoom, e.nativeEvent.userInteraction !== false), []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const view3dNow = useRef(view3d);
+  view3dNow.current = view3d;
+  const onRegion = useCallback((e: { nativeEvent: { bounds: [number, number, number, number]; zoom: number; bearing?: number; center?: [number, number]; pitch?: number; userInteraction?: boolean } }) => {
+    const { bounds, zoom, bearing, center, pitch, userInteraction } = e.nativeEvent;
     setView({ west: bounds[0], south: bounds[1], east: bounds[2], north: bounds[3], zoom });
     // 3D o plano según el acercamiento, pero solo cuando el acercamiento cambió de verdad y no justo después de inclinar o enderezar:
     // el movimiento de la propia cámara al cambiar de 3D a plano no debe volver a decidir (se quedaba cambiando de 3D a 2D sin parar)
-    decideDeep(zoom);
+    decideDeep(zoom, !!userInteraction);
+    // la orden de enderezar (o inclinar) que llega a mitad de un pellizco la cancela el propio gesto, y el mapa se quedaba inclinado con
+    // los buses planos (captura del dueño, 2026-12-22): al soltar, si la inclinación no cuadra con lo que toca, se corrige
+    const tilt = pitch ?? 0;
+    if (!view3dNow.current && tilt > 1) camera.current?.easeTo({ center: lastCenter.current, pitch: 0, duration: reduceMotion ? 0 : 450, easing: "ease" });
+    else if (view3dNow.current && tilt < 1 && !userInteraction) camera.current?.easeTo({ center: lastCenter.current, pitch: PITCH_3D, duration: reduceMotion ? 0 : 450, easing: "ease" });
     // con el mapa inclinado el recuadro visible se alarga hacia el horizonte: el centro de verdad es el de la cámara
     lastCenter.current = center && Number.isFinite(center[0]) && Number.isFinite(center[1]) ? [center[0], center[1]] : [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
     if (!compact) { lastView.center = lastCenter.current; lastView.zoom = zoom; lastView.pitch = pitch ?? 0; }
     onView?.({ lat: lastCenter.current[1], lon: lastCenter.current[0], zoom, bearing: bearing ?? 0 });
-  }, [onView]);
+  }, [onView, reduceMotion]);
 
   // 3D: se inclina o se endereza la cámara sin moverla de sitio (el primer render ya sale con la inclinación guardada)
   const was3d = useRef(view3d);
