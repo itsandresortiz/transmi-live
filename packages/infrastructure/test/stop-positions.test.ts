@@ -36,3 +36,14 @@ describe("plataformas de portal corridas de sitio", () => {
     expect(e.stops[0]!.lat).toBe(4.0006);
   });
 });
+
+describe("paraderos al andén", () => {
+  it("mueve solo si la parada sigue donde la tenía el GTFS", async () => {
+    const { applyCurbFixes } = await import("../src/gtfs/patches");
+    const d = { stops: [{ id: "a", code: "", name: "A", lat: 4.7, lon: -74.1 }, { id: "b", code: "", name: "B", lat: 4.71, lon: -74.1 }] } as never as Parameters<typeof applyCurbFixes>[0];
+    const n = applyCurbFixes(d, [["a", 4.70005, -74.10005, 4.7, -74.1], ["b", 4.7101, -74.1, 4.7105, -74.1]]);
+    expect(n).toBe(1);
+    expect(d.stops[0]).toMatchObject({ lat: 4.70005, lon: -74.10005 });
+    expect(d.stops[1]).toMatchObject({ lat: 4.71, lon: -74.1 });
+  });
+});

@@ -234,6 +234,11 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - Descartado: «hacia adelante/atrás» (menos natural); decirlo en portales (plataformas mal ubicadas en el GTFS) o al cruzar al otro lado (depende de dónde esté el puente, que no se conoce).
 - Riesgo: si una estación tiene vagones mal ubicados en el GTFS, el lado sale al revés.
 
+## 2026-12-23 · Paraderos al andén con una lista fija, aplicada al publicar
+- **Contexto**: el GTFS pone muchos paraderos del SITP en la línea central de la vía (2.676 de 7.482, comparando con las vías de OpenStreetMap).
+- **Decisión**: una lista fija (`tools/data/paraderos-anden.json`, 2.390 paraderos) generada con `tools/paraderos-anden.ts` y aplicada solo al publicar la red. Cada fila guarda dónde la tenía el GTFS: si TransMilenio la mueve, deja de aplicarse sola. Se saltan los dudosos (buses en los dos sentidos, o ya a la izquierda del trazado).
+- **Descartado**: calcularlo cada día en el workflow (bajar ~17 MB de mapa base diario y más piezas que pueden fallar) o meterlo en las apps (+120 KB y solo con versión nueva). Costo: la lista envejece; volver a generarla si el GTFS cambia mucho.
+
 ## 2026-12-22 · Solo trasbordos, sin buses compartidos (por ahora)
 - **Contexto**: el dueño encendió el servidor `viajes` para aprender de los trasbordos, con el reloj cada hora (no cada 20 s) y sin avisos.
 - **Decisión**: la app envía solo los trasbordos (`shareLive: false`); el mismo interruptor de Más ya no habla de compartir el bus.

@@ -9,8 +9,10 @@
  *      CORRECCIONES=<stop-fixes.json> …   aplica también el orden de paradas aprendido de los buses (`tools/stoporder.ts`)
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { TEMP_NOTICES, applyStopPatches, applyTempNewStops, applyTempStopChanges, bogotaDate, compactNetwork, parseGtfsLite } from "@transmi/infrastructure";
+import { TEMP_NOTICES, applyCurbFixes, type CurbFix, applyStopPatches, applyTempNewStops, applyTempStopChanges, bogotaDate, compactNetwork, parseGtfsLite } from "@transmi/infrastructure";
 import { applyLearnedStopFixes, type LearnedStopFix } from "@transmi/application";
 import { learnedTransferOf } from "@transmi/domain";
 
@@ -22,6 +24,9 @@ void (async () => {
   const dto = await parseGtfsLite(new Uint8Array(readFileSync(src)).buffer as ArrayBuffer);
   // las correcciones y los cierres temporales de hoy van ya aplicados: así les llegan también a las apps publicadas (que traen la lista vieja)
   applyStopPatches(dto);
+  // paraderos del SITP que el GTFS deja en la mitad de la calzada: al andén (ver `applyCurbFixes`)
+  const curb = join(dirname(fileURLToPath(import.meta.url)), "data", "paraderos-anden.json");
+  if (existsSync(curb)) console.log(`paraderos al andén: ${applyCurbFixes(dto, JSON.parse(readFileSync(curb, "utf8")) as CurbFix[])}`);
   // orden de paradas aprendido de los buses (solo correcciones con evidencia fuerte; cada una se apaga sola si el GTFS ya cambió)
   const fx = process.env.CORRECCIONES;
   if (fx && existsSync(fx)) {

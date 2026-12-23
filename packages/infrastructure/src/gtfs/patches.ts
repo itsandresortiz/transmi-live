@@ -97,6 +97,24 @@ export function applyStopPositions(dto: NetworkDto, fixes: readonly StopPosition
   }
 }
 
+/**
+ * Paraderos del SITP que el GTFS pone dentro de la calzada (en la mitad de la avenida). Se corren al andén, al lado derecho del sentido de
+ * los buses que paran ahí (2026-12-23, el dueño vio el de Portal Suba casi en la avenida). La lista sale de comparar cada paradero con las
+ * vías de OpenStreetMap (`tools/paraderos-anden.mjs`) y se aplica solo al publicar la red. Cada fila: [parada, lat y lon nuevos, lat y lon del
+ * GTFS]. Solo se mueve si la parada sigue donde la tenía el GTFS (a ≤ 3 m): cuando TransMilenio la corrija, deja de hacer algo sola.
+ */
+export type CurbFix = [string, number, number, number, number];
+export function applyCurbFixes(dto: NetworkDto, fixes: readonly CurbFix[]): number {
+  const byId = new Map(dto.stops.map((s) => [s.id, s]));
+  let n = 0;
+  for (const [id, lat, lon, fLat, fLon] of fixes) {
+    const st = byId.get(id);
+    if (!st || metersBetween(st, { lat: fLat, lon: fLon }) > 3) continue;
+    st.lat = lat; st.lon = lon; n++;
+  }
+  return n;
+}
+
 /** Aplica las correcciones a los recorridos leídos del GTFS (no toca nada si la parada ya está o no existe). */
 export function applyStopPatches(dto: NetworkDto, patches: readonly StopPatch[] = STOP_PATCHES): void {
   for (const s of dto.stops) { const n = STOP_NAMES[s.id]; if (n) s.name = n; }
