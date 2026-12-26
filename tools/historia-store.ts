@@ -78,6 +78,11 @@ export class MonthStore {
   /** Cambia el texto del borrador (el cuadro de control diario). Sigue siendo borrador. */
   async describe(body: string): Promise<void> { await gh(`${API}/repos/${REPO}/releases/${this.rel.id}`, { method: "PATCH", body: JSON.stringify({ body, draft: true }) }); }
   async remove(a: Asset): Promise<void> { await gh(`${API}/repos/${REPO}/releases/assets/${a.id}`, { method: "DELETE" }); }
+  /** Guarda un archivo que nunca se reemplaza (versiones de lo aprendido): si ya existe uno con ese nombre, no lo toca y falla. */
+  async create(name: string, data: Buffer, label = ""): Promise<void> {
+    if ((await this.list()).some((a) => a.name === name)) throw new Error(`${name}: ya existe y no se reemplaza`);
+    await this.put(name, data, label);
+  }
   /** Guarda un archivo y comprueba que GitHub recibió todos los bytes. Si ya había uno con ese nombre (reintento), se reemplaza. */
   async put(name: string, data: Buffer, label = ""): Promise<void> {
     const old = (await this.list()).find((a) => a.name === name);
@@ -91,7 +96,10 @@ export class MonthStore {
       if (half) await this.remove(half);
       a = (await (await gh(url, { method: "POST", headers: { "content-type": "application/gzip" }, body: new Uint8Array(data) }, 3)).json()) as Asset;
     }
-    if (a.size !== data.length) throw new Error(`${name}: GitHub guardó ${a.size} de ${data.length} bytes`);
-    if (a.digest && a.digest !== sha256(data)) throw new Error(`${name}: lo que guardó GitHub no coincide con lo enviado`);
+    if (a.size !== data.length || (a.digest && a.digest !== sha256(data))) {
+      // un archivo dañado no se deja puesto: el cierre siguiente lo leería y no podría terminar nunca
+      await this.remove(a);
+      throw new Error(`${name}: lo que guardó GitHub (${a.size} bytes) no coincide con lo enviado (${data.length})`);
+    }
   }
 }

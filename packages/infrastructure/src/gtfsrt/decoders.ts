@@ -77,37 +77,41 @@ export function decodePositions(buf: Uint8Array, full = false): VehicleReport[] 
   return out;
 }
 
-/** Retrasos y próximas llegadas (TripUpdate). */
-export function decodeTripUpdates(buf: Uint8Array): TripUpdate[] {
+/** Retrasos y próximas llegadas (TripUpdate). `full` lee además el bus, la hora de salida y el orden de la parada (solo lo usa el historial). */
+export function decodeTripUpdates(buf: Uint8Array, full = false): TripUpdate[] {
   const r = new Reader(buf);
   const out: TripUpdate[] = [];
   for (const e of entities(r)) {
     for (const f of r.fields(e)) {
       if (f.field !== 3 || f.wire !== 2) continue;
-      let tripId = "", routeId: string | undefined, delay: number | null = null, ts: number | undefined;
+      let tripId = "", routeId: string | undefined, delay: number | null = null, ts: number | undefined, vehicleId: string | undefined, startTime: string | undefined;
       let next: TripUpdate["nextStop"];
       let stopDelay: number | null = null;
       for (const u of r.fields(f.range)) {
         if (u.field === 1)
           for (const t of r.fields(u.range)) {
             if (t.field === 1) tripId = r.text(t.range);
+            if (full && t.field === 2) startTime = r.text(t.range);
             if (t.field === 5) routeId = r.text(t.range);
           }
         else if (u.field === 2 && !next) {
-          let stopId = "", at: number | undefined;
+          let stopId = "", at: number | undefined, sequence: number | undefined;
           for (const s of r.fields(u.range)) {
             if (s.field === 4) stopId = r.text(s.range);
+            if (full && s.field === 1) sequence = s.num;
             if (s.field === 2 || s.field === 3)
               for (const a of r.fields(s.range)) {
                 if (a.field === 2) at = a.num;
                 if (a.field === 1) stopDelay = a.num;
               }
           }
-          if (stopId) next = { stopId, arrivalAt: at };
+          if (stopId) next = { stopId, arrivalAt: at, ...(full ? { sequence } : null) };
+        } else if (full && u.field === 3) {
+          for (const d of r.fields(u.range)) if (d.field === 1) vehicleId = r.text(d.range);
         } else if (u.field === 4) ts = u.num;
         else if (u.field === 5) delay = u.num;
       }
-      if (tripId) out.push({ tripId, routeId, delaySeconds: delay ?? stopDelay, nextStop: next, reportedAt: ts });
+      if (tripId) out.push({ tripId, routeId, delaySeconds: delay ?? stopDelay, nextStop: next, reportedAt: ts, ...(full ? { vehicleId, startTime } : null) });
     }
   }
   return out;

@@ -33,6 +33,9 @@ export class RawLog {
       o.t = t; o.y = y; o.x = x;
     }
   }
+  /** Última hora vista de cada bus: con ella el turno siguiente no vuelve a guardar la misma observación. */
+  save(): [string, number][] { return [...this.seen]; }
+  load(seen: unknown): void { for (const [k, t] of Array.isArray(seen) ? (seen as [string, number][]) : []) if (Number.isFinite(t)) this.seen.set(k, t); }
   /** Entrega todo lo recogido; la observación siguiente de cada bus empieza otra línea. */
   drain(): RawLine[] {
     const out = [...this.done, ...[...this.open.values()].map((o) => o.line)];

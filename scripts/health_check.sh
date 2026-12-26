@@ -65,7 +65,7 @@ done
 
 # 5) historial de buses: un archivo parcial cada 30 min y el día anterior cerrado
 AS=$(mktemp)
-for M in "$(TZ=America/Bogota date -d '1 day ago' +%Y-%m)" "$(TZ=America/Bogota date +%Y-%m)"; do
+for M in $(for D in 10 1 0; do TZ=America/Bogota date -d "$D days ago" +%Y-%m; done | sort -u); do
   ID=$(gh api "repos/$REPO/releases?per_page=100" --jq "[.[] | select(.draft and .name == \"historia-$M\")] | sort_by(.id) | .[0].id // empty" 2>/dev/null || true)
   [ -n "$ID" ] && gh api --paginate "repos/$REPO/releases/$ID/assets?per_page=100" --jq '.[] | [.name, (.created_at | fromdateiso8601), (.label // "")] | @tsv' >> "$AS" 2>/dev/null
 done
@@ -87,6 +87,9 @@ else
     esac
   fi
   YD=$(TZ=America/Bogota date -d '1 day ago' +%F)
+  # la versión semanal de lo aprendido (la primera se guarda en el cierre del 2026-12-27)
+  AP=$(grep -E '^aprendido-[0-9-]{10}\.json' "$AS" | cut -f2 | sort -n | tail -1)
+  [ "$YD" \> 2026-12-27 ] && [ $(( (NOW - ${AP:-0}) / 86400 )) -gt 9 ] && bad "La versión semanal de lo aprendido lleva más de 9 días sin guardarse."
   # el control de calidad de ayer. El 26-dic-2026 empezó a grabarse a las 4:33 a. m.: no se alarma por eso
   Q=$(grep "^calidad-$YD" "$AS" | tail -1 | cut -f3); echo "calidad de $YD: ${Q:-todavía no}"
   if [ "$HOUR" -ge 9 ]; then

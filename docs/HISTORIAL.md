@@ -30,8 +30,11 @@ El «día» va de 3 a. m. a 3 a. m. de Bogotá (UTC−5). Todas las horas van en
 | `red-DIA-huella.json.gz` | Rutas, paradas y trazados, cuando cambian | siempre |
 | `horario-DIA-huella.json.gz` | Horarios programados, cuando cambian | siempre |
 | `puntos-DIA.jsonl.gz` | **Las observaciones originales** de todos los buses, sin interpretar | 400 días |
+| `retrasos-DIA.jsonl.gz` | **El retraso oficial**, sin tocar, viaje por viaje (desde la tarde del 2026-12-26) | 400 días |
+| `aprendido-DIA.json.gz` | Versión semanal de lo aprendido; ninguna reemplaza a otra | siempre |
+| `aprendido-datos-…-huella.json.gz` | Los datos acumulados de los que se aprendió esa versión | siempre |
 | `semaforos-DIA-huella.json.gz` | Dónde está cada semáforo (datos abiertos de Movilidad y OpenStreetMap), cuando cambia | siempre |
-| `p-…`, `t-…` | Parciales de 30 min de `pasos` y `puntos`; se borran al cerrar bien el día | horas |
+| `p-…`, `t-…`, `d-…` | Parciales de 30 min de `pasos`, `puntos` y `retrasos`; se borran al cerrar bien el día | horas |
 | `turno.json.gz` | Por dónde iba cada bus al cambiar de proceso | se reescribe |
 
 ## `pasos-DIA.jsonl.gz`
@@ -106,13 +109,79 @@ Observado y calculado no se mezclan:
 | Cruce cercano | No | `semaforos` y calles de esa fecha |
 | Precisión del GPS | **No existe** | TransMilenio no la informa; la distancia al recorrido da una idea |
 
+## `retrasos-DIA.jsonl.gz`: lo que TransMilenio dice del retraso
+**No es el retraso del momento.** Comprobado el 2026-12-26 con 20.547 viajes de 15 paradas o más: en el 95 % el valor no cambió en todo el
+viaje. Se parece al retraso con que el bus salió (en 3.888 salidas vistas, 70 % a menos de un minuto) y cada vez menos a cómo va después. Por
+eso se guarda y se estudia aparte de los tiempos observados.
+
+**Encabezado:** `v`, `source`, `day`, `from`, `to`, `parts` (reportes recibidos en cada pedazo) y `repeated` (los que venían dos veces).
+**Cada línea**, un viaje de un bus: `{"b": bus, "r": ruta, "v": viaje, "h": hora programada de salida, "t": hora base, "s": [...]}`. `s` va de a ocho,
+un grupo por cada valor distinto; las horas son segundos desde `t`:
+
+| # | Dato |
+| --- | --- |
+| 1 | hora del primer reporte con ese valor (la del bus) |
+| 2 | hora en que lo recibimos; menos la 1, su **antigüedad** |
+| 3 | **retraso original** en segundos (negativo = adelantado), o `null` si no lo informó |
+| 4, 5 | parada que nombraba ese primer reporte y su número de orden |
+| 6 | cuántos reportes lo repitieron |
+| 7, 8 | hora del último reporte con ese valor, y cuándo lo recibimos |
+
+- La hora de cada repetición no se guarda aquí: es la de las observaciones de `puntos` (mismo `b` y `v`).
+- **Unirlo con un paso:** mismo bus (`b`) y viaje (`v`); vale el último grupo que empezó antes de la hora del paso.
+- **Compararlo con lo observado:** hora de llegada de `pasos` menos la programada (`h` más los tramos de `horario`).
+
+**Dudas** (se calculan al leer; el dato no se toca). Reglas, versión 1 (`DELAY_RULES` en `official-delay.ts`):
+
+| Duda | Cuándo |
+| --- | --- |
+| `sin_dato` | No informó retraso |
+| `horas` | Más de una hora, tarde o temprano |
+| `salto` | Cambió más de 5 min y más de lo que pudo pasar en ese tiempo |
+| `viejo` | Tenía más de 10 min |
+| `fijo` | Lleva 10 min o más repitiéndose igual: no describe cómo va el bus ahora |
+
+Un algoritmo que aprenda debe leerlo con `delayAt(…)` y usarlo solo si `usable`: no tiene dudas, y nunca mira reportes posteriores al paso.
+`calidad` trae la cuenta del día en `official`. El sexto dato de `pasos` y `late` en `resumen` son este mismo valor, sin filtrar por estas reglas.
+
+## `aprendido-DIA.json.gz`: versiones de lo aprendido
+Una por semana, desde el cierre del 2026-12-27. Nunca se reemplaza ni se borra.
+
+| Campo | Qué es |
+| --- | --- |
+| `generatedAt`, `commit` | Cuándo se generó y con qué versión exacta del código |
+| `algorithms` | Por algoritmo: `version` (cambia si cambia su código), `params` (parámetros) y `data` (archivo `aprendido-datos-…` y su huella) |
+| `results` | Lo aprendido, completo: tiempos por tramo, semáforos y sus huellas, orden de paradas, trasbordos |
+| `previous`, `changes` | Versión anterior y qué cambió: parámetros antes y después, y cuántos resultados son iguales, nuevos, quitados o distintos (con los 25 cambios más grandes) |
+
+Si los datos no cambiaron, la versión nueva apunta al mismo archivo. Los de trasbordos están en el servidor de viajes, no aquí. Para comparar dos
+versiones cualesquiera, con una copia descargada:
+
+```bash
+npx tsx tools/historia.ts comparar ~/historial-transmi 2026-12-27 2027-01-03
+```
+
+## Cuánto pesa
+Medido el sábado 2026-12-26 de 4:33 a. m. a 3:40 p. m.: 20,7 MB de `puntos` y 8,3 MB de `pasos`. Con la tarde, `retrasos` (~1,6 MB por día) y la versión
+semanal (12,6 MB), son 55–70 MB por día (**(?)** el extremo alto supone más buses entre semana).
+
+| Días | Total aproximado |
+| --- | --- |
+| 30 | 1,7–2,1 GB |
+| 90 | 5–6,3 GB |
+| 400 | 22–28 GB; desde ahí crece más despacio, porque empiezan a vencer `puntos` y `retrasos` |
+
+GitHub admite 1.000 archivos por borrador y 2 GB por archivo, sin límite de tamaño total
+([documentación](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)). Un mes usa menos de 450 archivos, y el mayor pesa unos 45 MB.
+El cuadro de control muestra cuánto va pesando el mes.
+
 ## Versiones
 Cada archivo dice su versión en `v`. Un cambio que obligue a leer distinto sube el número y se anota aquí; los archivos viejos no se reescriben.
 
 | Versión | Desde | Cambio |
 | --- | --- | --- |
 | 1 | 2026-12-26 | Primera. Solo en los parciales de esa madrugada; sus `puntos` traen metros sobre el recorrido (`k`, `s`) en vez del lugar |
-| 2 | 2026-12-26 | Encabezado con `parts` y `removed`, recorridos `@2` y archivo `calidad`. `puntos` pasa a guardar la observación original. Los pasos se leen igual que en la 1 |
+| 2 | 2026-12-26 | Encabezado con `parts` y `removed`, recorridos `@2` y archivo `calidad`. `puntos` pasa a guardar la observación original. Los pasos se leen igual que en la 1. Esa tarde se agregan `retrasos` y `aprendido` (archivos nuevos; los demás no cambian) |
 
 **Versión del cálculo** (`algo`, en `pasos` y `puntos`): 1 = zona de ±30 m e interpolación entre reportes (`PASSES_ALGO` en `stop-passes.ts`).
 

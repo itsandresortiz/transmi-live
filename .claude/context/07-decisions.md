@@ -4,6 +4,8 @@ Formato: **Decisión** · contexto · alternativa descartada · por qué. (Más 
 
 ## 2026-12
 
+- **El retraso oficial se guarda sin tocar y las dudas se calculan al leerlo** (2026-12-26). Contexto: el dueño quiere compararlo después con lo observado y que lo absurdo no llegue a los aprendizajes. Descartado: marcar o corregir el dato en el archivo (si la regla cambia, el original se pierde) y guardar cada reporte (el valor casi nunca cambia y sus horas ya están en `puntos`). Costo: quien aprenda debe pasar por `delayAt`.
+- **Las versiones semanales de lo aprendido llevan también los datos acumulados** (2026-12-26). Descartado: guardar solo resultados (pesaría 1,6 MB en vez de 12,6 MB por semana): lo acumulado desde noviembre no se puede reconstruir con el historial.
 - **El bus de «Voy en este bus» sale del modelo 3D, no de otro dibujo** (2026-12-26). Contexto: el bus visto desde atrás se dibujaba aparte y se quedaba viejo al rediseñar los demás. Se descartó volver a dibujarlo a mano: ahora se le toma la imagen al modelo de la web con la cámara exacta de la escena. Costo: si cambia `bus-geometry.ts` hay que volver a correr `npx tsx tools/bus-sprites.ts`.
 ### Un solo bus para 2D, 3D e Inicio (2026-12-26)
 Contexto: el dueño pidió que el bus plano sea «casi el 3D desde la vista de arriba» y que solo los rojos de TransMilenio tengan dos vagones. Se dibuja una vez (`drawBusArt`) con las mismas piezas del 3D: letrero, parabrisas, franjas, aire y diagonal de los duales (`DUAL_CUT`). Descartado: sacar la imagen 2D de una foto del modelo 3D (a tamaño de mapa pierde brillo y contraste) y el letrero con bloques ámbar encima del techo (el dueño: «se ve raro»): el ámbar va solo al frente en 3D y, en Inicio, con el número real de la ruta.
