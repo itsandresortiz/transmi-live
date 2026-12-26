@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Easing, useSharedValue, withTiming } from "react-native-reanimated";
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SymbolView } from "@/ui/Symbol";
 import { router } from "expo-router";
 import { transit } from "@/composition-root";
+import { useAccessibility } from "@/accessibility";
 import { useNow, useTransitVersion } from "@/hooks";
-import { lastBusSoon, liveLevel, nearestStops, savedRouteFamilies, searchAlerts, siblingStops, upcomingAtStop } from "@transmi/application";
+import { lastBusSoon, liveLevel, nearestStops, savedRouteFamilies, searchAlerts, siblingStops, upcomingAtStop, routesAtStop } from "@transmi/application";
 import type { Route } from "@transmi/domain";
 import { clockOfDay, downText } from "@/lastService";
 import { stopKind, stopTag } from "@/stopname";
@@ -13,7 +15,7 @@ import { nowMs, nowSec } from "@/clock";
 import { locateQuietly } from "@/location";
 import { meters } from "@/planner/format";
 import { ListRow } from "@/ui/ListRow";
-import { StopHero, type HeroBus, type HeroStop } from "@/ui/StopHero";
+import { StopHero, type HeroBus, type HeroScheduled, type HeroStop } from "@/ui/StopHero";
 import { useActiveMessages } from "@/messages";
 import { useSaved } from "@/favorites";
 import { liveDown } from "@/lastService";
@@ -24,6 +26,9 @@ import { Card, IconDot, RoundButton, SectionTitle, Skeleton, Tap, PAGE } from "@
 import { TripBanner } from "@/ui/TripBanner";
 import { useIsFocused } from "expo-router";
 import { lift, radius, space, type, useColors } from "@/ui/theme";
+
+/** Alto de la tarjeta principal mientras se mide lo de adentro. */
+const HERO_H = 240;
 
 const greeting = () => {
   const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: "America/Bogota" }).format(new Date()));
@@ -49,15 +54,30 @@ function busesAt(ids: readonly string[]): HeroBus[] {
   return [...best.values()].sort((a, b) => a.at[0]! - b.at[0]!).slice(0, 3);
 }
 
-/** Sin buses en camino: la próxima hora del horario o, si ya no pasa ninguno hoy, el primero del siguiente día de servicio. */
-function scheduledAt(ids: readonly string[]): HeroStop["scheduled"] {
-  if (!transit.departures.size) return undefined;
+/** Sin buses en camino: las próximas horas del horario (cada ruta una vez) o, si ya no pasa ninguno hoy, las primeras del siguiente día de servicio. */
+function scheduledAt(ids: readonly string[]): HeroScheduled[] {
+  if (!transit.departures.size) return [];
   const ms = nowSec() * 1000, day = transit.serviceEnds.dayAt(ms);
-  const pick = (type: typeof day.type, secs: number) => ids.flatMap((id) => transit.departures.nextAt(id, type, secs, 1)).filter((x) => x.times[0] != null).sort((a, b) => a.times[0]! - b.times[0]!)[0];
-  const nx = pick(day.type, day.secs), r = nx ? transit.routeById(nx.routeId) : undefined;
-  if (nx && r) return { route: r, time: nx.times[0]! };
-  const first = pick(transit.serviceEnds.nextDayType(ms), 0), fr = first ? transit.routeById(first.routeId) : undefined;
-  return first && fr ? { route: fr, time: first.times[0]!, first: true } : undefined;
+  const pick = (type: typeof day.type, secs: number, first: boolean): HeroScheduled[] => {
+    const seen = new Set<string>(), out: HeroScheduled[] = [];
+    for (const x of ids.flatMap((id) => transit.departures.nextAt(id, type, secs, 1)).sort((a, b) => a.times[0]! - b.times[0]!)) {
+      const route = transit.routeById(x.routeId), key = route ? `${route.system}|${route.shortName}` : "";
+      if (!route || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ key, route, headsign: transit.network.shapes.get(x.routeId)?.find((h) => String(h.direction) === String(x.direction))?.headsign ?? "", time: x.times[0]!, wait: first ? undefined : Math.max(0, x.times[0]! - secs), first });
+      if (out.length === 4) break;
+    }
+    return out;
+  };
+  const today = pick(day.type, day.secs, false);
+  return today.length ? today : pick(transit.serviceEnds.nextDayType(ms), 0, true);
+}
+
+/** Las rutas que paran ahí (para cuando no viene ninguna), sin repetir nombre. */
+function routesOf(ids: readonly string[]): Route[] {
+  const by = new Map<string, Route>();
+  for (const id of ids) for (const r of routesAtStop(transit, id)) if (!by.has(`${r.system}|${r.shortName}`)) by.set(`${r.system}|${r.shortName}`, r);
+  return [...by.values()].sort((a, b) => a.shortName.localeCompare(b.shortName, "es", { numeric: true }));
 }
 
 export default function Inicio() {
@@ -91,10 +111,10 @@ export default function Inicio() {
     const card = (id: string, ids: readonly string[], eyebrow: string, whole: boolean): HeroStop[] => {
       const stop = transit.stopById(id);
       if (!stop) return [];
-      const buses = busesAt(ids);
+      const buses = busesAt(ids), scheduled = buses.length ? [] : scheduledAt(ids);
       // cerca del final del servicio (última hora), el último bus de tus rutas en esa parada, según el horario
       const last = lastBusSoon(transit, id, saved.routes, nowSec() * 1000)[0];
-      return [{ id, eyebrow, name: saved.nicknames[id] || transit.labelOf(stop).title, sub: [stopKind(stop), whole ? "" : stopTag(stop)].filter(Boolean).join(" · "), buses, scheduled: buses.length ? undefined : scheduledAt(ids),
+      return [{ id, eyebrow, name: saved.nicknames[id] || transit.labelOf(stop).title, sub: [stopKind(stop), whole ? "" : stopTag(stop)].filter(Boolean).join(" · "), buses, scheduled, routes: buses.length || scheduled.length ? [] : routesOf(ids),
         lastText: last ? `Último ${last.shortName} a las ${clockOfDay(last.time - (nowSec() - transit.serviceEnds.dayAt(nowSec() * 1000).secs))} (según el horario)` : undefined }];
     };
     // si la más cercana es una de las guardadas, sale una sola vez, de primera
@@ -106,6 +126,15 @@ export default function Inicio() {
   }, [near, nearIds, saved.stops, saved.nicknames, saved.routes, version, Math.floor(now / 5)]);   // eslint-disable-line react-hooks/exhaustive-deps
   const cardW = Math.min(width, 680) - space[5] * 2;
   const [page, setPage] = useState(0);
+  // el carrusel mide lo que la tarjeta que se está viendo (antes todas medían lo que la más alta y las cortas quedaban casi vacías)
+  const { reduceMotion } = useAccessibility();
+  const [heights, setHeights] = useState<Record<string, number>>({});
+  const heroH = useSharedValue(HERO_H), shown = heroes[Math.min(page, heroes.length - 1)]?.id, wanted = shown ? heights[shown] : undefined, placed = useRef(false);
+  useEffect(() => {
+    if (!wanted) return;
+    heroH.value = placed.current && !reduceMotion ? withTiming(wanted, { duration: 280, easing: Easing.out(Easing.cubic) }) : wanted;
+    placed.current = true;
+  }, [wanted, reduceMotion, heroH]);
   const askPlace = (slot: "home" | "work") => { usePlanner.getState().setSaveAs(slot); router.navigate("/viaje"); };
   const goTo = (p: typeof saved.home) => { if (p) usePlanner.getState().setDest(p); router.navigate("/viaje"); };
   const quick: { symbol: Parameters<typeof IconDot>[0]["symbol"]; label: string; go: () => void }[] = [
@@ -148,7 +177,7 @@ export default function Inicio() {
               onScroll={(e) => { const p = Math.max(0, Math.min(heroes.length - 1, Math.round(e.nativeEvent.contentOffset.x / (cardW + space[3])))); if (p !== page) setPage(p); }}
               // aire arriba y abajo para que la sombra de la tarjeta no se corte
               style={{ marginVertical: -space[4] }} contentContainerStyle={{ paddingHorizontal: space[5], paddingVertical: space[4], gap: space[3] }}>
-              {heroes.map((h) => <StopHero key={h.id} stop={h} width={cardW} live={live && !late && !demo} emptyText={live ? "Ningún bus viene ahora" : downText().title} onPress={() => router.push({ pathname: "/stop/[id]", params: { id: h.id } })} />)}
+              {heroes.map((h) => <StopHero key={h.id} stop={h} width={cardW} live={live && !late && !demo} height={heroH} onHeight={(v) => setHeights((m) => (m[h.id] === v ? m : { ...m, [h.id]: v }))} emptyText={live ? "Ningún bus viene ahora" : downText().title} onPress={() => router.push({ pathname: "/stop/[id]", params: { id: h.id } })} />)}
             </ScrollView>
             {heroes.length > 1 ? <View style={styles.dots} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>{heroes.map((h, i) => <View key={h.id} style={[styles.dot, { backgroundColor: i === Math.min(page, heroes.length - 1) ? c.text : c.muted, opacity: i === Math.min(page, heroes.length - 1) ? 1 : 0.35 }]} />)}</View> : null}
           </>

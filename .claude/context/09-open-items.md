@@ -141,6 +141,8 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 
 - **3D que se devolvía solo: causa corregida** (2026-12-26, sin ver en teléfono; 1.1.3): en iPhone, acercar hasta que salga el botón, tocar «3D» y no tocar nada: debe quedarse en 3D sin alejarse. Repetir siguiendo un bus, y apagarlo con el botón.
 
+- **Tarjeta de Inicio compacta** (2026-12-26, vista en navegador, sin ver en teléfono; 1.1.3): pasar de una parada a otra con el dedo: la tarjeta debe crecer o encogerse suave, sin cortar texto (probar texto grande y Android); de noche, «Primer bus» y las rutas que siguen; parada sin buses, «Paran aquí».
+
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.
 - ✅ (2026-11-24, sin probar) Sin conexión: la app guarda el mapa base de Bogotá (zoom 9–14). ✅ (2026-11-27) La web guarda lo visto y Bogotá a zoom 9–12 (probado en Chrome; falta Safari de iPhone).

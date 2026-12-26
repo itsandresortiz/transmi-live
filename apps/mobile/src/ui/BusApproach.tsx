@@ -19,9 +19,9 @@ const HERO: Record<string, number> = {
 const ART_W = 148, PAD = 14, LEN = { short: 330, long: 553 };
 /** Ancho de la imagen en pantalla (el bus ocupa 2/3) y puntos por unidad. */
 const IMG_W = 96, K = IMG_W / ART_W;
-export const SCENE_H = 226;
+export const SCENE_H = 156;
 /** Dónde queda la punta del bus: lejos (apenas asoma) y en la parada. Debajo va siempre su tiempo. */
-const NOSE_FAR = 84, NOSE_STOP = SCENE_H - 46, FADE = 80, STRIPS = 20;
+const NOSE_FAR = 76, NOSE_STOP = SCENE_H - 46, FADE = 48, STRIPS = 16;
 
 export interface ComingBus { key: string; route: Route; /** Hora de llegada (segundos). */ at: number }
 
@@ -54,7 +54,7 @@ function Lane({ bus, delay }: { bus: ComingBus; delay: number }) {
     const arrive = { duration: 1100, easing: Easing.out(Easing.cubic) };
     if (prev === null) nose.value = withDelay(delay, withTiming(target, arrive));
     // el que estaba en la parada ya se fue: sigue de largo y entra el siguiente de la misma ruta
-    else if (target < prev - 24 && prev > (NOSE_FAR + NOSE_STOP) / 2) nose.value = withSequence(withTiming(SCENE_H + len, { duration: 900, easing: Easing.in(Easing.quad) }), withTiming(-20, { duration: 0 }), withTiming(target, arrive));
+    else if (target < prev - 14 && prev > (NOSE_FAR + NOSE_STOP) / 2) nose.value = withSequence(withTiming(SCENE_H + len, { duration: 900, easing: Easing.in(Easing.quad) }), withTiming(-20, { duration: 0 }), withTiming(target, arrive));
     else nose.value = withTiming(target, { duration: 5000, easing: Easing.linear });      // Inicio se recalcula cada 5 s: así avanza sin saltos
   }, [target, reduceMotion]);   // eslint-disable-line react-hooks/exhaustive-deps
   const move = useAnimatedStyle(() => ({ transform: [{ translateY: nose.value }] }));
@@ -64,7 +64,7 @@ function Lane({ bus, delay }: { bus: ComingBus; delay: number }) {
         <View style={{ position: "absolute", bottom: 0, width: IMG_W, height: h, marginBottom: -pad }}>
           <Image source={HERO[busLook(route)] ?? HERO.otro} style={{ width: IMG_W, height: h }} resizeMode="contain" fadeDuration={0} />
           {/* el letrero del bus, con su ruta */}
-          {cable ? null : <View style={[styles.sign, { bottom: pad + 45 * K }]}><Text style={styles.signText} numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}>{route.shortName}</Text></View>}
+          {cable ? null : <View style={[styles.sign, { bottom: pad + 45 * K }]}><Text style={[styles.signText, route.shortName.length > 4 && { fontSize: 10.5, letterSpacing: 0 }]} numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}>{route.shortName}</Text></View>}
         </View>
         <View style={styles.pillRow}><View style={[styles.pill, { backgroundColor: c.dark ? "#3a3a3f" : "#ffffff" }]}><Eta at={bus.at} style={[type.headline, { color: c.text }]} containerStyle={{ flexWrap: "nowrap" }} /></View></View>
       </Animated.View>
