@@ -38,7 +38,8 @@ fi
 
 # 3) el GTFS reducido (rutas, paradas y recorridos) no está viejo
 TMP=$(mktemp -d)
-if curl -fsS -m 120 -o "$TMP/g.zip" "$RAW/live-data/gtfs-lite.zip" 2>/dev/null && unzip -tq "$TMP/g.zip" >/dev/null 2>&1; then
+# con reintentos: la rama se reescribe cada pocos segundos y una descarga puede fallar justo en ese instante (falsa alarma del 2026-12-26)
+if curl -fsS -m 120 --retry 4 --retry-delay 5 --retry-all-errors -o "$TMP/g.zip" "$RAW/live-data/gtfs-lite.zip" 2>/dev/null && unzip -tq "$TMP/g.zip" >/dev/null 2>&1; then
   D=$(unzip -l "$TMP/g.zip" | awk '/routes.txt/ {print $2" "$3}')
   TS=$(date -u -d "$D" +%s 2>/dev/null || echo 0)
   if [ "$TS" -gt 0 ]; then

@@ -25,7 +25,11 @@ for i in $(seq 1 "$N"); do
     # los archivos que publica el proceso diario (rutas y red) no son de este bucle: se toman siempre de lo que hay publicado,
     # para no pisarlos con la copia vieja que se bajó al empezar
     if git fetch -q --depth 1 "$URL" live-data 2>/dev/null; then
-      for keep in gtfs-lite.zip network.json.gz network2.json.gz hop-profile.json.gz; do git cat-file -e "FETCH_HEAD:$keep" 2>/dev/null && git show "FETCH_HEAD:$keep" > "$W/$keep"; done
+      # todo lo que no es de este bucle (antes era una lista fija y dejaba viejos aprendizaje.json y stop-fixes.json). Se escribe aparte y se
+      # pone en su sitio solo si salió completo
+      for keep in $(git ls-tree --name-only FETCH_HEAD | grep -vxE '(positions|tripupdates|alerts)\.pb|meta\.json'); do
+        git show "FETCH_HEAD:$keep" > "$T/keep" 2>/dev/null && mv "$T/keep" "$W/$keep"
+      done
     fi
     git checkout -q --orphan "s$i"
     git add -A
