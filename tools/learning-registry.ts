@@ -7,8 +7,9 @@
  *   npx tsx tools/learning-registry.ts            rehace docs/APRENDIZAJES.md
  *   npx tsx tools/learning-registry.ts verificar  compara el registro con lo que está publicado ahora
  *
- * Para subir algo a «activo» (test/learning-registry.test.ts lo exige): evidencia medida en días que no se usaron para aprender, que mejore
- * lo que ve el usuario, y el sí del dueño con su fecha.
+ * Política (dueño, 2026-12-26): recopilar → experimentar → validar con datos que no se usaron para aprender → pedirle el sí al dueño →
+ * activar. Llegar a una cantidad de datos solo abre una revisión; nunca activa nada. `learningOn` devuelve falso mientras quede un requisito
+ * de `checks` sin cumplir, aunque alguien escriba «activo».
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -27,6 +28,8 @@ export interface Learning {
   approved?: string;
   /** Qué falta para subir de estado, o qué vigilar si ya está activo. */
   next: string;
+  /** Lo que hay que comprobar antes de activarlo. `done`: fecha y resultado con sus números; sin eso, está pendiente. */
+  checks?: readonly { what: string; done?: string }[];
   /** Dónde se enciende o se apaga. */
   key?: string;
   /** Nombres del código que solo pueden usar los archivos de `only` (empiezan por esa ruta). Lo vigila la prueba. */
@@ -47,11 +50,19 @@ export const LEARNINGS: readonly Learning[] = [
     what: "Si los buses muestran, varios días, un orden distinto al oficial, la ruta se corrige sola.",
     effect: "Paradas de cada ruta. Hoy no cambia nada: 0 correcciones.", evidence: "3 semanas de buses (2026-12-16): no contradicen el dato oficial en ninguna ruta, ni con umbrales flojos. Aún no se ha visto una corrección real.",
     approved: "Dueño, 2026-12-16", next: "Revisar a mano la primera corrección que aparezca en `stop-fixes.json`.", key: "`stop-fixes.json` → `use`" },
-  { id: "trasbordos", name: "Trasbordos de los usuarios", state: "activo", kind: "observado",
+  { id: "trasbordos", name: "Trasbordos de los usuarios", state: "prueba", kind: "observado",
     what: "Segundos caminando y lado de salida, anónimos, de quienes aceptan compartir.",
-    effect: "«Sal a la izquierda/derecha» y minutos del trasbordo, con 5 viajes o más y 75 % de acuerdo. Hoy no cambia nada: 0 trasbordos publicados.",
-    evidence: "Sin validar en la calle: el GPS dentro de una estación puede fallar 20–30 m.",
-    approved: "Dueño, 2026-12-22", next: "Comparar los primeros con lo que se ve en la estación.", key: "`tools/network-dto.ts` (no entran a la red si no está activo)" },
+    effect: "Ninguno: se siguen recibiendo y guardando, pero el lado y los minutos que ve el usuario salen solo del plano de la estación. Activo, cambiaría «Sal a la izquierda/derecha» y los minutos del trasbordo.",
+    evidence: "Sin validar en la calle: el GPS dentro de una estación puede fallar 20–30 m. Estuvo activo del 2026-12-22 al 2026-12-26 sin llegar a cambiar nada (0 trasbordos publicados en la red); el dueño lo pasó a prueba.",
+    next: "Todo lo de la lista y el sí del dueño. Con 5 viajes en un trasbordo empieza la primera revisión; no lo activa. Límites de los datos: no llevan hora ni persona, así que no se puede separar hora pico de valle, ni saber si 5 viajes son de la misma persona (pedir días distintos).",
+    checks: [
+      { what: "Validar uno por uno los primeros trasbordos registrados." },
+      { what: "Comprobar en la estación que la izquierda y la derecha son las correctas." },
+      { what: "Verificar que los segundos caminando son razonables frente a la distancia y a una medida con reloj." },
+      { what: "Evaluar con viajes de días que no se usaron para aprender, contra lo que la app ya dice sin aprender." },
+      { what: "Comprobar que funciona en varias estaciones (vagones seguidos, puente, portales) y condiciones (entre semana y fin de semana)." },
+      { what: "Tener la precisión medida (aciertos del lado, error en segundos) y un nivel de confianza por trasbordo." },
+    ], key: "`tools/network-dto.ts` (no entran a la red si no está activo)" },
   { id: "espera-semaforos-medidos", name: "Espera en semáforos medidos a mano", state: "prueba", kind: "inferido",
     what: "El ciclo de los semáforos medidos con el cronómetro, comparado con los buses que se detienen y arrancan ahí.",
     effect: "Sumaría la espera en rojo a las llegadas.",
@@ -99,10 +110,13 @@ export const ASSUMPTIONS: readonly { what: string; where: string; test: string }
   { what: "Las cabinas del TransMiCable se mueven según la frecuencia oficial, no por GPS.", where: "`cable.ts` · mapa", test: "No hay datos en vivo del cable; se muestran como frecuencia." },
 ];
 
+/** Encendidos antes de la política del 2026-12-26: los únicos activos que pueden no traer `checks`. No agregar nada aquí. */
+export const BEFORE_POLICY: readonly string[] = ["tiempos-por-tramo", "correccion-por-franja", "orden-de-paradas"];
+
 export const learningOn = (id: string): boolean => {
   const x = LEARNINGS.find((l) => l.id === id);
   if (!x) throw new Error(`«${id}» no está en el registro de aprendizajes (tools/learning-registry.ts)`);
-  return x.state === "activo";
+  return x.state === "activo" && (x.checks ?? []).every((c) => c.done);
 };
 
 const TITLES: Record<LearningState, [string, string]> = {
@@ -115,13 +129,16 @@ export function learningDoc(): string {
   const out = ["# Qué aprende TransMi LIVE y en qué estado está", "",
     "<!-- Se genera con `npx tsx tools/learning-registry.ts`. No editar a mano: cambiar tools/learning-registry.ts. -->", "",
     "TransMi LIVE no solo consulta los datos de TransMilenio: construye conocimiento propio viendo cómo se mueve la ciudad. Este registro separa lo que ya se usa de lo que todavía se está probando.", "",
-    "**Regla:** nada pasa a «activo» solo. Hace falta (1) evidencia medida en días que no se usaron para aprender, (2) que mejore lo que ve el usuario y (3) el sí del dueño, con fecha. El registro es la llave: si aquí no dice «activo», se publica apagado y la app no lo usa.", "",
+    "## Política para todo aprendizaje nuevo", "",
+    "1. **Recopilar** datos, sin cambiar nada de lo que ve el usuario.", "2. **Experimentar** aparte, sobre lo guardado.", "3. **Validar** con datos que no se usaron para aprender: precisión medida, nivel de confianza y que mejore lo que la app ya hace.", "4. **Pedir el sí del dueño**, con los resultados a la vista.", "5. Solo entonces se **activa**.", "",
+    "Juntar cierta cantidad de datos abre una revisión; nunca activa nada. El registro es la llave: si aquí no dice «activo», o queda algo de su lista sin comprobar, se publica apagado y la app no lo usa.", "",
+    `Los que ya estaban activos antes de esta política (${LEARNINGS.filter((l) => BEFORE_POLICY.includes(l.id)).map((l) => l.name.toLowerCase()).join(", ")}) siguen encendidos, con la evidencia que tenían.`, "",
     "**Observado** = se midió en la calle · **Calculado** = una cuenta sobre lo observado · **Inferido** = se deduce algo que nadie midió.", ""];
   for (const s of ["activo", "prueba", "hipotesis", "descartado"] as const) {
     out.push(`## ${TITLES[s][0]}`, "", TITLES[s][1], "");
     for (const l of LEARNINGS.filter((x) => x.state === s)) {
       out.push(`### ${l.name} (${l.kind})`, "", l.what, "", `- **${s === "activo" || s === "prueba" ? "Efecto" : s === "hipotesis" ? "Qué cambiaría" : "Qué hacía"}:** ${l.effect}`, `- **Evidencia:** ${l.evidence}`,
-        ...(l.approved ? [`- **Aprobado:** ${l.approved}`] : []), `- **${s === "activo" ? "Vigilar" : s === "descartado" ? "Nota" : "Falta"}:** ${l.next}`, ...(l.key ? [`- **Dónde se enciende o apaga:** ${l.key}`] : []), "");
+        ...(l.approved ? [`- **Aprobado:** ${l.approved}`] : []), `- **${s === "activo" ? "Vigilar" : s === "descartado" ? "Nota" : "Falta"}:** ${l.next}`, ...(l.checks ? ["- **Antes de activarlo:**", ...l.checks.map((c) => `  - [${c.done ? "x" : " "}] ${c.what}${c.done ? ` (${c.done})` : ""}`)] : []), ...(l.key ? [`- **Dónde se enciende o apaga:** ${l.key}`] : []), "");
     }
   }
   out.push("## Supuestos en uso sin medir", "", "Números que la app ya usa y nadie ha comprobado. No son aprendizajes; se listan para no tomarlos por hechos.", "", "| Supuesto | Dónde | Cómo comprobarlo |", "| --- | --- | --- |", ...ASSUMPTIONS.map((a) => `| ${a.what} | ${a.where} | ${a.test} |`), "");

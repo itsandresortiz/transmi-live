@@ -14,6 +14,7 @@ export interface NetworkDto {
   notices?: TempNotice[];
   /** Trasbordos aprendidos de viajes reales (anónimos), agregados por el servidor y metidos en la red al publicarla (desde 2026-12-21):
    *  `a` parada de bajada, `b` de subida, `n` viajes con tiempo medido, `w` mediana de segundos a pie, `r`/`l` votos derecha/izquierda. */
+  transfersOn?: boolean;      // sin `true`, la app no usa `transfers` (ver tools/learning-registry.ts)
   transfers?: { a: string; b: string; n: number; w?: number | null; r: number; l: number }[];
 }
 
@@ -127,7 +128,7 @@ export function buildNetwork(dto: NetworkDto): TransitNetwork {
       routeId: sh.routeId, direction: sh.direction, headsign: sh.headsign, points, stopIds: sh.stopIds,
     });
   }
-  for (const t of Array.isArray(dto.transfers) ? dto.transfers : []) {
+  for (const t of dto.transfersOn === true && Array.isArray(dto.transfers) ? dto.transfers : []) {
     if (!t || typeof t.a !== "string" || typeof t.b !== "string" || !net.stops.has(t.a) || !net.stops.has(t.b)) continue;
     const l = learnedTransferOf({ n: +t.n || 0, w: typeof t.w === "number" ? t.w : null, r: +t.r || 0, l: +t.l || 0 });
     if (l) net.learnedTransfers.set(`${t.a}>${t.b}`, l);

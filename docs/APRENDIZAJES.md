@@ -4,7 +4,17 @@
 
 TransMi LIVE no solo consulta los datos de TransMilenio: construye conocimiento propio viendo cómo se mueve la ciudad. Este registro separa lo que ya se usa de lo que todavía se está probando.
 
-**Regla:** nada pasa a «activo» solo. Hace falta (1) evidencia medida en días que no se usaron para aprender, (2) que mejore lo que ve el usuario y (3) el sí del dueño, con fecha. El registro es la llave: si aquí no dice «activo», se publica apagado y la app no lo usa.
+## Política para todo aprendizaje nuevo
+
+1. **Recopilar** datos, sin cambiar nada de lo que ve el usuario.
+2. **Experimentar** aparte, sobre lo guardado.
+3. **Validar** con datos que no se usaron para aprender: precisión medida, nivel de confianza y que mejore lo que la app ya hace.
+4. **Pedir el sí del dueño**, con los resultados a la vista.
+5. Solo entonces se **activa**.
+
+Juntar cierta cantidad de datos abre una revisión; nunca activa nada. El registro es la llave: si aquí no dice «activo», o queda algo de su lista sin comprobar, se publica apagado y la app no lo usa.
+
+Los que ya estaban activos antes de esta política (tiempos reales entre paradas, corrección de segundos por franja, orden de paradas aprendido) siguen encendidos, con la evidencia que tenían.
 
 **Observado** = se midió en la calle · **Calculado** = una cuenta sobre lo observado · **Inferido** = se deduce algo que nadie midió.
 
@@ -42,19 +52,25 @@ Si los buses muestran, varios días, un orden distinto al oficial, la ruta se co
 - **Vigilar:** Revisar a mano la primera corrección que aparezca en `stop-fixes.json`.
 - **Dónde se enciende o apaga:** `stop-fixes.json` → `use`
 
+## En prueba
+
+Se miden o se guardan. No cambian lo que ve el usuario.
+
 ### Trasbordos de los usuarios (observado)
 
 Segundos caminando y lado de salida, anónimos, de quienes aceptan compartir.
 
-- **Efecto:** «Sal a la izquierda/derecha» y minutos del trasbordo, con 5 viajes o más y 75 % de acuerdo. Hoy no cambia nada: 0 trasbordos publicados.
-- **Evidencia:** Sin validar en la calle: el GPS dentro de una estación puede fallar 20–30 m.
-- **Aprobado:** Dueño, 2026-12-22
-- **Vigilar:** Comparar los primeros con lo que se ve en la estación.
+- **Efecto:** Ninguno: se siguen recibiendo y guardando, pero el lado y los minutos que ve el usuario salen solo del plano de la estación. Activo, cambiaría «Sal a la izquierda/derecha» y los minutos del trasbordo.
+- **Evidencia:** Sin validar en la calle: el GPS dentro de una estación puede fallar 20–30 m. Estuvo activo del 2026-12-22 al 2026-12-26 sin llegar a cambiar nada (0 trasbordos publicados en la red); el dueño lo pasó a prueba.
+- **Falta:** Todo lo de la lista y el sí del dueño. Con 5 viajes en un trasbordo empieza la primera revisión; no lo activa. Límites de los datos: no llevan hora ni persona, así que no se puede separar hora pico de valle, ni saber si 5 viajes son de la misma persona (pedir días distintos).
+- **Antes de activarlo:**
+  - [ ] Validar uno por uno los primeros trasbordos registrados.
+  - [ ] Comprobar en la estación que la izquierda y la derecha son las correctas.
+  - [ ] Verificar que los segundos caminando son razonables frente a la distancia y a una medida con reloj.
+  - [ ] Evaluar con viajes de días que no se usaron para aprender, contra lo que la app ya dice sin aprender.
+  - [ ] Comprobar que funciona en varias estaciones (vagones seguidos, puente, portales) y condiciones (entre semana y fin de semana).
+  - [ ] Tener la precisión medida (aciertos del lado, error en segundos) y un nivel de confianza por trasbordo.
 - **Dónde se enciende o apaga:** `tools/network-dto.ts` (no entran a la red si no está activo)
-
-## En prueba
-
-Se miden o se guardan. No cambian lo que ve el usuario.
 
 ### Espera en semáforos medidos a mano (inferido)
 

@@ -1,4 +1,4 @@
-// GENERADO por tools/edge-core.ts: no editar a mano. huella 238e363191cfcda4
+// GENERADO por tools/edge-core.ts: no editar a mano. huella c88ea8d6941dc581
 // packages/domain/src/shared/geo.ts
 var METERS_PER_WORLD_UNIT = 40075016686e-3 * Math.cos(4.65 * Math.PI / 180);
 function toWorld(p) {
@@ -70,14 +70,12 @@ function parseStopName(name, trunk = true) {
 }
 
 // packages/domain/src/transit/delay.ts
-var MAX_CREDIBLE_SECONDS = 7200;
-function delayFromSeconds(seconds) {
-  if (seconds == null || !Number.isFinite(seconds) || Math.abs(seconds) > MAX_CREDIBLE_SECONDS) {
-    return { kind: "unknown", minutes: 0, severe: false, seconds: null };
-  }
+var DELAY_MAX_S = 3600;
+function departureDelay(seconds) {
+  if (seconds == null || !Number.isFinite(seconds) || Math.abs(seconds) > DELAY_MAX_S) return { kind: "unknown", minutes: 0, seconds: null };
   const minutes = Math.round(Math.abs(seconds) / 60);
-  if (minutes < 2) return { kind: "onTime", minutes: 0, severe: false, seconds };
-  return seconds > 0 ? { kind: "late", minutes, severe: seconds > 600, seconds } : { kind: "early", minutes, severe: false, seconds };
+  if (minutes < 2) return { kind: "onTime", minutes: 0, seconds };
+  return { kind: seconds > 0 ? "late" : "early", minutes, seconds };
 }
 
 // packages/domain/src/transit/alert.ts
@@ -571,6 +569,7 @@ var TravelTimes = class {
 // packages/application/src/eta.ts
 var CRUISE_MPS = 18;
 var DETOUR_FACTOR = 1.15;
+var AT_ORIGIN_M = 200;
 function hav(a, b) {
   const R = 6371e3, rad = Math.PI / 180;
   const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
@@ -1000,6 +999,10 @@ var SignalWaits = class {
   }
   /** `measured`: el archivo de medidas (`tools/data/mediciones-semaforos.json`); `learning`: `aprendizaje.json`. */
   load(measured, learning) {
+    if (learning?.use !== true) {
+      this.list = [];
+      return;
+    }
     const rows = learning?.semaforos ?? {};
     const out = [];
     for (const m of measuredSignals(measured)) {
@@ -1176,8 +1179,12 @@ var ServiceEnds = class {
   }
   /** Tipo de horario del día de servicio que sigue al actual (para decir cuándo sale el primer bus una vez terminó el de hoy). */
   nextDayType(nowMs) {
+    return this.dayTypeIn(nowMs, 1);
+  }
+  /** Tipo de horario `n` días de servicio después del actual (0 = hoy), con sus festivos. */
+  dayTypeIn(nowMs, n) {
     const { secs: secs2 } = serviceDay(nowMs, this.dates);
-    return serviceDay(nowMs - secs2 * 1e3 + 36 * 36e5, this.dates).type;
+    return serviceDay(nowMs - secs2 * 1e3 + (12 + 24 * n) * 36e5, this.dates).type;
   }
 };
 
@@ -1389,7 +1396,7 @@ var HopProfile = class {
     }
     this.routes = next;
     this.stamp = typeof d.updated === "string" ? d.updated : "";
-    this.apply = d.use !== false;
+    this.apply = d.use === true;
     if (typeof d.prior === "number" && d.prior >= 0) this.priorN = d.prior;
     this.extra = okExtra(d.extra) ? d.extra : 0;
     this.extraBy = okBy(d.extraBy) ? d.extraBy.slice() : null;
@@ -1609,19 +1616,22 @@ var TransitState = class {
     }
     return this.routeCounts.counts.get(routeId) ?? 0;
   }
-  /** Puntualidad del bus según TransMilenio, o «sin dato». Solo vale si ese dato es de la misma época que la posición del bus:
-   *  en nov. 2026 el archivo de retrasos trae datos de hace horas (mediana 3,5 h; solo 231 de 4.079 buses, todos zonales, y más de la
-   *  mitad con retraso «0» exacto). Mostrar eso como puntualidad sería presentar un dato viejo como actual: se descarta si tiene más
-   *  de 10 minutos respecto al reporte de posición. Si TransMilenio vuelve a publicarlo al día, reaparece solo. */
-  delayOf(v) {
+  /** Con cuánto retraso SALIÓ el bus según TransMilenio, o «sin dato». No dice cómo va ahora ni cuándo llega (ver domain/transit/delay.ts):
+   *  no usarlo para ordenar, colorear, promediar ni calcular llegadas. Sin dato si:
+   *  - es de hace más de 10 minutos frente al reporte de posición (en nov. 2026 el archivo traía datos de hace horas), o
+   *  - el bus sigue en su primera parada: aún no ha salido. */
+  departureOf(v) {
     const tu = v.tripId ? this.tripUpdates.get(v.tripId) : void 0;
-    if (!tu || tu.reportedAt == null || v.reportedAt - tu.reportedAt > DELAY_MAX_AGE_S) return delayFromSeconds(null);
-    return delayFromSeconds(tu.delaySeconds);
+    if (tu?.delaySeconds == null || tu.reportedAt == null || v.reportedAt - tu.reportedAt > DELAY_MAX_AGE_S || !this.hasDeparted(v)) return departureDelay(null);
+    return departureDelay(tu.delaySeconds);
   }
-  /** ¿Hay puntualidad vigente de algún bus? Si no, la interfaz esconde todo lo que hable de puntualidad. */
-  hasDelays() {
-    for (const v of this.fleet.values()) if (this.delayOf(v).kind !== "unknown") return true;
-    return false;
+  /** ¿Ya dejó la primera parada de su recorrido? Si no se puede ubicar en él, no se da por hecho. */
+  hasDeparted(v) {
+    const seq = this.sequenceForDisplay(v);
+    if (!seq) return false;
+    if (seq.index > 0) return true;
+    const first = this.stopById(seq.shape.stopIds[0]);
+    return !!first && hav(v.position, first.position) > AT_ORIGIN_M;
   }
   /** La parada tiene al menos una ruta que se detiene en ella (hay paradas del archivo sin servicio). */
   isServed(id) {
@@ -1929,6 +1939,12 @@ function rideActivityChanged(prev, left, eta) {
   return !prev || prev.left !== left || Math.abs(prev.eta - eta) >= 30;
 }
 
+// packages/application/src/history-check.ts
+var BOGOTA = 5 * 3600;
+
+// packages/application/src/next-service.ts
+var BOGOTA_S = 5 * 3600;
+
 // packages/infrastructure/src/gtfsrt/reader.ts
 var FeedDecodeError = class extends Error {
   constructor(message) {
@@ -2007,13 +2023,14 @@ var Reader = class {
 function* entities(r) {
   for (const f of r.fields()) if (f.field === 2 && f.wire === 2) yield f.range;
 }
-function decodePositions(buf) {
+function decodePositions(buf, full = false) {
   const r = new Reader(buf);
   const out = [];
   for (const e of entities(r)) {
     let entityId = "";
     let tripId, routeId = "", stopId;
     let lat = NaN, lon = NaN, ts = 0;
+    let startTime, stopSequence;
     let vid, label, plate;
     for (const f of r.fields(e)) {
       if (f.field === 1) entityId = r.text(f.range);
@@ -2023,12 +2040,14 @@ function decodePositions(buf) {
           for (const t of r.fields(v.range)) {
             if (t.field === 1) tripId = r.text(t.range);
             if (t.field === 5) routeId = r.text(t.range);
+            if (full && t.field === 2) startTime = r.text(t.range);
           }
         else if (v.field === 2)
           for (const p of r.fields(v.range)) {
             if (p.field === 1) lat = p.num;
             if (p.field === 2) lon = p.num;
           }
+        else if (full && v.field === 3) stopSequence = v.num;
         else if (v.field === 5) ts = v.num;
         else if (v.field === 7) stopId = r.text(v.range);
         else if (v.field === 8)
@@ -2048,7 +2067,8 @@ function decodePositions(buf) {
       tripId,
       lastStopId: stopId,
       position: { lat, lon },
-      reportedAt: ts
+      reportedAt: ts,
+      ...full ? { startTime, stopSequence } : null
     });
   }
   return out;
@@ -2308,7 +2328,7 @@ function buildNetwork(dto) {
       stopIds: sh.stopIds
     });
   }
-  for (const t of Array.isArray(dto.transfers) ? dto.transfers : []) {
+  for (const t of dto.transfersOn === true && Array.isArray(dto.transfers) ? dto.transfers : []) {
     if (!t || typeof t.a !== "string" || typeof t.b !== "string" || !net.stops.has(t.a) || !net.stops.has(t.b)) continue;
     const l = learnedTransferOf({ n: +t.n || 0, w: typeof t.w === "number" ? t.w : null, r: +t.r || 0, l: +t.l || 0 });
     if (l) net.learnedTransfers.set(`${t.a}>${t.b}`, l);

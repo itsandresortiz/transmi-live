@@ -114,7 +114,7 @@ Las apps leen `vivo.json` del almacenamiento (no gasta invocaciones, sí un poco
 - La función publica cada hora `compartidos/aprendizaje.json` (medianas por par de paradas). Para que entre a la red de todos, en GitHub:
   Settings → Secrets and variables → Actions → pestaña «Variables» → `APRENDIZAJE_URL` =
   `https://TU_PROYECTO.supabase.co/storage/v1/object/public/compartidos/aprendizaje.json` (dirección pública, no es secreto).
-  El workflow «GTFS diario» la descarga y la mete en la red; la app la usa sola (≥5 datos por trasbordo).
+  El workflow «GTFS diario» la descarga, pero **desde el 2026-12-26 no la mete en la red**: los trasbordos están «en prueba» (`docs/APRENDIZAJES.md`). Se siguen recopilando.
 - Solo envían los teléfonos con la versión que trae esto y con `ridesUrl` puesto (paso 7).
 
 ### 8. Compilar con avisos remotos

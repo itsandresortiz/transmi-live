@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { TransitState, TravelTimes } from "@transmi/application";
-import { LEARNINGS, learningDoc, learningOn } from "../tools/learning-registry";
+import { buildNetwork, type NetworkDto } from "@transmi/infrastructure";
+import { BEFORE_POLICY, LEARNINGS, learningDoc, learningOn } from "../tools/learning-registry";
 
 // Que nada experimental llegue a los usuarios por accidente.
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return f === "node_modules" || f === "dist" || f === "test" ? [] : statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(f) ? [p] : []; });
@@ -17,6 +18,19 @@ describe("registro de aprendizajes", () => {
       if (l.state === "activo") expect(l.approved, l.id).toMatch(["tiempos-por-tramo", "correccion-por-franja"].includes(l.id) ? /^Anterior al registro/ : /^Dueño, \d{4}-\d\d-\d\d$/); else expect(l.approved, l.id).toBeUndefined();
     }
     expect(() => learningOn("no-existe")).toThrow();
+  });
+  it("nada nuevo es activo sin su lista de comprobaciones completa", () => {
+    expect(BEFORE_POLICY).toEqual(["tiempos-por-tramo", "correccion-por-franja", "orden-de-paradas"]);
+    for (const l of LEARNINGS.filter((x) => x.state === "activo" && !BEFORE_POLICY.includes(x.id))) {
+      expect(l.checks?.length, l.id).toBeGreaterThan(0);
+      for (const c of l.checks!) expect(c.done, `${l.id}: ${c.what}`).toMatch(/^\d{4}-\d\d-\d\d · .{10,}/);
+    }
+  });
+  it("trasbordos: aunque lleguen muchos viajes en la red, la app no los usa sin `transfersOn: true`", () => {
+    const stop = (id: string) => ({ id, code: "", name: id, lat: 4.7, lon: -74.1 });
+    const dto = { routes: [], stops: [stop("x"), stop("y")], headsigns: {}, shapes: [], transfers: [{ a: "x", b: "y", n: 500, w: 90, r: 500, l: 0 }] } as unknown as NetworkDto;
+    expect(buildNetwork(dto).learnedTransfers.size).toBe(0);
+    expect(buildNetwork({ ...dto, transfersOn: true }).learnedTransfers.size).toBe(1);
   });
   it("las llaves de los programas salen del registro, no de un true escrito a mano", () => {
     for (const [f, src] of code) for (const m of src.matchAll(/const [A-Z_]*USE\s*=\s*([^;]+);/g)) expect(m[1], f).toMatch(/^learningOn\("/);

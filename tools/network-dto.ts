@@ -50,10 +50,12 @@ void (async () => {
   // trasbordos aprendidos de los viajes de todos (anónimos; función «viajes» → compartidos/aprendizaje.json). Solo pares con paradas que
   // existen y con datos suficientes; la app decide con `learnedTransferOf` (≥5 datos y ≥75 % de acuerdo en el lado).
   const lt = process.env.APRENDIZAJE;
+  // En prueba no se escriben: así tampoco los usan las apps ya instaladas. Los datos se siguen juntando en el servidor.
   if (lt && existsSync(lt) && learningOn("trasbordos")) {
     try {
       const file = JSON.parse(readFileSync(lt, "utf8")) as { transfers?: { a: string; b: string; n: number; w?: number | null; r: number; l: number }[] };
       const known = new Set(dto.stops.map((s) => s.id));
+      dto.transfersOn = true;
       dto.transfers = (file.transfers ?? [])
         .filter((x) => typeof x.a === "string" && typeof x.b === "string" && known.has(x.a) && known.has(x.b) && learnedTransferOf(x))
         .map((x) => ({ a: x.a, b: x.b, n: x.n | 0, ...(x.w != null ? { w: Math.round(x.w) } : {}), r: x.r | 0, l: x.l | 0 }));
