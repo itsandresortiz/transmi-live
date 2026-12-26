@@ -53,7 +53,7 @@ void (async () => {
   await b.close();
   mkdirSync(OUT, { recursive: true });
   for (const [n, u] of Object.entries(imgs)) writeFileSync(`${OUT}/${n}.png`, Buffer.from(u.split(",")[1]!, "base64"));
-  // 256 tonos por imagen bastan (cada una es de un solo color) y pesan la tercera parte
-  execFileSync("python3", ["-c", "import sys,glob\nfrom PIL import Image\nfor f in glob.glob(sys.argv[1]+'/*.png'): Image.open(f).quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(f, optimize=True)", OUT], { stdio: "inherit" });
+  // 256 tonos por imagen bastan (cada una es de un solo color) y pesan la cuarta parte; el resplandor no, que se vería a anillos
+  execFileSync("python3", ["-c", "import sys,glob\nfrom PIL import Image\nfor f in glob.glob(sys.argv[1]+'/*.png'):\n  if 'brillo' not in f: Image.open(f).quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(f, optimize=True)", OUT], { stdio: "inherit" });
   console.log(`${Object.keys(imgs).length} imágenes en ${OUT}`);
 })();

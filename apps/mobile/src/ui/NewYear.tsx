@@ -95,7 +95,7 @@ function Greeting({ t, year, cx, cy, width, r }: { t: SharedValue<number>; year:
     <View style={{ alignItems: "center" }}>
       <Animated.Image source={HAPPY[i]!} fadeDuration={0} style={{ width, height: h }} />
       <View style={{ flexDirection: "row", marginTop: -h * 0.14 }}>
-        {chars.map((n, j) => <View key={j} style={{ width: n === 10 ? dw * 0.7 : dw, height: dh, overflow: "hidden" }}><Animated.Image source={DIGITS[i]!} fadeDuration={0} style={{ position: "absolute", left: -n * dw - (n === 10 ? dw * 0.15 : 0), width: dw * 11, height: dh }} /></View>)}
+        {chars.map((n, j) => <View key={j} style={{ width: n === 10 ? dw * 0.7 : dw, height: dh, overflow: "hidden", marginHorizontal: -dw * 0.05 }}><Animated.Image source={DIGITS[i]!} fadeDuration={0} style={{ position: "absolute", left: -n * dw - (n === 10 ? dw * 0.15 : 0), width: dw * 11, height: dh }} /></View>)}
       </View>
     </View>
   );
