@@ -1,4 +1,4 @@
-import { FIREWORKS, FIREWORK_COLORS, GREETING, ROCKET_S, SHOW_S, SPARK_S, sparkDrop, sparkSpread, type Firework } from "@transmi/application";
+import { FIREWORKS, FIREWORK_COLORS, GREETING, ROCKET_S, SHOW_S, SPARK_S, sparkDrop, sparkSpread, type Firework, SHADE, VEIL, shadeAt } from "@transmi/application";
 
 /**
  * Dibuja los fuegos artificiales de Año Nuevo en un lienzo transparente. Cada chispa tiene su posición exacta para cada instante (sale
@@ -50,6 +50,18 @@ function glow(c: RGB): HTMLCanvasElement {
   return g;
 }
 
+let shade: HTMLCanvasElement | null = null;
+/** Mancha oscura de bordes muy suaves. */
+export function shadow(): HTMLCanvasElement {
+  if (!shade) {
+    shade = document.createElement("canvas"); shade.width = shade.height = 160;
+    const x = shade.getContext("2d")!, r = x.createRadialGradient(80, 80, 0, 80, 80, 80);
+    for (let i = 0; i <= 10; i++) r.addColorStop(i / 10, `rgba(0,0,0,${0.5 + 0.5 * Math.cos((Math.PI * i) / 10)})`);
+    x.fillStyle = r; x.fillRect(0, 0, 160, 160);
+  }
+  return shade;
+}
+
 /** Una explosión `t` segundos después de estallar, con centro en (cx, cy) y radio `R`. `px`: grosor base de una chispa. */
 export function drawBurst(ctx: CanvasRenderingContext2D, sparks: readonly Spark[], f: Pick<Firework, "kind" | "color">, cx: number, cy: number, R: number, t: number, px: number, opts: { fall?: boolean; twinkle?: number; flash?: boolean } = {}): void {
   const life = SPARK_S[f.kind];
@@ -99,7 +111,16 @@ export function textDots(lines: readonly string[], size: number, step: number, s
   return { dots, w, h };
 }
 /** El texto hecho de chispas. `t`: segundos desde que estalló; `out`: segundos desde que empezó a apagarse. */
-export function drawText(ctx: CanvasRenderingContext2D, dots: readonly Dot[], cx: number, cy: number, t: number, out: number, dot: number, h: number, twinkle = t * 5): void {
+export function drawText(ctx: CanvasRenderingContext2D, dots: readonly Dot[], cx: number, cy: number, t: number, out: number, dot: number, h: number, twinkle = t * 5, halo = 0.2): void {
+  // cada chispa lleva detrás una sombra: juntas dibujan el contorno de las letras y se leen también sobre lo blanco
+  const mode = ctx.globalCompositeOperation; ctx.globalCompositeOperation = "source-over";
+  for (const d of dots) {
+    const u = t - d.d * 0.5, a = Math.max(0, 1 - Math.max(0, out - d.d * 2) / 0.6);
+    if (u <= 0 || a <= 0) continue;
+    const k = 1 - Math.exp(-4.2 * u) * Math.cos(u * 3.2), g = dot * 3.4;
+    ctx.globalAlpha = halo * a * Math.min(1, u * 3); ctx.drawImage(shadow(), cx + d.x * k - g / 2, cy + d.y * k - g / 2, g, g);
+  }
+  ctx.globalCompositeOperation = mode;
   const g0 = glow(GOLD), g1 = glow(rgb("#fff1c9"));
   for (const d of dots) {
     const u = t - d.d * 0.5;
@@ -132,11 +153,14 @@ export function playFireworks(canvas: HTMLCanvasElement, area: () => Area, year:
     if (t > SHOW_S || off >= 1) return end();
     canvas.style.opacity = String(1 - off);
     ctx.globalCompositeOperation = "source-over"; ctx.clearRect(0, 0, W, H);
-    // de noche se ven los fuegos: un velo azul oscuro deja ver la ciudad debajo
+    // la app se sigue viendo: se oscurece poco, y un poco más detrás de cada explosión para que las chispas resalten también sobre lo blanco
     const veil = Math.min(1, t / 0.9, Math.max(0, (SHOW_S - t) / 1.4));
-    ctx.fillStyle = `rgba(5,8,26,${0.84 * veil})`; ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = `rgba(0,0,0,${VEIL * veil})`; ctx.fillRect(0, 0, W, H);
     const px = Math.max(1.3, Math.min(2.4, Math.min(A.w, A.h) / 300)), min = Math.min(A.w, A.h), floor = A.y + A.h * 1.02;
+    const dark = (x: number, y: number, rx: number, ry: number, a: number) => { if (a > 0) { ctx.globalAlpha = SHADE * a * veil; ctx.drawImage(shadow(), x - rx, y - ry, 2 * rx, 2 * ry); } };
+    for (const f of FIREWORKS) { const r = f.r * min * 1.45; dark(A.x + f.x * A.w, A.y + f.y * A.h + r * 0.06, r, r, shadeAt(t - f.at, SPARK_S[f.kind])); }
+    if (text) dark(A.x + GREETING.x * A.w, A.y + GREETING.y * A.h, text.w * 0.78, text.h * 1.15, shadeAt(t - GREETING.at, 20) * Math.max(0, 1 - Math.max(0, t - GREETING.out) / 1.2));
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "lighter";
     FIREWORKS.forEach((f, i) => {
       const x = A.x + f.x * A.w, y = A.y + f.y * A.h, u = t - f.at;
       if (u < 0) { if (u > -ROCKET_S) drawRocket(ctx, x, floor, y, 1 + u / ROCKET_S, rgb(FIREWORK_COLORS[f.color]), px); } else drawBurst(ctx, sparks[i]!, f, x, y, f.r * min, u, px);

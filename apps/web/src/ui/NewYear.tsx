@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
-import { msToNewYear, newYearOf } from "@transmi/application";
+import { fireworksDay, msToNewYear, newYearOf } from "@transmi/application";
 import { nowMs } from "../clock";
-import { mapPadding } from "./layout";
 import { useUi } from "./store";
 import { useRide } from "./ride";
 import { playFireworks } from "./fireworks";
 
 /** Para verlos antes de la fecha: abrir la web con `?fuegos`. */
 const PREVIEW = typeof location !== "undefined" && new URLSearchParams(location.search).has("fuegos");
-export const useNewYear = create<{ on: boolean; year: number | null; play(): void }>((set) => ({ on: false, year: PREVIEW ? newYearOf(nowMs()) ?? new Date(nowMs()).getUTCFullYear() + 1 : newYearOf(nowMs()), play: () => set({ on: true }) }));
+/** Salen solos una vez al día por navegador (el botón los repite cuando se quiera). */
+const SEEN = "tm.fuegos.v1";
+const seenToday = () => { try { return !PREVIEW && localStorage.getItem(SEEN) === fireworksDay(nowMs()); } catch { return false; } };
+const markSeen = () => { try { if (!PREVIEW) localStorage.setItem(SEEN, fireworksDay(nowMs())); } catch { /* sin almacenamiento: salen en cada visita */ } };
+export const useNewYear = create<{ on: boolean; year: number | null; play(): void }>((set) => ({ on: false, year: PREVIEW ? newYearOf(nowMs()) ?? new Date(nowMs()).getUTCFullYear() + 1 : newYearOf(nowMs()), play: () => { markSeen(); set({ on: true }); } }));
 
 /** Quien está mirando un bus, una parada o un viaje tiene afán: ahí no salen solos. */
 const busy = () => { const u = useUi.getState(); return !!(u.followId || u.stopId || u.routeId || u.groupIds || u.settingsOpen || u.sheet !== "peek" || u.tab === "viaje" || useRide.getState().busId || document.querySelector(".promo-scrim.on,.promo.on")); };
@@ -24,9 +27,9 @@ export function NewYear() {
     const id = setInterval(check, 60_000), wait = msToNewYear(nowMs()), exact = wait < 86_400_000 ? setTimeout(check, wait + 50) : 0;
     return () => { clearInterval(id); clearTimeout(exact); };
   }, []);
-  // salen solos una vez por visita, cuando el mapa ya cargó; si se está ocupado, se espera un rato y luego se deja el botón
+  // salen solos una vez al día, cuando el mapa ya cargó; si se está ocupado, se espera un rato y luego se deja el botón
   useEffect(() => {
-    if (!year) return;
+    if (!year || seenToday()) return;
     let tries = 0, id = 0;
     const go = () => { if (!busy() && !document.hidden) useNewYear.getState().play(); else if (++tries < 40) id = window.setTimeout(go, 3000); };
     id = window.setTimeout(go, PREVIEW ? 1500 : 2500);
@@ -42,7 +45,7 @@ export function NewYear() {
     const tap = () => stop?.();
     void document.fonts.load('800 40px "TM Wide"', "¡Feliz año!").catch(() => undefined).then(() => {
       if (gone || !canvas.current) return;
-      stop = playFireworks(canvas.current, () => { const p = mapPadding(); return { x: Math.max(8, p.left - 28), y: p.top - 10, w: innerWidth - Math.max(8, p.left - 28) - Math.max(8, p.right - 28), h: innerHeight - p.top - p.bottom + 20 }; }, year, end);
+      stop = playFireworks(canvas.current, () => ({ x: 0, y: 0, w: innerWidth, h: innerHeight }), year, end);
       addEventListener("pointerdown", tap, true); addEventListener("keydown", tap, true);
     });
     return () => { gone = true; stop?.(); removeEventListener("pointerdown", tap, true); removeEventListener("keydown", tap, true); };

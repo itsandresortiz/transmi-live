@@ -11,6 +11,7 @@ import { TripWatcher } from "@/TripWatcher";
 import { BusWatcher } from "@/BusWatcher";
 import { WidgetSync } from "@/widgetSync";
 import { Launch, useLaunch } from "@/ui/Launch";
+import { NewYearLayer } from "@/ui/NewYear";
 import { AppHeader } from "@/ui/AppHeader";
 import { useColors } from "@/ui/theme";
 import "@/appearance";      // aplica al abrir la apariencia que la persona eligió
@@ -62,6 +63,7 @@ export default function RootLayout() {
         <Stack.Screen name="favoritos" options={{ presentation: "modal", headerShown: true, ...ANDROID_HEADER, title: "Favoritos", headerTintColor: "#e11d2e" }} />
         <Stack.Screen name="card" options={{ presentation: "modal", headerShown: true, ...ANDROID_HEADER, title: "Mi tarjeta", headerTintColor: "#e11d2e" }} />
       </Stack>
+      <NewYearLayer />
       <Launch />
     </>
   );

@@ -29,9 +29,9 @@ function draw(): Record<string, string> {      // corre en el navegador
   const FS = 170, step = FS / 14, dot = step * 2.1;
   for (const [v, tw] of [["a", 0], ["b", 3.1]] as const) {
     const t = F.textDots(["¡Feliz año"], FS, step), [c, x] = cv(t.w + 50, t.h + 40);
-    F.drawText(x, t.dots, c.width / 2, c.height / 2, 9, 0, dot, t.h, tw); out[`feliz-${v}`] = c.toDataURL("image/png");
+    F.drawText(x, t.dots, c.width / 2, c.height / 2, 9, 0, dot, t.h, tw, 0.07); out[`feliz-${v}`] = c.toDataURL("image/png");
     const W = 160, H = 230, [d, y] = cv(W * 11, H);
-    [..."0123456789!"].forEach((ch, i) => { const g = F.textDots([ch], FS, step, 20 + i); F.drawText(y, g.dots, W * (i + 0.5), H / 2, 9, 0, dot, g.h, tw); }); out[`cifras-${v}`] = d.toDataURL("image/png");
+    [..."0123456789!"].forEach((ch, i) => { const g = F.textDots([ch], FS, step, 20 + i); F.drawText(y, g.dots, W * (i + 0.5), H / 2, 9, 0, dot, g.h, tw, 0.07); }); out[`cifras-${v}`] = d.toDataURL("image/png");
   }
   // cohete (cabeza arriba, estela abajo) y resplandor
   const [c, x] = cv(48, 240), g = x.createLinearGradient(0, 20, 0, 240); g.addColorStop(0, "rgba(255,236,190,.95)"); g.addColorStop(0.35, "rgba(255,201,77,.45)"); g.addColorStop(1, "rgba(255,201,77,0)");
@@ -40,6 +40,7 @@ function draw(): Record<string, string> {      // corre en el navegador
   out.cohete = c.toDataURL("image/png");
   const [e, z] = cv(160, 160), q = z.createRadialGradient(80, 80, 0, 80, 80, 80); q.addColorStop(0, "rgba(255,255,255,.9)"); q.addColorStop(0.3, "rgba(255,255,255,.35)"); q.addColorStop(1, "rgba(255,255,255,0)"); z.fillStyle = q; z.fillRect(0, 0, 160, 160);
   out.brillo = e.toDataURL("image/png");
+  out.sombra = F.shadow().toDataURL("image/png");
   return out;
 }
 
@@ -54,6 +55,6 @@ void (async () => {
   mkdirSync(OUT, { recursive: true });
   for (const [n, u] of Object.entries(imgs)) writeFileSync(`${OUT}/${n}.png`, Buffer.from(u.split(",")[1]!, "base64"));
   // 256 tonos por imagen bastan (cada una es de un solo color) y pesan la cuarta parte; el resplandor no, que se vería a anillos
-  execFileSync("python3", ["-c", "import sys,glob\nfrom PIL import Image\nfor f in glob.glob(sys.argv[1]+'/*.png'):\n  if 'brillo' not in f: Image.open(f).quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(f, optimize=True)", OUT], { stdio: "inherit" });
+  execFileSync("python3", ["-c", "import sys,glob\nfrom PIL import Image\nfor f in glob.glob(sys.argv[1]+'/*.png'):\n  if 'brillo' not in f and 'sombra' not in f and 'feliz' not in f and 'cifras' not in f: Image.open(f).quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(f, optimize=True)", OUT], { stdio: "inherit" });
   console.log(`${Object.keys(imgs).length} imágenes en ${OUT}`);
 })();

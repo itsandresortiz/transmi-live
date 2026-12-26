@@ -29,7 +29,7 @@ import { SYSTEM_COLOR, space, type, useColors, useOnMap } from "@/ui/theme";
 import { rideNextStop, snappedPosition } from "@/rideSnap";
 import { isVirtualRide, rideSequence, rideVehicle } from "@/virtualRide";
 import { Eta } from "@/ui/Eta";
-import { NewYear, stopNewYear, useNewYear, useNewYearShow } from "@/ui/NewYear";
+import { stopNewYear, useNewYear, useNewYearShow } from "@/ui/NewYear";
 
 /** El mapa se centra en tu ubicación solo la primera vez que se abre en cada sesión (después respeta por dónde lo dejaste). */
 let centeredOnce = false;
@@ -122,7 +122,7 @@ export default function Mapa() {
   }, [rideBus, rideStop, version, tick10]);   // eslint-disable-line react-hooks/exhaustive-deps
   // fuegos artificiales de Año Nuevo: salen solos una vez al abrir el mapa, salvo que se esté mirando algo (ahí hay afán) o haya una hoja encima
   const fireworks = useNewYear();
-  useNewYearShow(focused && !calm && !panel && !focus.stopId && !focus.routeId && !focus.followBusId && !focus.busIds.length && !rideBus);
+  useNewYearShow(focused, !calm && !panel && !focus.stopId && !focus.routeId && !focus.followBusId && !focus.busIds.length && !rideBus);
   const stopFollowing = () => { if (riding) useRide.getState().clear(); focus.clear(); };
   useEffect(() => {
     if (!focused) return;
@@ -181,7 +181,6 @@ export default function Mapa() {
       <View pointerEvents="none" style={[styles.scrim, { height: insets.top + 6 }]}>
         {[0.3, 0.2, 0.12, 0.06].map((o, i) => <View key={i} style={{ flex: 1, backgroundColor: c.dark ? `rgba(0,0,0,${o})` : `rgba(255,255,255,${o + 0.2})` }} />)}
       </View>
-      {fireworks.on && focused ? <NewYear top={insets.top + 64} bottom={insets.bottom + 70} /> : null}
       <View pointerEvents="box-none" style={[styles.top, { top: insets.top + space[2] }]}>
         <GlassSegments value={system ?? "todos"} onChange={(k) => setSystem(k === "todos" ? null : k)}
           items={[{ key: "todos", label: "Todos" }, ...SERVICE_GROUPS.map((x) => ({ key: x, label: SERVICE_GROUP_LABEL[x], dot: SYSTEM_COLOR[x === "transmilenio" ? "troncal" : "zonal"] }))]} />

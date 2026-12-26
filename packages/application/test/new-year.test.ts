@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIREWORKS, GREETING, SHOW_S, SPARK_S, msToNewYear, newYearOf } from "@transmi/application";
+import { FIREWORKS, GREETING, SHOW_S, SPARK_S, fireworksDay, msToNewYear, newYearOf } from "@transmi/application";
 
 const bog = (s: string) => Date.parse(`${s}-05:00`);
 describe("fuegos artificiales de Año Nuevo", () => {
@@ -9,6 +9,10 @@ describe("fuegos artificiales de Año Nuevo", () => {
     expect(newYearOf(bog("2027-01-05T23:59:59"))).toBe(2027);
     expect(newYearOf(bog("2027-01-06T00:00:00"))).toBeNull();
     expect(newYearOf(bog("2028-01-02T12:00:00"))).toBe(2028);
+  });
+  it("el día cambia a la medianoche de Bogotá, no a la de Londres", () => {
+    expect(fireworksDay(bog("2027-01-01T23:59:59"))).toBe("2027-01-01");
+    expect(fireworksDay(bog("2027-01-02T00:00:00"))).toBe("2027-01-02");
   });
   it("a las 0:00 en punto", () => {
     expect(msToNewYear(bog("2026-12-31T23:59:50"))).toBe(10_000);

@@ -15,6 +15,15 @@ export function msToNewYear(nowMs: number): number {
   return Date.UTC(new Date(nowMs - BOGOTA_MS).getUTCFullYear() + 1, 0, 1) + BOGOTA_MS - nowMs;
 }
 
+/** Cuánto se oscurece toda la pantalla (poco y sin color, para que se siga viendo la app) y cuánto más justo detrás de cada explosión y del saludo:
+ *  sin esa sombra, las chispas claras no se verían sobre los botones blancos. */
+export const VEIL = 0.52, SHADE = 0.34;
+/** Fuerza de la sombra (0–1) a los `u` segundos de estallar algo que dura `life`. */
+export function shadeAt(u: number, life: number): number { return Math.max(0, Math.min(1, (u + 0.25) / 0.45, (life - u) / (life * 0.45))); }
+
+/** El día de Bogotá («2027-01-01»): los fuegos salen solos una vez al día por persona. */
+export const fireworksDay = (nowMs: number): string => new Date(nowMs - 5 * 3_600_000).toISOString().slice(0, 10);
+
 export type FireworkKind = "esfera" | "anillo" | "sauce";
 export type FireworkColor = "dorado" | "rojo" | "azul" | "verde" | "morado";
 export const FIREWORK_COLORS: Record<FireworkColor, string> = { dorado: "#ffc94d", rojo: "#ff4358", azul: "#4db4ff", verde: "#4ff0a0", morado: "#c07bff" };

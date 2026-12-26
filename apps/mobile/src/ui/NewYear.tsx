@@ -2,8 +2,11 @@ import { useEffect, useState } from "react";
 import { type ImageSourcePropType, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { Easing, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
+import { StatusBar } from "expo-status-bar";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
-import { FIREWORKS, FIREWORK_COLORS, GREETING, ROCKET_S, SHOW_S, SPARK_S, msToNewYear, newYearOf, type Firework } from "@transmi/application";
+import { FIREWORKS, FIREWORK_COLORS, GREETING, ROCKET_S, SHADE, SHOW_S, SPARK_S, VEIL, fireworksDay, msToNewYear, newYearOf, type Firework } from "@transmi/application";
 import { announce, useAccessibility } from "@/accessibility";
 import { nowMs } from "@/clock";
 import { useTestsMode } from "@/tests";
@@ -11,7 +14,7 @@ import { useLaunch } from "@/ui/Launch";
 import { WIDE } from "@/ui/theme";
 
 /**
- * Fuegos artificiales de Año Nuevo sobre el mapa (1 al 5 de enero; guion en `packages/application/src/new-year.ts`). Cada explosión son dos
+ * Fuegos artificiales de Año Nuevo por encima de toda la pantalla (botones y barra incluidos; se montan en `app/_layout.tsx`), al abrir el mapa (1 al 5 de enero; guion en `packages/application/src/new-year.ts`). Cada explosión son dos
  * imágenes (`tools/fuegos.ts`) que crecen, caen y se apagan en el hilo de dibujo: todas las chispas se frenan igual, así que agrandar la
  * imagen da el mismo movimiento que mover cada una. Todo sale de un solo reloj (`t`, segundos) y solo existe mientras se ve.
  */
@@ -25,38 +28,47 @@ const A = {
   sauce: { dorado: [require("../../assets/fuegos/sauce-a.png"), require("../../assets/fuegos/sauce-b.png")] } as Record<string, ImageSourcePropType[]>,
 };
 const ROCKET = require("../../assets/fuegos/cohete.png") as ImageSourcePropType, GLOW = require("../../assets/fuegos/brillo.png") as ImageSourcePropType;
+const SHADOW = require("../../assets/fuegos/sombra.png") as ImageSourcePropType;
 const HAPPY = [require("../../assets/fuegos/feliz-a.png"), require("../../assets/fuegos/feliz-b.png")] as ImageSourcePropType[], DIGITS = [require("../../assets/fuegos/cifras-a.png"), require("../../assets/fuegos/cifras-b.png")] as ImageSourcePropType[];
 /** Medidas de `feliz-*.png` y de cada cifra de `cifras-*.png` (once casillas: 0–9 y «!»). */
 const HAPPY_W = 1046, HAPPY_H = 265, DIGIT_W = 160, DIGIT_H = 230;
 
-interface Store { on: boolean; stopping: boolean; year: number | null; auto: boolean; begin(): void }
-const useStore = create<Store>((set) => ({ on: false, stopping: false, year: newYearOf(nowMs()), auto: false, begin: () => set({ on: true, stopping: false }) }));
+interface Store { on: boolean; stopping: boolean; year: number | null; /** Último día en que salieron (`undefined`: aún leyéndolo del teléfono). */ last: string | null | undefined; begin(): void }
+const SEEN = "tm.fuegos.v1";
+const useStore = create<Store>((set) => ({ on: false, stopping: false, year: newYearOf(nowMs()), last: undefined, begin: () => { const day = fireworksDay(nowMs()); set({ on: true, stopping: false, last: day }); void AsyncStorage.setItem(SEEN, day).catch(() => undefined); } }));
 export const stopNewYear = () => { if (useStore.getState().on) useStore.setState({ stopping: true }); };
 /** `shown`: si va el botón para repetirlos (esos días, o en el modo de pruebas del dueño para verlos antes). */
 export function useNewYear(): { on: boolean; shown: boolean; play(): void } {
   const on = useStore((s) => s.on), year = useStore((s) => s.year), tests = useTestsMode((s) => s.on);
   return { on, shown: !!year || tests, play: useStore.getState().begin };
 }
-/** Los lanza solos una vez por apertura de la app, cuando `free` (el mapa a la vista y nadie mirando un bus o una parada), y a las 0:00 en punto. */
-export function useNewYearShow(free: boolean): void {
-  const year = useStore((s) => s.year), auto = useStore((s) => s.auto), launched = useLaunch((s) => s.done);
+/** Los lanza solos una vez al día, con el mapa a la vista (`focused`) y nadie mirando un bus o una parada (`idle`), y a las 0:00 en punto. Al salir del mapa se apagan. */
+export function useNewYearShow(focused: boolean, idle: boolean): void {
+  const free = focused && idle, year = useStore((s) => s.year), last = useStore((s) => s.last), launched = useLaunch((s) => s.done);
+  useEffect(() => { AsyncStorage.getItem(SEEN).catch(() => null).then((v) => { if (useStore.getState().last === undefined) useStore.setState({ last: v }); }); }, []);
+  useEffect(() => { if (!focused) stopNewYear(); }, [focused]);
   useEffect(() => {
     if (!free) return;
-    const check = () => { const y = newYearOf(nowMs()); if (y !== useStore.getState().year) useStore.setState({ year: y, auto: false }); };
+    const check = () => { const y = newYearOf(nowMs()); if (y !== useStore.getState().year) useStore.setState({ year: y }); };
     check();
     const id = setInterval(check, 60_000), wait = msToNewYear(nowMs()), exact = wait < 86_400_000 ? setTimeout(check, wait + 50) : undefined;
     return () => { clearInterval(id); clearTimeout(exact); };
   }, [free]);
   useEffect(() => {
-    if (!free || !year || auto || !launched) return;
-    const id = setTimeout(() => { useStore.setState({ auto: true }); useStore.getState().begin(); }, 1800);      // el mapa ya cargó y se ubicó
+    if (!free || !year || last === undefined || last === fireworksDay(nowMs()) || !launched) return;
+    const id = setTimeout(() => useStore.getState().begin(), 1800);      // el mapa ya cargó y se ubicó
     return () => clearTimeout(id);
-  }, [free, year, auto, launched]);
+  }, [free, year, last, launched]);
 }
 
 const spread = (t: number, k: number) => { "worklet"; return t <= 0 ? 0 : 1 - Math.exp(-k * t); };
 const clamp = (x: number) => { "worklet"; return x < 0 ? 0 : x > 1 ? 1 : x; };
 
+/** Mancha oscura detrás de cada explosión y del saludo: deja ver la app y aun así las chispas resaltan sobre lo blanco (igual que `shadeAt`). */
+function Shade({ t, at, life, x, y, rx, ry, strength, fade = life * 0.45 }: { t: SharedValue<number>; at: number; life: number; x: number; y: number; rx: number; ry: number; strength: number; fade?: number }) {
+  const style = useAnimatedStyle(() => { const u = t.value - at; return { opacity: strength * clamp(Math.min((u + 0.25) / 0.45, (life - u) / fade)) }; });
+  return <Animated.Image source={SHADOW} fadeDuration={0} resizeMode="stretch" style={[styles.abs, { left: x - rx, top: y - ry, width: rx * 2, height: ry * 2 }, style]} />;
+}
 function Rocket({ t, at, x, y, from }: { t: SharedValue<number>; at: number; x: number; y: number; from: number }) {
   const style = useAnimatedStyle(() => {
     const u = (t.value - at) / ROCKET_S + 1;
@@ -109,12 +121,17 @@ function Greeting({ t, year, cx, cy, width, r }: { t: SharedValue<number>; year:
   </>;
 }
 
-/** `top`, `bottom`: lo que tapan los botones de arriba y la barra de abajo; los fuegos se reparten en lo que queda. */
+/** Va de último en la pantalla raíz para quedar encima de todo. No recibe toques: el que los apaga sigue sirviendo para lo que era. */
+export function NewYearLayer() {
+  const on = useStore((s) => s.on), insets = useSafeAreaInsets();
+  return on ? <><StatusBar style="light" /><NewYear top={insets.top} bottom={insets.bottom} /></> : null;
+}
+/** `top`, `bottom`: la cámara y la barra del sistema; los fuegos se reparten en lo que queda. */
 export function NewYear({ top, bottom }: { top: number; bottom: number }) {
   const { width, height } = useWindowDimensions(), { reduceMotion } = useAccessibility();
   const [year] = useState(() => newYearOf(nowMs()) ?? new Date(nowMs()).getUTCFullYear() + 1), stopping = useStore((s) => s.stopping);
   const t = useSharedValue(0), seen = useSharedValue(1);
-  const area = { x: 0, y: top, w: width, h: height - top - bottom }, min = Math.min(area.w, area.h), floor = area.y + area.h * 1.05;
+  const area = { x: 0, y: top, w: width, h: height - top - bottom }, min = Math.min(area.w, area.h), floor = area.y + area.h * 1.05, wide = Math.min(area.w * 0.96, 560);
 
   useEffect(() => {
     announce(`¡Feliz año ${year}!`);
@@ -139,14 +156,16 @@ export function NewYear({ top, bottom }: { top: number; bottom: number }) {
 
   const all = useAnimatedStyle(() => ({ opacity: seen.value }));
   const end = reduceMotion ? 6 : SHOW_S;
-  const veil = useAnimatedStyle(() => ({ opacity: 0.84 * clamp(Math.min(t.value / 0.9, (end - t.value) / 1.4)) }));
+  const veil = useAnimatedStyle(() => ({ opacity: (reduceMotion ? 0.72 : VEIL) * clamp(Math.min(t.value / 0.9, (end - t.value) / 1.4)) }));
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, all]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Animated.View style={[StyleSheet.absoluteFill, styles.veil, veil]} />
       {reduceMotion ? <Animated.View style={[StyleSheet.absoluteFill, styles.still, { paddingTop: top, paddingBottom: bottom }]}><Text style={styles.text}>¡Feliz año {year}!</Text></Animated.View> : <>
+        {FIREWORKS.map((f, i) => { const r = f.r * min * 1.45; return <Shade key={`s${i}`} t={t} at={f.at} life={SPARK_S[f.kind]} x={area.x + f.x * area.w} y={area.y + f.y * area.h + r * 0.06} rx={r} ry={r} strength={SHADE} />; })}
+        <Shade t={t} at={GREETING.at} life={GREETING.out - GREETING.at + 1.2} fade={1.2} x={area.x + GREETING.x * area.w} y={area.y + GREETING.y * area.h} rx={wide * 0.75} ry={wide * 0.5} strength={SHADE} />
         {FIREWORKS.map((f, i) => { const x = area.x + f.x * area.w, y = area.y + f.y * area.h; return <View key={i} style={StyleSheet.absoluteFill}><Rocket t={t} at={f.at} x={x} y={y} from={floor} /><Burst t={t} f={f} x={x} y={y} r={f.r * min} /></View>; })}
         <Rocket t={t} at={GREETING.at} x={area.x + GREETING.x * area.w} y={area.y + GREETING.y * area.h} from={floor} />
-        <Greeting t={t} year={year} cx={area.x + GREETING.x * area.w} cy={area.y + GREETING.y * area.h} width={Math.min(area.w * 0.96, 560)} r={min * 0.7} />
+        <Greeting t={t} year={year} cx={area.x + GREETING.x * area.w} cy={area.y + GREETING.y * area.h} width={wide} r={min * 0.7} />
       </>}
     </Animated.View>
   );
@@ -154,7 +173,7 @@ export function NewYear({ top, bottom }: { top: number; bottom: number }) {
 
 const styles = StyleSheet.create({
   abs: { position: "absolute" },
-  veil: { backgroundColor: "#05081a" },
+  veil: { backgroundColor: "#000" },
   still: { alignItems: "center", justifyContent: "center", paddingHorizontal: 24 },
   text: { fontFamily: WIDE, fontSize: 40, lineHeight: 46, color: "#ffd36b", textAlign: "center" },
 });
