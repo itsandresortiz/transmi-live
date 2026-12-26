@@ -1,11 +1,11 @@
 /**
  * Genera las imágenes de los buses para la app: vistos desde arriba (apps/mobile/assets/sprites-top, para el mapa, y sprites-hero, grandes, para Inicio)
- * y en 3/4 desde atrás (apps/mobile/assets/sprites-rear, para la escena del viaje; dibujo en tools/bus-rear-draw.js).
+ * y en 3/4 desde atrás (apps/mobile/assets/sprites-rear, para la escena del viaje: el modelo 3D de la web, en tools/bus-rear-render.ts).
  * Usa el mismo dibujo que la web (apps/web/src/map/busTop.ts), renderizado en un navegador.
  * Uso: npx tsx tools/bus-sprites.ts
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { transformSync } from "esbuild";
+import { buildSync, transformSync } from "esbuild";
 import { createRequire } from "node:module";
 // Playwright (un navegador sin pantalla) solo hace falta para regenerar las imágenes; no es una dependencia de la app
 const { chromium } = createRequire(import.meta.url)("playwright") as typeof import("playwright");
@@ -20,7 +20,7 @@ const ROOFS: Record<string, string> = { dual: "#c3c7cd" };
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
-  const browser = await chromium.launch(), page = await browser.newPage();
+  const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }), page = await browser.newPage();
   await page.setContent("<canvas id=c></canvas>");
   await page.addScriptTag({ content: js });
   for (const [system, color] of Object.entries(COLORS)) for (const long of system === "troncal" ? [false, true] : [false]) {      // solo los rojos de TransMilenio tienen dos vagones
@@ -55,16 +55,15 @@ async function main() {
   // buses en 3/4 desde atrás (escena de «Voy en este bus»)
   const REAR = "apps/mobile/assets/sprites-rear";
   mkdirSync(REAR, { recursive: true });
-  await page.addScriptTag({ content: readFileSync("tools/bus-rear-draw.js", "utf8") });
-  // la caja 3D se proyecta con la cámara de la escena; además de la imagen sale dónde ponerla (meta.json, lo lee RideScene)
+  const model = buildSync({ entryPoints: ["tools/bus-rear-render.ts"], bundle: true, write: false, format: "iife", nodePaths: ["node_modules", "apps/web/node_modules"], loader: { ".css": "empty" }, logLevel: "error",
+    alias: { "@transmi/application": "./packages/application/src/index.ts", "@transmi/domain": "./packages/domain/src/index.ts" } }).outputFiles[0]!.text;
+  await page.addScriptTag({ content: model });
+  // la misma cámara de la escena; además de la imagen sale dónde ponerla (meta.json, lo lee RideScene)
   const meta: Record<string, unknown> = {};
-  for (const [system, color] of Object.entries(COLORS)) for (const long of [false, true]) {
-    const roof = ROOFS[system];
-    const out = await page.evaluate(({ color, long, roof }) => {
-      // @ts-expect-error renderBus lo define el script
-      return renderBus(document.getElementById("c"), color, long, 3, roof) as { png: string; meta: unknown };
-    }, { color, long, roof });
-    writeFileSync(`${REAR}/rear-${system}-${long ? "l" : "s"}.png`, Buffer.from(out.png.split(",")[1]!, "base64"));
+  for (const [system, color] of Object.entries(COLORS)) {
+    const long = system === "troncal";      // solo los rojos de TransMilenio tienen dos vagones
+    const out = await page.evaluate(({ color, long, roof }) => (window as unknown as { renderRear(c: string, l: boolean, r: number, f?: string): { png: string; meta: unknown } }).renderRear(color, long, 4, roof), { color, long, roof: ROOFS[system] });
+    writeFileSync(`${REAR}/rear-${system}.png`, Buffer.from(out.png.split(",")[1]!, "base64"));
     meta[long ? "l" : "s"] = out.meta;
   }
   writeFileSync(`${REAR}/meta.json`, JSON.stringify(meta) + "\n");

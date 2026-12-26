@@ -52,7 +52,7 @@
 - **Curvas concéntricas**: cuando una forma redondeada contiene otra pegada a su borde, radio exterior = radio interior + margen (p. ej. pista 28 con margen 8 y burbuja 20). No meter una píldora dentro de una tarjeta de esquinas distintas con poco margen.
 - Sin emojis en la interfaz: usar símbolos del sistema (`SymbolView`) con el color que corresponda.
 - Respetar accesibilidad: «Reducir movimiento» (sin animaciones largas), contraste, texto grande, etiquetas para VoiceOver. Hay una prueba de contraste (`test/mobile-contrast.test.ts`).
-- Estaciones y buses se dibujan igual en web y app (código compartido: `station-geometry.ts`, `busTop.ts`). El bus plano y el 3D deben parecer el mismo (si se cambia una pieza en `drawBusArt`, cambiarla en `busVolumes` y `bus-geometry.ts`); solo la troncal lleva dos vagones; nada ámbar sobre el techo. Imágenes de la app: `npx tsx tools/bus-sprites.ts`.
+- Estaciones y buses se dibujan igual en web y app (código compartido: `station-geometry.ts`, `busTop.ts`). El bus plano y el 3D deben parecer el mismo (si se cambia una pieza en `drawBusArt`, cambiarla en `busVolumes` y `bus-geometry.ts` y volver a correr `npx tsx tools/bus-sprites.ts`, que también saca de ahí el bus de «Voy en este bus»); solo la troncal lleva dos vagones; nada ámbar sobre el techo. Imágenes de la app: `npx tsx tools/bus-sprites.ts`.
 - Ideas de rediseño que el dueño quiere explorar (referencias de otra app de trenes): ver `09-open-items.md`.
 
 ## Git y entrega

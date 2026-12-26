@@ -22,7 +22,7 @@ const NOSE_V = 1.0, NOSE_BACK = 0.7, NOSE_TOP = 2.5;
 
 /** Colores fijos (sRGB). */
 const GLASS = "#1d2530", GLASS_DOOR = "#141a22", TIRE = "#17191d", RIM = "#c3c8cf", HUB = "#6d737c", TRIM = "#202328",
-  WELL = "#0e0f12", HEAD = "#fff4d6", TAIL = "#d0202c", SIGN = "#ffb21e", SIGN_BOX = "#0b0c0f", STRIPE = "#f4f5f7", MIRROR = "#1a1c20", BELLOWS_A = "#2a2d33", BELLOWS_B = "#17191c";
+  WELL = "#0e0f12", HEAD = "#fff4d6", TAIL = "#ff4a3d", PLATE = "#f1f2f4", SIGN = "#ffb21e", SIGN_BOX = "#0b0c0f", STRIPE = "#f4f5f7", MIRROR = "#1a1c20", BELLOWS_A = "#2a2d33", BELLOWS_B = "#17191c";
 
 export type Group = "body" | "roof" | "fixed" | "shade";
 export const GROUPS: Group[] = ["body", "roof", "fixed", "shade"];
@@ -135,7 +135,13 @@ function busBody(p: Parts, a0: number, a1: number, o: { nose: boolean; tail: boo
   }
   if (o.tail) {
     p.fixed.push(tint(box(W - 0.5, 0.03, 0.85, 0, a0 - 0.004, 1.95), GLASS));        // vidrio de atrás
-    for (const sd of [-1, 1]) p.fixed.push(tint(box(0.2, 0.06, 0.48, sd * (H - 0.2), a0 - 0.004, 0.95), TAIL));
+    // luces de atrás con marco oscuro (sin él se pierden en los buses rojos) y la placa
+    for (const sd of [-1, 1]) {
+      p.fixed.push(tint(rbox(0.36, 0.08, 0.62, 0.035, sd * (H - 0.36), a0 - 0.004, 1.04), TRIM));
+      p.fixed.push(tint(box(0.24, 0.06, 0.34, sd * (H - 0.36), a0 - 0.03, 1.13), TAIL));
+      p.fixed.push(tint(box(0.24, 0.06, 0.1, sd * (H - 0.36), a0 - 0.03, 0.87), HEAD));
+    }
+    p.fixed.push(tint(box(0.56, 0.05, 0.22, 0, a0 - 0.02, 1.02), PLATE));
     p.fixed.push(tint(rbox(W - 0.04, 0.2, 0.3, 0.06, 0, a0 + 0.06, Z_BOTTOM + 0.15), TRIM));
   }
   // techo más claro: una placa apenas levantada y más angosta que la carrocería

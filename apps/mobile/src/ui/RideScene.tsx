@@ -10,16 +10,16 @@ import { useColors } from "./theme";
  *  No es un mapa: es la sensación de ir andando. El suelo se mueve mientras el bus va en camino y se detiene al llegar. */
 const H = 290, GROUND_W = 700, GROUND_H = 1500, PERIOD = 352, ROAD_W = 200, DASH = 88;
 const STRIPS = 10;
-/** Buses en 3D vistos desde atrás (tools/bus-sprites.ts los genera proyectando una caja con la misma cámara de esta escena: perspectiva 600, 56°).
- *  `s` = corto, `l` = articulado. META dice dónde va cada imagen: `left` desde el centro, `bottom` desde el borde inferior, y `nose` = dónde termina el bus sobre el suelo. */
+/** Buses en 3D vistos desde atrás: el mismo modelo del mapa, sacado con la cámara de esta escena (tools/bus-rear-render.ts: perspectiva 600, 56°).
+ *  `s` = corto, `l` = articulado (solo la troncal). META dice dónde va cada imagen: `left` desde el centro, `bottom` desde el borde inferior, y `nose` = dónde termina el bus sobre el suelo. */
 const META = require("../../assets/sprites-rear/meta.json") as Record<"s" | "l", { left: number; bottom: number; width: number; height: number; nose: number }>;
 const REAR: Record<string, number> = {
-  "troncal-s": require("../../assets/sprites-rear/rear-troncal-s.png"), "troncal-l": require("../../assets/sprites-rear/rear-troncal-l.png"),
-  "dual-s": require("../../assets/sprites-rear/rear-dual-s.png"), "dual-l": require("../../assets/sprites-rear/rear-dual-l.png"),
-  "alimentador-s": require("../../assets/sprites-rear/rear-alimentador-s.png"), "alimentador-l": require("../../assets/sprites-rear/rear-alimentador-l.png"),
-  "zonal-s": require("../../assets/sprites-rear/rear-zonal-s.png"), "zonal-l": require("../../assets/sprites-rear/rear-zonal-l.png"),
-  "amarillo-s": require("../../assets/sprites-rear/rear-amarillo-s.png"), "amarillo-l": require("../../assets/sprites-rear/rear-amarillo-l.png"),
-  "otro-s": require("../../assets/sprites-rear/rear-otro-s.png"), "otro-l": require("../../assets/sprites-rear/rear-otro-l.png"),
+  troncal: require("../../assets/sprites-rear/rear-troncal.png"),
+  dual: require("../../assets/sprites-rear/rear-dual.png"),
+  alimentador: require("../../assets/sprites-rear/rear-alimentador.png"),
+  zonal: require("../../assets/sprites-rear/rear-zonal.png"),
+  amarillo: require("../../assets/sprites-rear/rear-amarillo.png"),
+  otro: require("../../assets/sprites-rear/rear-otro.png"),
 };
 
 /** El suelo inclinado. En iPhone gira sobre su borde de abajo (`transformOrigin`), con la cámara encima de ese borde.
@@ -69,7 +69,7 @@ export function RideScene({ look, long = false, color, moving = true, width }: {
 
   const road = c.dark ? "#2b2e36" : "#dfe3ea", curb = c.dark ? "#4a4e58" : "#ffffff", block = c.dark ? "#1d2026" : "#e9ecf1", tree = c.dark ? "#20382a" : "#cfe6d6", dash = c.dark ? "#666a74" : "#ffffff";
   const roadX = (GROUND_W - ROAD_W) / 2, rows = Math.ceil(GROUND_H / PERIOD) + 1;
-  const sprite = REAR[`${look}-${long ? "l" : "s"}`];
+  const sprite = REAR[look] ?? REAR.otro;
   // el bus es una imagen ya proyectada con esta misma cámara: se pone donde dice META y calza con la vía
   const m = META[long ? "l" : "s"], busTop = GROUND_H - m.nose;
   const ground = useMemo(() => groundStyles(width), [width]);
@@ -94,12 +94,13 @@ export function RideScene({ look, long = false, color, moving = true, width }: {
           )))}
         </Animated.View>
       </View></View>
+      {/* el borde de abajo se funde antes de poner el bus: encima le lavaba la cola */}
+      {fade.map((o, i) => <View key={"b" + i} pointerEvents="none" style={[styles.h, { bottom: i * 5, height: 5, opacity: o, backgroundColor: c.bg }]} />)}
       <Animated.View style={[{ position: "absolute", left: width / 2 + m.left, top: H - m.bottom - m.height, width: m.width, height: m.height }, busStyle]}>
         <Image source={sprite} style={{ width: m.width, height: m.height }} resizeMode="contain" />
       </Animated.View>
       {/* bordes fundidos con el fondo */}
       {fade.map((o, i) => <View key={"t" + i} pointerEvents="none" style={[styles.h, { top: i * 11, height: 11, opacity: Math.min(1, o * 1.35), backgroundColor: c.bg }]} />)}
-      {fade.map((o, i) => <View key={"b" + i} pointerEvents="none" style={[styles.h, { bottom: i * 5, height: 5, opacity: o, backgroundColor: c.bg }]} />)}
       {fade.map((o, i) => <View key={"l" + i} pointerEvents="none" style={[styles.v, { left: i * 7, width: 7, opacity: o, backgroundColor: c.bg }]} />)}
       {fade.map((o, i) => <View key={"r" + i} pointerEvents="none" style={[styles.v, { right: i * 7, width: 7, opacity: o, backgroundColor: c.bg }]} />)}
     </View>
