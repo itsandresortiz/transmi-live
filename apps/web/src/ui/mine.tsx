@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { downText } from "./liveStatus";
 import { type Itinerary, isRouteSaved, nearestStops, planTrip, savedRouteFamilies, upcomingAtStop } from "@transmi/application";
 import { transit } from "../composition-root";
 import type { MapTheme } from "../map/theme";
@@ -14,7 +13,7 @@ import { hadLocationPermission, useLocation } from "./location";
 import { SLOT_LABEL, type Slot, usePlaces } from "./places";
 import { openPlannerTo, durText } from "./planner";
 import { nowMode } from "./plannerStore";
-import { liveDown } from "./liveStatus";
+import { liveDown, noBusSay } from "./liveStatus";
 import { clockOfDay } from "./lastService";
 import { nowMs } from "../clock";
 import type { Actions } from "./views";
@@ -43,7 +42,7 @@ export function StarButton({ kind, id }: { kind: "stop" | "route"; id: string })
 function ScheduledChips({ stopId, th }: { stopId: string; th: MapTheme }) {
   const { type, secs } = transit.serviceEnds.dayAt(serverNowSec() * 1000);
   const rows = transit.departures.nextAt(stopId, type, secs, 1).slice(0, 3);
-  if (!rows.length) return <div className="cs">{downText().title}</div>;
+  if (!rows.length) return <div className="cs">{noBusSay([stopId]).short}</div>;
   return (
     <>
       <div className="scr">
@@ -77,7 +76,7 @@ export function StopCard({ stopId, th, act, meters }: { stopId: string; th: MapT
             </span>
           ))}
         </div>
-      ) : liveDown() ? <ScheduledChips stopId={stopId} th={th} /> : <div className="cs">Ningún bus viene ahora</div>}
+      ) : liveDown() ? <ScheduledChips stopId={stopId} th={th} /> : <div className="cs">{noBusSay([stopId]).short}</div>}
     </button>
   );
 }

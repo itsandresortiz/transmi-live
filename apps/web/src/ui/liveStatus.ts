@@ -1,4 +1,4 @@
-import { liveDownText, liveLevel } from "@transmi/application";
+import { liveDownText, liveLevel, noBusText } from "@transmi/application";
 import { transit } from "../composition-root";
 import { nowMs } from "../clock";
 
@@ -10,3 +10,5 @@ export const LIVE_DOWN_TEXT = "TransMilenio no está enviando la ubicación de l
 
 /** Qué decir cuando no llegan buses: de noche, que el servicio ya terminó; de día, que no hay datos en vivo. */
 export const downText = () => liveDownText(nowMs(), typeof navigator !== "undefined" && navigator.onLine === false);
+/** Qué decir en una parada (o de una ruta en ella) sin buses en camino: cuándo vuelve a pasar alguno. */
+export const noBusSay = (stopIds: readonly string[], routeIds?: readonly string[]) => noBusText(transit, stopIds, nowMs(), liveDown() ? downText() : undefined, routeIds);

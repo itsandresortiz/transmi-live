@@ -13,8 +13,8 @@ import { SymbolView } from "@/ui/Symbol";
 import { SYSTEM_COLOR, radius, space, type, useColors } from "@/ui/theme";
 
 export interface HeroBus { key: string; route: Route; headsign: string; /** Horas de llegada de sus próximos buses (segundos), la primera es la más cercana. */ at: number[] }
-/** Una pasada según el horario: `time` en segundos del día; `wait`, cuánto falta; `first`, es el primer bus del siguiente día de servicio. */
-export interface HeroScheduled { key: string; route: Route; headsign: string; time: number; wait?: number; first: boolean }
+/** Una pasada según el horario: `time` en segundos del día; `wait`, cuánto falta si es hoy; `day`, si hoy ya no pasa, qué día vuelve y por qué. */
+export interface HeroScheduled { key: string; route: Route; headsign: string; time: number; wait?: number; day?: { word: string; why: string } }
 export interface HeroStop {
   id: string; name: string; sub: string; eyebrow: string;
   buses: HeroBus[]; scheduled: HeroScheduled[]; /** Rutas que paran ahí: se muestran si no viene ninguna. */ routes: Route[]; lastText?: string;
@@ -34,7 +34,7 @@ export function StopHero({ stop: s, width, live, emptyText, height, onHeight, on
   const shell = useAnimatedStyle(() => ({ height: height.value }));
   const top = s.buses[0], next = s.scheduled[0], third = s.buses[2], now = nowSec();
   const later = (b: HeroBus) => (b.at[1] ? Math.max(1, Math.round((b.at[1] - now) / 60)) : 0);
-  const say = s.buses.length ? s.buses.slice(0, 3).map((b) => `${b.route.shortName} ${etaText(b.at[0]!, now)}`).join(", ") : next ? `${next.first ? "primer bus" : "según el horario"} ${s.scheduled.map((x) => `${x.route.shortName} ${clockOfDay(x.time)}`).join(", ")}` : `${emptyText}. ${s.routes.length ? `Paran aquí: ${s.routes.slice(0, 10).map((r) => r.shortName).join(", ")}` : ""}`;
+  const say = s.buses.length ? s.buses.slice(0, 3).map((b) => `${b.route.shortName} ${etaText(b.at[0]!, now)}`).join(", ") : next ? `${next.day ? `${next.day.why}. Primer bus ${next.day.word}` : "según el horario"} ${s.scheduled.map((x) => `${x.route.shortName} ${clockOfDay(x.time)}`).join(", ")}` : `${emptyText}. ${s.routes.length ? `Paran aquí: ${s.routes.slice(0, 10).map((r) => r.shortName).join(", ")}` : ""}`;
   return (
     <Tap still onPress={onPress} accessibilityRole="button" accessibilityLabel={`${s.eyebrow}. ${s.name}. ${say}${s.lastText ? `. ${s.lastText}` : ""}`} style={{ width }}>
       {/* todas toman el alto de la que se está viendo: así ninguna queda con un hueco por ser más corta que las demás */}
@@ -91,13 +91,13 @@ export function StopHero({ stop: s, width, live, emptyText, height, onHeight, on
           <View style={styles.fill}>
             <View style={[styles.route, styles.nextTile, { backgroundColor: SYSTEM_COLOR[next.route.system] }]}>
               <View style={{ flex: 1 }}>
-                <Text style={[type.eyebrow, { color: "#ffffff" }]} numberOfLines={1}>{next.first ? "PRIMER BUS" : "SEGÚN EL HORARIO"}</Text>
+                <Text style={[type.eyebrow, { color: "#ffffff" }]} numberOfLines={1}>{next.day ? `PRIMER BUS · ${next.day.word.replace(/^el /, "").toUpperCase()}` : "SEGÚN EL HORARIO"}</Text>
                 <Text style={[type.title, { color: "#ffffff" }]} numberOfLines={1}>{next.route.shortName}</Text>
                 <Text style={[type.caption, { color: "#ffffff", fontWeight: "600" }]} numberOfLines={1}>{whereTo(next)}</Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={[type.title, { color: "#ffffff", fontVariant: ["tabular-nums"] }]} numberOfLines={1}>{clockOfDay(next.time)}</Text>
-                {waitText(next) ? <Text style={[type.caption, { color: "#ffffff" }]}>{waitText(next)}</Text> : null}
+                {next.day || waitText(next) ? <Text style={[type.caption, { color: "#ffffff" }]} numberOfLines={1}>{next.day?.why ?? waitText(next)}</Text> : null}
               </View>
             </View>
             {s.scheduled.length > 1 ? (

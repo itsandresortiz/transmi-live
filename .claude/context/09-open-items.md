@@ -150,6 +150,9 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 - ✅ (2026-12-26) **El retraso oficial no es el de este momento**: ahora dice «Salió N min tarde» y solo en la ficha del bus. Falta: ver la ficha en el teléfono (versión nueva) y repetir la medida un día laboral. Límite conocido: en el 5 % de los viajes el dato cambia en el camino y se muestra el último.
 - **Comportamiento actual del bus** (2026-12-26, sin construir; decisión del dueño): cuánto recupera o pierde contra lo normal de su ruta, tramo y franja. Evaluar con 30 días buenos (ver `07-decisions`): el sábado 26 solo hubo 61 viajes comparables, 8 de ellos con salida tarde.
 
+- **Ícono nuevo y arranque** (2026-12-26, visto en navegador, sin ver en teléfono; necesita compilar): en iPhone, con pantalla de inicio clara, oscura y teñida; en Android, con forma redonda y con íconos temáticos. Al abrir, que no haya salto entre la imagen fija y la animación. Falta: subir a mano el ícono de 512 en Play Console y decidir si la web también lo usa.
+- **Cuándo vuelve a pasar** (2026-12-26, app sin ver en teléfono): una parada con rutas solo de lunes a viernes, mirada en fin de semana o festivo; de madrugada, y una ruta cuyo servicio ya terminó. Los widgets conservan sus textos propios.
+
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.
 - ✅ (2026-11-24, sin probar) Sin conexión: la app guarda el mapa base de Bogotá (zoom 9–14). ✅ (2026-11-27) La web guarda lo visto y Bogotá a zoom 9–12 (probado en Chrome; falta Safari de iPhone).

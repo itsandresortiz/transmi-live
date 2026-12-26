@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { liveDown, downText } from "@/lastService";
+import { noBusSay } from "@/lastService";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
@@ -30,7 +30,6 @@ export default function Favoritos() {
   // lo que viene a cada parada se calcula cada pocos segundos, no en cada pintada: así los toques (cerrar, abrir) responden al instante
   const version = transit.version;
   const stops = useMemo(() => saved.stops.map((id) => transit.stopById(id)).filter((s) => !!s).map((stop) => ({ stop: stop!, next: upcomingAtStop(transit, stop!.id, nowSec(), 1).slice(0, 3) })), [saved.stops, version, Math.floor(now / 5)]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const live = !liveDown();
   const [sorting, setSorting] = useState(false);
   const move = (id: string, by: -1 | 1) => { void Haptics.selectionAsync(); saved.moveStop(id, by); };
 
@@ -74,7 +73,7 @@ export default function Favoritos() {
                 ) : <SymbolView name="chevron.right" tintColor={c.muted} size={12} />}
               </View>
               {sorting ? null : next.length ? <View style={styles.next}>{next.map((u) => <View key={u.route.id} style={styles.chip}><RouteBadge route={u.route} /><Text style={[type.caption, { color: c.muted, flex: 1 }]} numberOfLines={1}>{u.headsign ? `Hacia ${u.headsign}` : ""}</Text><Eta at={u.buses[0]!.etaAt} style={[type.headline, { color: c.text }]} /></View>)}</View>
-                : <Text style={[type.caption, { color: c.muted }]}>{live ? "Ningún bus viene ahora" : downText().title}</Text>}
+                : <Text style={[type.caption, { color: c.muted }]}>{noBusSay([stop.id]).short}</Text>}
             </Card>
           </Tap>
           </Animated.View>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { Image, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { create } from "zustand";
@@ -16,24 +16,23 @@ const WAIT_LIVE_MS = 1000; // con las rutas ya cargadas, cuánto se espera a los
                            // la app se sentía lenta; si los buses tardan más, llegan solos al mapa y al inicio, que ya dicen «Buscando buses»
 const TOTAL_MS = 480;      // la salida: impulso + el bus que crece y se abre (rápida, como al abrir X)
 const PUSH = 0.22;         // parte de la salida que dura el impulso (el bus se encoge un poco)
-const END_SCALE = 14;      // tamaño final del bus: su ventana ya cubre la pantalla (más grande solo costaba más dibujarlo)
-const RED = "#e11d2e";
 
 /**
- * El bus del ícono, dibujado en las mismas medidas que la imagen de arranque del teléfono (`assets/splash-bus.png`, 110 puntos de ancho):
- * así no hay ningún salto entre la imagen fija que pone el sistema al tocar el ícono y esta pantalla. Las medidas salen del ícono de
- * 1024 (el bus ocupa de x 290 a 738 y de y 245 a 742); aquí se pasan a puntos con `K`.
+ * El bus del ícono: la misma imagen de arranque del teléfono (`assets/splash-bus.png`, 110 puntos de ancho), así no hay ningún salto entre
+ * la imagen fija que pone el sistema al tocar el ícono y esta pantalla. `splash-frame.png` es el mismo bus sin la T y con la ventana abierta.
+ * Las dos salen de `tools/app-icon.py` y miden 546 × 564; con `K` se pasan sus medidas a puntos.
  */
-const IMG_W = 110, K = IMG_W / 448, IMG_H = 497 * K;
+const IMG_W = 110, K = IMG_W / 546, IMG_H = 564 * K;
 const u = (n: number) => n * K;
-/** Hueco del bus (por dentro del marco): por ahí se ve la app al abrirse. Está un poco arriba del centro de la imagen. */
-// 6 unidades más grande por cada lado que el hueco real: su borde queda debajo del marco rojo y no se ve una línea negra entre los dos
-const HOLE = { top: u(38), width: u(370), height: u(320) };
+/** Hueco de la ventana (el `HOLE` de `tools/app-icon.py`): por ahí se ve la app al abrirse. */
+// 5 unidades más grande por cada lado que el hueco real: su borde queda debajo del marco y no se ve una línea negra entre los dos
+const HOLE = { left: u(53), top: u(79), width: u(458), height: u(298) };
+const HOLE_DX = HOLE.left + HOLE.width / 2 - IMG_W / 2;      // cuánto a la derecha queda el centro del hueco del centro de la imagen
 const HOLE_DY = HOLE.top + HOLE.height / 2 - IMG_H / 2;      // cuánto más arriba queda el centro del hueco que el de la imagen (negativo = arriba)
 const clamp01 = (x: number) => { "worklet"; return x < 0 ? 0 : x > 1 ? 1 : x; };
 
 /**
- * Pantalla de arranque, como al abrir X: fondo negro (también en modo claro) y el bus rojo del ícono al centro, quieto mientras carga
+ * Pantalla de arranque, como al abrir X: fondo negro (también en modo claro) y el bus del ícono al centro, quieto mientras carga
  * (igual a la imagen del sistema; los faros latían, pero casi no se notaba y competía con la carga). Cuando está lista, el bus toma impulso, crece muy rápido y su ventana se abre hasta dejar ver la app.
  * Con «Reducir movimiento» solo se desvanece.
  */
@@ -76,33 +75,35 @@ export function Launch() {
     timers.current.ids.push(setTimeout(finish, ms + 1500));
   }, [ready, reduceMotion, t]);
 
-  // tamaño del bus en cada momento: 1 → 0,82 (impulso, frenando suave) → END_SCALE (acelerando, como si se viniera encima)
+  // tamaño del bus en cada momento: 1 → 0,82 (impulso, frenando suave) → endScale (acelerando, como si se viniera encima)
   const still = reduceMotion;
+  const endScale = Math.max(height / HOLE.height, width / HOLE.width) * 1.05;      // tamaño final: su ventana ya cubre la pantalla (más grande solo costaría más dibujarlo)
   const scaleAt = (v: number) => {
     "worklet";
     if (still) return 1;
     if (v <= PUSH) { const p = clamp01(v / PUSH); return 1 - 0.18 * (1 - (1 - p) * (1 - p)); }
     const p = clamp01((v - PUSH) / (1 - PUSH));
-    return 0.82 + (END_SCALE - 0.82) * p * p * p;
+    return 0.82 + (endScale - 0.82) * p * p * p;
   };
 
   // fondo negro entero mientras carga; cuando el bus se lanza, lo reemplaza el marco negro con el hueco del bus (por donde se ve la app)
   const solid = useAnimatedStyle(() => ({ opacity: still ? 1 - t.value : t.value > PUSH ? 0 : 1 }));
   // mientras crece, la ventana sube hasta el centro de la pantalla (si no, las patas del bus taparían abajo hasta el final)
   const lift = (v: number) => { "worklet"; const p = clamp01((v - PUSH) / (1 - PUSH)); return -HOLE_DY * scaleAt(v) * p * p; };
+  const side = (v: number, d: number) => { "worklet"; const p = clamp01((v - PUSH) / (1 - PUSH)); return scaleAt(v) * (d - HOLE_DX * p * p); };      // lo mismo de lado a lado
   // al final todo se desvanece: la ventana ya cubre la pantalla y no queda ningún borde
   const tail = (v: number) => { "worklet"; return 1 - clamp01((v - 0.72) / 0.28); };
   // El marco negro alrededor de la ventana son cuatro piezas del tamaño de la pantalla que solo se deslizan hasta los bordes de la ventana
   // (antes era un borde gigante que se agrandaba 26 veces y costaba mucho dibujarlo). La ventana es recta: sus esquinas quedan bajo el
-  // marco rojo del bus, que sí es redondeado.
+  // marco del bus, que sí es redondeado.
   const edge = (v: number, d: number) => { "worklet"; return lift(v) + scaleAt(v) * d; };   // dónde cae en pantalla un punto del bus a `d` de su centro
   const shown = () => { "worklet"; return !still && t.value > PUSH ? tail(t.value) : 0; };
   const top = useAnimatedStyle(() => ({ opacity: shown(), transform: [{ translateY: edge(t.value, HOLE.top - IMG_H / 2) - height }] }));
   const bottom = useAnimatedStyle(() => ({ opacity: shown(), transform: [{ translateY: edge(t.value, HOLE.top + HOLE.height - IMG_H / 2) }] }));
-  const left = useAnimatedStyle(() => ({ opacity: shown(), transform: [{ translateX: -scaleAt(t.value) * HOLE.width / 2 - width }] }));
-  const right = useAnimatedStyle(() => ({ opacity: shown(), transform: [{ translateX: scaleAt(t.value) * HOLE.width / 2 }] }));
-  const bus = useAnimatedStyle(() => ({ opacity: still ? 1 - t.value : tail(t.value), transform: [{ translateY: still ? 0 : lift(t.value) }, { scale: scaleAt(t.value) }] }));
-  // la franja y los faros del bus se van al abrirse: así queda una ventana limpia
+  const left = useAnimatedStyle(() => ({ opacity: shown(), transform: [{ translateX: side(t.value, HOLE.left - IMG_W / 2) - width }] }));
+  const right = useAnimatedStyle(() => ({ opacity: shown(), transform: [{ translateX: side(t.value, HOLE.left + HOLE.width - IMG_W / 2) }] }));
+  const bus = useAnimatedStyle(() => ({ opacity: still ? 1 - t.value : tail(t.value), transform: [{ translateX: still ? 0 : side(t.value, 0) }, { translateY: still ? 0 : lift(t.value) }, { scale: scaleAt(t.value) }] }));
+  // el vidrio con la T se desvanece al abrirse y queda el marco con la ventana limpia
   const inner = useAnimatedStyle(() => ({ opacity: still ? 1 : 1 - clamp01((t.value - PUSH) / 0.12) }));
   if (phase === "gone") return null;
 
@@ -119,17 +120,9 @@ export function Launch() {
       <Animated.View pointerEvents="none" style={[piece, { left: cx, top: 0 }, right]} />
       {/* el bus, centrado como la imagen de arranque del sistema */}
       <Animated.View pointerEvents="none" style={[{ position: "absolute", left: cx - IMG_W / 2, top: cy - IMG_H / 2, width: IMG_W, height: IMG_H }, bus]}>
-        <View style={[styles.body, { borderColor: RED }]} />
-        <Animated.View style={[StyleSheet.absoluteFill, inner]}>
-          <View style={[styles.band, { backgroundColor: RED }]} />
-          {[u(81), u(283)].map((left) => (
-            <View key={left} style={[styles.lampBox, { left }]}>
-              <View style={[styles.lamp, { backgroundColor: RED }]} />
-            </View>
-          ))}
-        </Animated.View>
-        <View style={[styles.leg, { left: u(114), backgroundColor: RED, transform: [{ rotate: "19.7deg" }] }]} />
-        <View style={[styles.leg, { left: u(290), backgroundColor: RED, transform: [{ rotate: "-19.7deg" }] }]} />
+        {/* sin aparición gradual (Android la pone sola): la imagen del sistema ya estaba ahí */}
+        <Image source={require("../../assets/splash-frame.png")} fadeDuration={0} style={styles.art} />
+        <Animated.View style={[StyleSheet.absoluteFill, inner]}><Image source={require("../../assets/splash-bus.png")} fadeDuration={0} style={styles.art} /></Animated.View>
       </Animated.View>
     </View>
   );
@@ -137,10 +130,5 @@ export function Launch() {
 
 const styles = StyleSheet.create({
   overlay: { ...StyleSheet.absoluteFill, zIndex: 100, elevation: 100 },
-  // marco del bus: borde grueso redondeado (en el ícono: trazo de 44 sobre un rectángulo de 402 × 352 con esquinas de 72)
-  body: { position: "absolute", left: u(1), top: 0, width: u(446), height: u(396), borderWidth: u(44), borderRadius: u(94) },
-  band: { position: "absolute", left: u(23), top: u(201), width: u(402), height: u(44) },
-  lampBox: { position: "absolute", top: u(258), width: u(84), height: u(84) },
-  lamp: { ...StyleSheet.absoluteFill, borderRadius: u(42) },
-  leg: { position: "absolute", top: u(370.5), width: u(44), height: u(127), borderRadius: u(22) },
+  art: { position: "absolute", left: 0, top: 0, width: IMG_W, height: IMG_H },
 });

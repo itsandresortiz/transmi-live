@@ -9,7 +9,7 @@ import { transit } from "@/composition-root";
 import { nowMs, nowSec } from "@/clock";
 import { useNow, useTransitVersion } from "@/hooks";
 import { etaText, stopsAwayText } from "@/format";
-import { clockOfDay, liveDown, downText } from "@/lastService";
+import { clockOfDay, liveDown, downText, noBusSay } from "@/lastService";
 import { stopCode, stopKind, stopTag, stopText } from "@/stopname";
 import { useSaved } from "@/favorites";
 import { useMapFocus } from "@/map/focus";
@@ -304,7 +304,7 @@ function RouteAtStop({ stopId, sel, row, now, onBack, onMap }: { stopId: string;
       </View>
       {route ? <RouteAlerts routeId={route.id} max={1} /> : null}
 
-      {!row || !hero ? <RouteEmpty route={route} /> : (
+      {!row || !hero ? <RouteEmpty route={route} stopId={stopId} /> : (
         <>
           {transit.serviceOf(hero.vehicle)?.isLast ? <Card><Text style={[type.caption, { color: "#dc2626" }]}>ÚLTIMO SERVICIO</Text><Text style={[type.body, { color: c.text }]}>Es el último viaje programado de hoy en esta ruta: después de este no hay más buses.</Text></Card>
             : transit.serviceOf(hero.vehicle)?.isFirst ? <Card><Text style={[type.caption, { color: "#16a34a" }]}>PRIMER SERVICIO</Text><Text style={[type.body, { color: c.text }]}>Es el primer viaje programado de hoy en esta ruta.</Text></Card> : null}
@@ -380,15 +380,10 @@ function RouteAtStop({ stopId, sel, row, now, onBack, onMap }: { stopId: string;
   );
 }
 
-/** La ruta no tiene buses hacia esta parada: se dice por qué (terminó, aún no empieza o no hay datos). */
-function RouteEmpty({ route }: { route?: Route }) {
+/** La ruta no tiene buses hacia esta parada: se dice por qué (terminó, hoy no pasa, aún no empieza o no hay datos) y cuándo vuelve. */
+function RouteEmpty({ route, stopId }: { route?: Route; stopId: string }) {
   const c = useColors();
-  const st = route ? transit.routeStatus(route.id, nowMs()) : undefined;
-  const down = liveDown();
-  const [title, text] = st?.state === "ended" ? ["Ya no hay más buses hoy", (down ? `Según el horario, el último salió a las ${clockOfDay(st.lastStart)}.` : `El último salió a las ${clockOfDay(st.lastStart)} y ya no queda ninguno en la calle.`) + (st.nextFirstStart != null ? ` El próximo sale a las ${clockOfDay(st.nextFirstStart)}.` : "")]
-    : st?.state === "before" ? ["Aún no empieza el servicio", `El primer bus sale a las ${clockOfDay(st.firstStart)}.`]
-    : down ? (downText().closed || downText().offline ? [downText().title, downText().detail] : ["Sin datos en vivo por ahora", "TransMilenio no está enviando la ubicación de los buses, así que no podemos decir cuándo llega el próximo. Eso no significa que no haya servicio."])
-    : ["Ningún bus viene ahora", "Esta ruta no tiene buses acercándose a la parada en este momento."];
+  const { title, detail: text } = noBusSay([stopId], route ? [route.id] : undefined);
   return <Card><Text style={[type.headline, { color: c.text }]}>{title}</Text><Text style={[type.body, { color: c.muted, marginTop: space[1] }]}>{text}</Text></Card>;
 }
 
@@ -457,16 +452,14 @@ function NoBuses({ stopId, here, down, now }: { stopId: string; here: Route[]; d
   for (const r of here) if (!byName.has(r.shortName)) byName.set(r.shortName, r);
   const state = (r: Route) => transit.routeStatus(r.id, nowMs())?.state;
   const routes = [...byName.values()].sort((a, b) => Number(state(a) === "ended") - Number(state(b) === "ended") || a.shortName.localeCompare(b.shortName, "es", { numeric: true })).slice(0, 24);
-  const every = routes.length > 0 && routes.every((r) => state(r) === "ended");
+  const say = noBusSay([stopId]);
   void now;
   return (
     <>
       <Card>
-        <Text style={[type.headline, { color: c.text }]}>{every ? "Ya no hay más buses hoy" : down ? downText().title : "Ningún bus viene ahora"}</Text>
+        <Text style={[type.headline, { color: c.text }]}>{say.title}</Text>
         <Text style={[type.body, { color: c.muted, marginTop: space[1] }]}>
-          {every ? `${down ? "Según el horario, el" : "El"} servicio de las rutas de esta parada ya terminó por hoy.`
-            : down ? `${downText().detail}${scheduled.length ? " Abajo ves el horario programado." : ""}`
-            : "Cuando un bus se acerque a esta parada aparecerá aquí."}
+          {say.detail}
         </Text>
       </Card>
       {scheduled.length ? (

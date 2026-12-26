@@ -104,8 +104,10 @@ export class ServiceEnds {
   }
 
   /** Tipo de horario del día de servicio que sigue al actual (para decir cuándo sale el primer bus una vez terminó el de hoy). */
-  nextDayType(nowMs: number): DayType {
+  nextDayType(nowMs: number): DayType { return this.dayTypeIn(nowMs, 1); }
+  /** Tipo de horario `n` días de servicio después del actual (0 = hoy), con sus festivos. */
+  dayTypeIn(nowMs: number, n: number): DayType {
     const { secs } = serviceDay(nowMs, this.dates);
-    return serviceDay(nowMs - secs * 1000 + 36 * 3600_000, this.dates).type;      // mediodía del día siguiente
+    return serviceDay(nowMs - secs * 1000 + (12 + 24 * n) * 3600_000, this.dates).type;      // al mediodía de ese día
   }
 }

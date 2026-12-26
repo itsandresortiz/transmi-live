@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { liveDown, downText } from "@/lastService";
+import { liveDown, downText, noBusSay } from "@/lastService";
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "@/ui/Symbol";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { directionBuses, isRouteSaved, pickDirection, routeDetail, routeDirections, shapeSchedule } from "@transmi/application";
+import { directionBuses, isRouteSaved, nextService, pickDirection, routeDetail, routeDirections, shapeSchedule } from "@transmi/application";
 import { SYSTEM_LABEL, systemFullLabel, routeOfficialName, routeTitle } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs } from "@/clock";
@@ -70,6 +70,8 @@ export default function RouteScreen() {
   if (!d) return <View style={[styles.empty, { backgroundColor: c.bg }]}><CloseToolbar />{transit.network.routes.size ? <><Text style={[type.headline, { color: c.text }]}>Ruta no encontrada</Text><Text style={[type.body, { color: c.muted }]}>Ya no aparece en el servicio.</Text></> : <Text style={[type.headline, { color: c.text }]}>Cargando la ruta…</Text>}</View>;
   const route = d.route, color = SYSTEM_COLOR[route.system];
   const status = transit.routeStatus(rid, nowMs());
+  // hoy no pasa (p. ej. una ruta de lunes a viernes un sábado): se dice cuándo vuelve
+  const offToday = !status && !buses.length && cur && nextService(transit, [cur.stopIds[0]!], nowMs(), [rid])?.state === "off" ? noBusSay([cur.stopIds[0]!], [rid]) : null;
   const sched = transit.serviceEnds.scheduleOf(rid, nowMs());
   const day = transit.serviceEnds.dayAt(nowMs());
   const gap = transit.departures.size ? transit.departures.headwayAt(rid, day.type, day.secs) : null;
@@ -144,7 +146,7 @@ export default function RouteScreen() {
             })}
             {buses.length > MAX_BUSES ? <Text style={[type.caption, { color: c.muted, padding: space[3] }]}>y {buses.length - MAX_BUSES} buses más, en el mapa.</Text> : null}
           </Card>
-        ) : <Card><Text style={[type.headline, { color: c.text }]}>{liveDown() ? downText().title : "Sin buses en este sentido ahora"}</Text><Text style={[type.body, { color: c.muted, marginTop: space[1] }]}>{liveDown() ? downText().detail : "Ningún bus de esta ruta va en este sentido en este momento."}</Text>
+        ) : <Card><Text style={[type.headline, { color: c.text }]}>{offToday?.title ?? (liveDown() ? downText().title : "Sin buses en este sentido ahora")}</Text><Text style={[type.body, { color: c.muted, marginTop: space[1] }]}>{offToday?.detail ?? (liveDown() ? downText().detail : "Ningún bus de esta ruta va en este sentido en este momento.")}</Text>
           {/* un bus solo aparece en los datos cuando ya salió: antes de eso, lo único que se sabe es a qué hora debería salir */}
           {nextStarts.length ? <Text style={[type.body, { color: c.text, marginTop: space[2] }]}>Según el horario, {nextStarts.length > 1 ? "los próximos salen" : "el próximo sale"} de {stopText(transit.stopById(cur!.stopIds[0]), "su primera parada")} a las {nextStarts.map(clockOfDay).join(" y ")}. En cada parada de abajo está la hora programada.</Text> : null}
           </Card>}

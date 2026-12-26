@@ -7,7 +7,7 @@ import { router } from "expo-router";
 import { transit } from "@/composition-root";
 import { useAccessibility } from "@/accessibility";
 import { useNow, useTransitVersion } from "@/hooks";
-import { lastBusSoon, liveLevel, nearestStops, savedRouteFamilies, searchAlerts, siblingStops, upcomingAtStop, routesAtStop } from "@transmi/application";
+import { dayWord, lastBusSoon, liveLevel, nearestStops, nextService, passHeadsign, savedRouteFamilies, searchAlerts, siblingStops, upcomingAtStop, routesAtStop } from "@transmi/application";
 import type { Route } from "@transmi/domain";
 import { clockOfDay, downText } from "@/lastService";
 import { stopKind, stopTag } from "@/stopname";
@@ -54,23 +54,18 @@ function busesAt(ids: readonly string[]): HeroBus[] {
   return [...best.values()].sort((a, b) => a.at[0]! - b.at[0]!).slice(0, 3);
 }
 
-/** Sin buses en camino: las próximas horas del horario (cada ruta una vez) o, si ya no pasa ninguno hoy, las primeras del siguiente día de servicio. */
+/** Sin buses en camino: las próximas horas del horario (cada ruta una vez) o, si hoy ya no pasa ninguno, las del primer día que haya servicio. */
 function scheduledAt(ids: readonly string[]): HeroScheduled[] {
-  if (!transit.departures.size) return [];
-  const ms = nowSec() * 1000, day = transit.serviceEnds.dayAt(ms);
-  const pick = (type: typeof day.type, secs: number, first: boolean): HeroScheduled[] => {
-    const seen = new Set<string>(), out: HeroScheduled[] = [];
-    for (const x of ids.flatMap((id) => transit.departures.nextAt(id, type, secs, 1)).sort((a, b) => a.times[0]! - b.times[0]!)) {
-      const route = transit.routeById(x.routeId), key = route ? `${route.system}|${route.shortName}` : "";
-      if (!route || seen.has(key)) continue;
-      seen.add(key);
-      out.push({ key, route, headsign: transit.network.shapes.get(x.routeId)?.find((h) => String(h.direction) === String(x.direction))?.headsign ?? "", time: x.times[0]!, wait: first ? undefined : Math.max(0, x.times[0]! - secs), first });
-      if (out.length === 4) break;
-    }
-    return out;
-  };
-  const today = pick(day.type, day.secs, false);
-  return today.length ? today : pick(transit.serviceEnds.nextDayType(ms), 0, true);
+  const now = nowSec(), next = nextService(transit, ids, now * 1000), seen = new Set<string>(), out: HeroScheduled[] = [];
+  for (const x of next?.passes ?? []) {
+    const route = transit.routeById(x.routeId), key = route ? `${route.system}|${route.shortName}` : "", word = dayWord(x.at, now);
+    if (!route || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ key, route, headsign: passHeadsign(transit, x), time: x.time, wait: next!.state === "today" ? Math.max(0, x.at - now) : undefined,
+      day: next!.state === "today" ? undefined : { word, why: word === "hoy" ? "Aún no empieza" : next!.state === "off" ? "Hoy no pasa" : "Hoy ya terminó" } });
+    if (out.length === 4) break;
+  }
+  return out;
 }
 
 /** Las rutas que paran ahí (para cuando no viene ninguna), sin repetir nombre. */

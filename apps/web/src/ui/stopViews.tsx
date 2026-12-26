@@ -10,7 +10,7 @@ import { Directions } from "./icons";
 import { openPlannerTo } from "./planner";
 import { nowMs } from "../clock";
 import { FirstBadge, LastBadge, clockOfDay } from "./lastService";
-import { LIVE_DOWN_TEXT, LIVE_DOWN_TITLE, downText, liveDown } from "./liveStatus";
+import { liveDown, noBusSay } from "./liveStatus";
 import { labelOf, stopCode, stopKind, stopTag, stopText } from "./stopname";
 import { routesAtStop, siblingStops, frequencyText } from "@transmi/application";
 import { useMemo } from "react";
@@ -143,7 +143,7 @@ export function StopRouteView({ th, act }: { th: MapTheme; act: Actions }) {
         <span className="rb big" style={{ ["--c" as string]: color }}>{route?.shortName}</span>
         <div><h2>{shape?.headsign ? `Hacia ${shape.headsign}` : route ? routeTitle(route) : ""}</h2><p>{route ? systemFullLabel(route.system) : ""} · llega a {stopText(stop)}</p></div>
       </div>
-      {!row || !hero ? <RouteEmpty routeId={stopRoute.routeId} nowMs={nowSec * 1000} /> : (
+      {!row || !hero ? <RouteEmpty routeId={stopRoute.routeId} stopId={stopId} /> : (
         <>
           {transit.serviceOf(hero.vehicle)?.isFirst && !transit.serviceOf(hero.vehicle)?.isLast && <div className="lastnote"><FirstBadge mark={transit.serviceOf(hero.vehicle)} /><br />Es el primer viaje programado de hoy en esta ruta.</div>}
           {transit.serviceOf(hero.vehicle)?.isLast && <div className="lastnote"><LastBadge mark={transit.serviceOf(hero.vehicle)} long /><br />Es el último viaje programado de hoy en esta ruta: después de este no hay más buses.</div>}
@@ -229,14 +229,14 @@ function NoBuses({ th, stopId, nowMs, act }: { th: MapTheme; stopId: string | nu
   const state = (r: (typeof all)[number]) => transit.routeStatus(r.id, nowMs)?.state;
   const routes = [...byName.values()].sort((a, b) => Number(state(a) === "ended") - Number(state(b) === "ended") || a.shortName.localeCompare(b.shortName, "es", { numeric: true }));
   const off = routes.filter((r) => state(r) === "ended" || state(r) === "before").length;
-  const every = routes.length > 0 && off >= routes.length && routes.every((r) => state(r) === "ended");
+  const say = noBusSay(stopId ? [stopId] : []);
   const shown = routes.slice(0, 24);
   return (
     <>
     <div className="empty">
       <Bus />
-      <b>{every ? "Ya no hay más buses hoy" : liveDown() ? downText().title : "Ningún bus viene ahora"}</b>
-      {every ? `${liveDown() ? "Según el horario, el" : "El"} servicio de las rutas de esta parada ya terminó por hoy.` : liveDown() ? LIVE_DOWN_TEXT : "Cuando un bus se acerque a esta parada aparecerá aquí."}
+      <b>{say.title}</b>
+      {say.detail}
     </div>
     <ScheduledAtStop stopId={stopId} th={th} act={act} nowMs={nowMs} />
     <div className="empty" style={{ paddingTop: 8 }}>
@@ -259,10 +259,7 @@ function NoBuses({ th, stopId, nowMs, act }: { th: MapTheme; stopId: string | nu
   );
 }
 
-function RouteEmpty({ routeId, nowMs }: { routeId: string; nowMs: number }) {
-  const st = transit.routeStatus(routeId, nowMs);
-  if (st?.state === "ended") return <Empty title="Ya no hay más buses hoy" text={(liveDown() ? `Según el horario, el último salió a las ${clockOfDay(st.lastStart)}.` : `El último salió a las ${clockOfDay(st.lastStart)} y ya no queda ninguno en la calle.`) + (st.nextFirstStart != null ? ` El próximo sale a las ${clockOfDay(st.nextFirstStart)}.` : "")} />;
-  if (st?.state === "before") return <Empty title="Aún no empieza el servicio" text={`El primer bus sale a las ${clockOfDay(st.firstStart)}.`} />;
-  if (liveDown()) return <Empty title={downText().title} text="TransMilenio no está enviando la ubicación de los buses, así que no podemos decir cuándo llega el próximo. Eso no significa que no haya servicio." />;
-  return <Empty title="Ningún bus viene ahora" text="Esta ruta no tiene buses acercándose a la parada en este momento." />;
+function RouteEmpty({ routeId, stopId }: { routeId: string; stopId: string }) {
+  const say = noBusSay([stopId], [routeId]);
+  return <Empty title={say.title} text={say.detail} />;
 }

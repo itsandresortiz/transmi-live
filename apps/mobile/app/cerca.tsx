@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { liveDown, downText } from "@/lastService";
+import { noBusSay } from "@/lastService";
 import { AppState, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -68,10 +68,10 @@ export default function Cerca() {
           <>
             <Text style={[type.caption, { color: c.muted }]}>Paradas y estaciones a menos de 1 km, de la más cercana a la más lejana.</Text>
             {rows.map(({ stop, meters: m, next }) => {
-              const tag = stopTag(stop);
+              const tag = stopTag(stop), quiet = next.length ? "" : noBusSay([stop.id]).short;
               return (
                 <Tap key={stop.id} onPress={() => router.push({ pathname: "/stop/[id]", params: { id: stop.id } })} accessibilityRole="button"
-                  accessibilityLabel={`${transit.labelOf(stop).title}, a ${meters(m)}${next.length ? `, ${next.map((u) => `${u.route.shortName} llega ${etaText(u.buses[0]!.etaAt, now)}`).join(", ")}` : ", sin buses acercándose"}`}>
+                  accessibilityLabel={`${transit.labelOf(stop).title}, a ${meters(m)}${next.length ? `, ${next.map((u) => `${u.route.shortName} llega ${etaText(u.buses[0]!.etaAt, now)}`).join(", ")}` : `, ${quiet}`}`}>
                   <Card style={{ gap: space[2] }}>
                     <View style={styles.top}>
                       <View style={[styles.icon, { backgroundColor: c.dark ? "#2a1114" : "#fde8ea" }]}><SymbolView name={stopKind(stop) === "Parada" ? "mappin" : "building.2.fill"} tintColor={c.accent} size={18} /></View>
@@ -85,7 +85,7 @@ export default function Cerca() {
                       <View style={styles.next}>
                         {next.map((u) => <View key={u.route.id} style={styles.chip}><RouteBadge route={u.route} /><Text style={[type.caption, { color: c.muted, flex: 1 }]} numberOfLines={1}>{u.headsign ? `Hacia ${u.headsign}` : ""}</Text><Eta at={u.buses[0]!.etaAt} style={[type.headline, { color: c.text }]} /></View>)}
                       </View>
-                    ) : <Text style={[type.caption, { color: c.muted }]}>{liveDown() ? downText().title : "Ningún bus viene ahora"}</Text>}
+                    ) : <Text style={[type.caption, { color: c.muted }]}>{quiet}</Text>}
                   </Card>
                 </Tap>
               );
