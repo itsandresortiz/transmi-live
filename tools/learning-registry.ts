@@ -13,6 +13,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import type { LearnedStopFix } from "@transmi/application";
 
 export type LearningState = "activo" | "prueba" | "hipotesis" | "descartado";
 export interface Learning {
@@ -46,10 +47,10 @@ export const LEARNINGS: readonly Learning[] = [
     what: "Segundos que se suman a la próxima parada y a las demás para quitar el adelanto medido.",
     effect: "Llegadas.", evidence: "Medida en las cinco franjas entre el 2026-11-27 y el 2026-12-22 (madrugada: 31.471 pronósticos, sesgo 0/−3/−1 s).",
     approved: "Anterior al registro: se ajustó con cada medida, la última el 2026-12-22", next: "Volver a medir si cambian los horarios. Se apaga junto con los tiempos por tramo.", key: "`HOP_SPLIT_NEXT` y `HOP_SPLIT_LATER` en `tools/hopstats.ts`" },
-  { id: "orden-de-paradas", name: "Orden de paradas aprendido", state: "activo", kind: "observado",
-    what: "Si los buses muestran, varios días, un orden distinto al oficial, la ruta se corrige sola.",
-    effect: "Paradas de cada ruta. Hoy no cambia nada: 0 correcciones.", evidence: "3 semanas de buses (2026-12-16): no contradicen el dato oficial en ninguna ruta, ni con umbrales flojos. Aún no se ha visto una corrección real.",
-    approved: "Dueño, 2026-12-16", next: "Revisar a mano la primera corrección que aparezca en `stop-fixes.json`.", key: "`stop-fixes.json` → `use`" },
+  { id: "orden-de-paradas", name: "Orden de paradas aprendido", state: "prueba", kind: "observado",
+    what: "Si los buses muestran, varios días, un orden distinto al oficial, se propone corregir la ruta.",
+    effect: "Ninguno por sí solo: cada corrección espera el sí del dueño, una por una. Las aprobadas cambian las paradas de esa ruta.", evidence: "3 semanas de buses (2026-12-16): no contradicen el dato oficial en ninguna ruta, ni con umbrales flojos. Aún no se ha visto una corrección real.",
+    next: "Estuvo activo del 2026-12-16 al 2026-12-26 sin corregir nada; el dueño pidió que cada corrección espere su sí. Al aparecer una se abre un aviso en GitHub; se revisa en la calle o con la información oficial.", key: "`APPROVED_STOP_FIXES` en `tools/learning-registry.ts`, una línea por corrección" },
   { id: "trasbordos", name: "Trasbordos de los usuarios", state: "prueba", kind: "observado",
     what: "Segundos caminando y lado de salida, anónimos, de quienes aceptan compartir.",
     effect: "Ninguno: se siguen recibiendo y guardando, pero el lado y los minutos que ve el usuario salen solo del plano de la estación. Activo, cambiaría «Sal a la izquierda/derecha» y los minutos del trasbordo.",
@@ -111,7 +112,14 @@ export const ASSUMPTIONS: readonly { what: string; where: string; test: string }
 ];
 
 /** Encendidos antes de la política del 2026-12-26: los únicos activos que pueden no traer `checks`. No agregar nada aquí. */
-export const BEFORE_POLICY: readonly string[] = ["tiempos-por-tramo", "correccion-por-franja", "orden-de-paradas"];
+export const BEFORE_POLICY: readonly string[] = ["tiempos-por-tramo", "correccion-por-franja"];
+
+/** Correcciones del orden de paradas que el dueño aprobó: clave de `stopFixKey` → «Dueño, AAAA-MM-DD · cómo se comprobó». Lo que no esté aquí no se aplica. */
+export const APPROVED_STOP_FIXES: Readonly<Record<string, string>> = {};
+/** Identifica una corrección exacta: si cambia la ruta, una parada o sus vecinas, es otra y necesita otro sí. */
+export const stopFixKey = (f: LearnedStopFix): string =>
+  (f.kind === "add" ? [f.kind, f.route, f.stop, f.where, f.anchor, f.next ?? ""] : f.kind === "drop" ? [f.kind, f.route, f.stop, f.prev, f.next] : [f.kind, f.route, f.first, f.second]).join("|");
+export const stopFixApproved = (f: LearnedStopFix, approved: Readonly<Record<string, string>> = APPROVED_STOP_FIXES): boolean => Object.hasOwn(approved, stopFixKey(f));
 
 export const learningOn = (id: string): boolean => {
   const x = LEARNINGS.find((l) => l.id === id);
@@ -141,6 +149,7 @@ export function learningDoc(): string {
         ...(l.approved ? [`- **Aprobado:** ${l.approved}`] : []), `- **${s === "activo" ? "Vigilar" : s === "descartado" ? "Nota" : "Falta"}:** ${l.next}`, ...(l.checks ? ["- **Antes de activarlo:**", ...l.checks.map((c) => `  - [${c.done ? "x" : " "}] ${c.what}${c.done ? ` (${c.done})` : ""}`)] : []), ...(l.key ? [`- **Dónde se enciende o apaga:** ${l.key}`] : []), "");
     }
   }
+  out.push("## Correcciones de paradas aprobadas", "", ...(Object.keys(APPROVED_STOP_FIXES).length ? Object.entries(APPROVED_STOP_FIXES).map(([k, v]) => `- \`${k}\`: ${v}`) : ["Ninguna."]), "");
   out.push("## Supuestos en uso sin medir", "", "Números que la app ya usa y nadie ha comprobado. No son aprendizajes; se listan para no tomarlos por hechos.", "", "| Supuesto | Dónde | Cómo comprobarlo |", "| --- | --- | --- |", ...ASSUMPTIONS.map((a) => `| ${a.what} | ${a.where} | ${a.test} |`), "");
   return out.join("\n");
 }

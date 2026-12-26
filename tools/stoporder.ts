@@ -12,10 +12,10 @@
  * publicar siempre se usan los fuertes, `STOP_ORDER_STRONG`), SOLO_INFORME=1 (graba en vivo pero no publica).
  *
  * Publica en la rama `stop-order`: `stats.json.gz` (pasos acumulados, sin datos de buses: solo conteos por ruta y par de paradas) y
- * `stop-fixes.json` (correcciones con evidencia fuerte). El workflow «GTFS diario» baja `stop-fixes.json` y lo aplica al armar la red
- * (`tools/network-dto.ts`), así les llega también a las apps ya publicadas.
+ * `stop-fixes.json` (correcciones con evidencia fuerte). El workflow «GTFS diario» baja `stop-fixes.json` y aplica al armar la red, solo las
+ * aprobadas por el dueño (`tools/network-dto.ts`); así les llegan también a las apps ya publicadas.
  */
-import { learningOn } from "./learning-registry";
+import { learningOn, stopFixApproved, stopFixKey } from "./learning-registry";
 import { execFileSync } from "node:child_process";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -25,9 +25,8 @@ import { STOP_ORDER_STRONG, StopOrderObserver, emptyStopOrderStats, learnStopFix
 import type { TransitNetwork } from "@transmi/domain";
 import { buildNetwork, decodePositions, parseGtfsLite } from "@transmi/infrastructure";
 
-/** Si el «GTFS diario» aplica las correcciones propuestas. Encendido el 2026-12-16 (el dueño pidió hacerlo): tras 3 semanas de
- *  recolección los buses no contradicen el GTFS en ninguna ruta (0 correcciones, aun con umbrales flojos: 15 buses, 2 días, 60 %), así que
- *  hoy no cambia nada; desde ahora, si una ruta cambia de orden y los buses lo muestran con evidencia fuerte, se corrige sola. */
+/** Desde el 2026-12-26 (dueño) ninguna corrección se aplica sola: `use` queda en falso y el «GTFS diario» solo aplica las que estén, una por
+ *  una, en `APPROVED_STOP_FIXES`. */
 const FIXES_USE = learningOn("orden-de-paradas");
 
 const SECONDS = Number(process.argv[2] ?? 420), EVERY_MS = 10_000;
@@ -113,6 +112,9 @@ async function main() {
   writeFileSync(join(out, "stats.json.gz"), gzipSync(JSON.stringify(total), { level: 9 }));
   writeFileSync(join(out, "stop-fixes.json"), JSON.stringify({ v: 1, updated: new Date().toISOString(), use: FIXES_USE, thresholds: STOP_ORDER_STRONG, fixes }, null, 1));
   execFileSync("bash", ["scripts/publish.sh", out], { stdio: "inherit", env: { ...process.env, BRANCH, GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: TOKEN } });
-  console.log(`publicado: ${fixes.length} correcciones con evidencia fuerte`);
+  const wait = fixes.filter((f) => !stopFixApproved(f));
+  console.log(`publicado: ${fixes.length} correcciones con evidencia fuerte, ${wait.length} esperando el sí del dueño`);
+  // el workflow abre un aviso en GitHub con lo que haya aquí
+  if (process.env.PENDIENTES) writeFileSync(process.env.PENDIENTES, wait.map((f) => `- Ruta ${f.route}: ${f.why} (${f.evidence.buses} buses, ${f.evidence.days} días, ${Math.round(f.evidence.share * 100)} %) \`${stopFixKey(f)}\`\n`).join(""));
 }
 main().catch((e) => { console.error(e); process.exit(1); });

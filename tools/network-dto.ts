@@ -8,7 +8,7 @@
  * Uso: npx tsx tools/network-dto.ts <gtfs-lite.zip> <network.json.gz>     (lo corre el workflow «GTFS diario»)
  *      CORRECCIONES=<stop-fixes.json> …   aplica también el orden de paradas aprendido de los buses (`tools/stoporder.ts`)
  */
-import { learningOn } from "./learning-registry";
+import { learningOn, stopFixApproved, stopFixKey } from "./learning-registry";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,10 +32,10 @@ void (async () => {
   const fx = process.env.CORRECCIONES;
   if (fx && existsSync(fx)) {
     try {
-      const file = JSON.parse(readFileSync(fx, "utf8")) as { use?: boolean; fixes?: LearnedStopFix[] };
-      // mientras el archivo no diga `use: true` (lo decide el dueño tras revisar lo que proponen los buses) solo se recolecta: no se corrige nada
-      const fixes = file.use === true ? file.fixes ?? [] : [];
-      if (file.use !== true && file.fixes?.length) console.log(`orden aprendido: ${file.fixes.length} corrección(es) propuestas, sin aplicar (use: false)`);
+      const file = JSON.parse(readFileSync(fx, "utf8")) as { fixes?: LearnedStopFix[] };
+      // cada corrección espera el sí del dueño (APPROVED_STOP_FIXES en tools/learning-registry.ts), diga lo que diga el archivo
+      const all = file.fixes ?? [], fixes = all.filter((f) => stopFixApproved(f));
+      for (const f of all) if (!stopFixApproved(f)) console.log(`orden aprendido, SIN APLICAR (falta el sí del dueño): ${f.why} · ${stopFixKey(f)}`);
       const names = new Map(dto.routes.map((r) => [r.id, r.shortName])), known = new Set(dto.stops.map((s) => s.id));
       for (const f of applyLearnedStopFixes(dto.shapes, (id) => names.get(id), (id) => known.has(id), fixes)) console.log(`orden aprendido: ${f.why}`);
     } catch (e) { console.log("correcciones aprendidas ilegibles, se ignoran:", (e as Error).message); }

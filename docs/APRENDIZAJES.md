@@ -14,7 +14,7 @@ TransMi LIVE no solo consulta los datos de TransMilenio: construye conocimiento 
 
 Juntar cierta cantidad de datos abre una revisión; nunca activa nada. El registro es la llave: si aquí no dice «activo», o queda algo de su lista sin comprobar, se publica apagado y la app no lo usa.
 
-Los que ya estaban activos antes de esta política (tiempos reales entre paradas, corrección de segundos por franja, orden de paradas aprendido) siguen encendidos, con la evidencia que tenían.
+Los que ya estaban activos antes de esta política (tiempos reales entre paradas, corrección de segundos por franja) siguen encendidos, con la evidencia que tenían.
 
 **Observado** = se midió en la calle · **Calculado** = una cuenta sobre lo observado · **Inferido** = se deduce algo que nadie midió.
 
@@ -42,19 +42,18 @@ Segundos que se suman a la próxima parada y a las demás para quitar el adelant
 - **Vigilar:** Volver a medir si cambian los horarios. Se apaga junto con los tiempos por tramo.
 - **Dónde se enciende o apaga:** `HOP_SPLIT_NEXT` y `HOP_SPLIT_LATER` en `tools/hopstats.ts`
 
-### Orden de paradas aprendido (observado)
-
-Si los buses muestran, varios días, un orden distinto al oficial, la ruta se corrige sola.
-
-- **Efecto:** Paradas de cada ruta. Hoy no cambia nada: 0 correcciones.
-- **Evidencia:** 3 semanas de buses (2026-12-16): no contradicen el dato oficial en ninguna ruta, ni con umbrales flojos. Aún no se ha visto una corrección real.
-- **Aprobado:** Dueño, 2026-12-16
-- **Vigilar:** Revisar a mano la primera corrección que aparezca en `stop-fixes.json`.
-- **Dónde se enciende o apaga:** `stop-fixes.json` → `use`
-
 ## En prueba
 
 Se miden o se guardan. No cambian lo que ve el usuario.
+
+### Orden de paradas aprendido (observado)
+
+Si los buses muestran, varios días, un orden distinto al oficial, se propone corregir la ruta.
+
+- **Efecto:** Ninguno por sí solo: cada corrección espera el sí del dueño, una por una. Las aprobadas cambian las paradas de esa ruta.
+- **Evidencia:** 3 semanas de buses (2026-12-16): no contradicen el dato oficial en ninguna ruta, ni con umbrales flojos. Aún no se ha visto una corrección real.
+- **Falta:** Estuvo activo del 2026-12-16 al 2026-12-26 sin corregir nada; el dueño pidió que cada corrección espere su sí. Al aparecer una se abre un aviso en GitHub; se revisa en la calle o con la información oficial.
+- **Dónde se enciende o apaga:** `APPROVED_STOP_FIXES` en `tools/learning-registry.ts`, una línea por corrección
 
 ### Trasbordos de los usuarios (observado)
 
@@ -163,6 +162,10 @@ Cada teléfono aprendía por su cuenta cuánto tarda cada ruta.
 - **Evidencia:** 2026-11-11: dos teléfonos mostraban tiempos distintos (125 s de diferencia típica) y erraba más que el valor fijo.
 - **Nota:** Reemplazado por los tiempos entre paradas, iguales para todos.
 - **Dónde se enciende o apaga:** `TravelTimes.apply`
+
+## Correcciones de paradas aprobadas
+
+Ninguna.
 
 ## Supuestos en uso sin medir
 

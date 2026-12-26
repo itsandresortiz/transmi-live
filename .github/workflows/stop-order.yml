@@ -1,15 +1,16 @@
 name: Aprender el orden de paradas
 # Sigue la «última parada» que reporta cada bus y acumula, por ruta, los pasos de una parada a la siguiente (solo conteos) en la rama
 # stop-order. Publica ahí stop-fixes.json con las correcciones al GTFS que tengan evidencia fuerte (muchos buses, varios días); el
-# workflow «GTFS diario» las aplica al armar la red. Ver tools/stoporder.ts.
+# workflow «GTFS diario» aplica SOLO las que el dueño aprobó una por una (APPROVED_STOP_FIXES en tools/learning-registry.ts). Si hay alguna
+# esperando su sí, se abre un aviso (issue) con la etiqueta «correccion-paradas»; cuando no queda ninguna, se cierra.
 on:
-  # Encendido el 2026-11-27 (pedido del dueño). Cada corrida graba ~7 min. Solo recolecta: las correcciones no se aplican hasta poner
-  # FIXES_USE = true en tools/stoporder.ts.
+  # Encendido el 2026-11-27 (pedido del dueño). Cada corrida graba ~7 min.
   schedule:
     - cron: "23 12,17,22 * * *"   # 7:23, 12:23 y 17:23 hora de Bogotá (pico, valle, pico)
   workflow_dispatch:
 permissions:
   contents: write
+  issues: write
 concurrency:
   group: stop-order
   cancel-in-progress: false
@@ -25,4 +26,19 @@ jobs:
       - name: Grabar ~7 minutos y publicar
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PENDIENTES: pendientes.txt
         run: npx --yes tsx tools/stoporder.ts 420
+      - name: Avisar si hay correcciones esperando el sí del dueño
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -f pendientes.txt ] || exit 0
+          N=$(gh issue list --label correccion-paradas --state open --json number --jq '.[0].number // empty')
+          if [ -s pendientes.txt ]; then
+            printf 'Los buses muestran un orden de paradas distinto al oficial. **No se ha aplicado nada**: cada corrección espera la aprobación del dueño.\n\n%s\n' "$(cat pendientes.txt)" > cuerpo.md
+            if [ -n "$N" ]; then gh issue edit "$N" --body-file cuerpo.md
+            else
+              gh label create correccion-paradas --color FBCA04 --description "Correcciones de paradas que esperan aprobación" 2>/dev/null || true
+              gh issue create --label correccion-paradas --title "Correcciones de paradas por aprobar" --body-file cuerpo.md
+            fi
+          elif [ -n "$N" ]; then gh issue close "$N" --reason completed; fi

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { TransitState, TravelTimes } from "@transmi/application";
 import { buildNetwork, type NetworkDto } from "@transmi/infrastructure";
-import { BEFORE_POLICY, LEARNINGS, learningDoc, learningOn } from "../tools/learning-registry";
+import { APPROVED_STOP_FIXES, BEFORE_POLICY, LEARNINGS, stopFixApproved, stopFixKey, learningDoc, learningOn } from "../tools/learning-registry";
 
 // Que nada experimental llegue a los usuarios por accidente.
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return f === "node_modules" || f === "dist" || f === "test" ? [] : statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(f) ? [p] : []; });
@@ -20,11 +20,20 @@ describe("registro de aprendizajes", () => {
     expect(() => learningOn("no-existe")).toThrow();
   });
   it("nada nuevo es activo sin su lista de comprobaciones completa", () => {
-    expect(BEFORE_POLICY).toEqual(["tiempos-por-tramo", "correccion-por-franja", "orden-de-paradas"]);
+    expect(BEFORE_POLICY).toEqual(["tiempos-por-tramo", "correccion-por-franja"]);
     for (const l of LEARNINGS.filter((x) => x.state === "activo" && !BEFORE_POLICY.includes(x.id))) {
       expect(l.checks?.length, l.id).toBeGreaterThan(0);
       for (const c of l.checks!) expect(c.done, `${l.id}: ${c.what}`).toMatch(/^\d{4}-\d\d-\d\d · .{10,}/);
     }
+  });
+  it("orden de paradas: cada corrección espera su propio sí", () => {
+    const f = { kind: "add", route: "H15", stop: "c57", anchor: "c63", where: "after", next: "c53", why: "", evidence: { buses: 900, days: 30, share: 1 } } as const;
+    expect(stopFixApproved(f, {})).toBe(false);
+    const ok = { [stopFixKey(f)]: "Dueño, 2027-01-01 · visto en la estación" };
+    expect(stopFixApproved(f, ok)).toBe(true);
+    expect(stopFixApproved({ ...f, next: "c45" }, ok)).toBe(false);       // cambió una vecina: es otra corrección
+    expect(stopFixApproved({ ...f, route: "H20" }, ok)).toBe(false);
+    for (const [k, v] of Object.entries(APPROVED_STOP_FIXES)) expect(v, k).toMatch(/^Dueño, \d{4}-\d\d-\d\d · .{10,}/);
   });
   it("trasbordos: aunque lleguen muchos viajes en la red, la app no los usa sin `transfersOn: true`", () => {
     const stop = (id: string) => ({ id, code: "", name: id, lat: 4.7, lon: -74.1 });
