@@ -41,7 +41,7 @@ table{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:15px}th,td{
 <tr><td>Cada trasbordo de un viaje que sigues: parada donde te bajaste, parada donde subiste, segundos que caminaste y si saliste a la izquierda o a la derecha. <b>Con el mismo permiso</b></td><td>Nuestro servidor (Supabase).</td><td>Aprender cuánto se demora cada trasbordo y hacia qué lado salir.</td><td>Hasta 90 días. Sin coordenadas, sin hora y sin nada que te identifique a ti o a tu teléfono.</td></tr>
 <tr><td>Para avisarte en un viaje con la app cerrada: el código de avisos de tu teléfono, el bus en el que vas y la parada donde te bajas (solo en las versiones de la app que traen avisos desde el servidor)</td><td>Nuestro servidor (Supabase) y el servicio de avisos de Apple o de Google, que entrega el aviso.</td><td>Mandarte «Prepárate para bajar», «Bájate aquí» y actualizar la pantalla de bloqueo aunque cierres la app.</td><td>Solo mientras dura el viaje: se borra al terminar y, como máximo, a las 3 horas.</td></tr>
 <tr><td>Tu ubicación, redondeada a unos 100 m (las tiendas de apps la cuentan como «ubicación precisa»)</td><td>Photon (OpenStreetMap), solo cuando buscas una dirección.</td><td>Ordenar los resultados de la búsqueda por cercanía.</td><td>No por nosotros; ese servicio puede guardar registros técnicos con sus propias reglas.</td></tr>
-<tr><td>Lo que escribes al buscar una dirección o el punto que tocas en el mapa</td><td>Photon (OpenStreetMap).</td><td>Encontrar y nombrar el lugar.</td><td>Igual que la fila anterior.</td></tr>
+<tr><td>Lo que escribes al buscar una dirección o el punto que tocas en el mapa</td><td>Photon (OpenStreetMap) y, si es una dirección escrita, Catastro Bogotá.</td><td>Encontrar y nombrar el lugar.</td><td>Igual que la fila anterior.</td></tr>
 <tr><td>Qué zona del mapa miras</td><td>OpenFreeMap.</td><td>Dibujar el mapa.</td><td>Registros técnicos del servicio.</td></tr>
 <tr><td>Qué parada tienes de favorita (solo el widget)</td><td>El archivo público de llegadas en GitHub.</td><td>Actualizar el widget con la app cerrada.</td><td>No viaja nada que te identifique.</td></tr>
 <tr><td>Saldo y movimientos de tu TuLlave</td><td>A nadie. Se leen y se muestran en tu teléfono.</td><td>Mostrarte tu saldo.</td><td>No</td></tr>
@@ -56,7 +56,7 @@ table{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:15px}th,td{
 <ul>
 <li><b>Datos de TransMilenio</b> (posiciones de buses, rutas, horarios y avisos): a través de una función propia de TransMi LIVE y de copias públicas en GitHub.</li>
 <li><b>Mapa:</b> OpenStreetMap, servido por OpenFreeMap. Recibe las zonas del mapa que miras.</li>
-<li><b>Búsqueda de direcciones:</b> Photon (OpenStreetMap). Recibe el texto que escribes y, para ordenar los resultados, tu ubicación <b>redondeada a unos 100 metros</b>. Si eliges un punto tocando el mapa, recibe ese punto para decirte su nombre.</li>
+<li><b>Búsqueda de direcciones:</b> si escribes una dirección, el buscador de Catastro Bogotá recibe ese texto (sin tu ubicación). Además, Photon (OpenStreetMap). Recibe el texto que escribes y, para ordenar los resultados, tu ubicación <b>redondeada a unos 100 metros</b>. Si eliges un punto tocando el mapa, recibe ese punto para decirte su nombre.</li>
 <li><b>Semáforos y tráfico:</b> datos abiertos de la Secretaría Distrital de Movilidad.</li>
 <li><b>Widget del iPhone:</b> baja de internet las próximas llegadas a tu parada favorita. Para eso pide el dato de esa parada; no envía tu nombre, tu ubicación ni nada que te identifique.</li>
 </ul>

@@ -6,7 +6,8 @@ on:
     - cron: "11,41 * * * *"
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write   # solo para poder VER el borrador donde se guarda la historia (GitHub no lo muestra con permiso de lectura)
+  actions: read
   issues: write
 concurrency: { group: health, cancel-in-progress: false }
 jobs:
@@ -16,6 +17,7 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
+      APRENDIZAJE_URL: ${{ vars.APRENDIZAJE_URL }}
     steps:
       - uses: actions/checkout@v4
       - name: Revisar

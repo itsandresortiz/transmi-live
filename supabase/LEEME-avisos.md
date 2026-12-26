@@ -16,7 +16,7 @@ Nada de lo de aquí lleva llaves en el repositorio: las llaves se guardan como *
      actualiza cuando la app lleva 40 s sin dar señales.
    - Límites: un viaje solo con GPS (el bus no está en los datos) no se puede seguir desde el servidor; en Android el servidor manda los
      avisos, pero la **notificación fija** del viaje solo la corrige la app al abrirse.
-2. **Buses compartidos (opcional y anónimo).** En Más aparece «Compartir por dónde va mi bus» (apagado por defecto). Si alguien lo
+2. **Buses compartidos (opcional y anónimo).** En Más aparece «Compartir por dónde va mi bus» (**encendido por defecto** en la app desde diciembre de 2026; hoy la app solo envía trasbordos). Si alguien lo
    enciende, mientras va en un bus con el GPS confirmando, la app manda cada 20 s: ruta, recorrido, metros, hora, velocidad y el número
    del bus solo si es uno de TransMilenio. **Sin coordenadas ni identificador de persona o teléfono.** El servidor publica cada 20 s
    las posiciones de los últimos 60 s en un archivo público (`compartidos/vivo.json`) que leen la app y la web, y lo borra todo a las 24 h.

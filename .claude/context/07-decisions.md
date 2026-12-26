@@ -282,3 +282,10 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - Decisión: primer paso solo con trasbordos (segundos caminando y lado al salir), porque es lo que más falla y no tiene otra fuente. El teléfono calcula todo y envía 4 datos sin coordenadas ni hora; el servidor guarda solo el día (para borrar a los 90 días) y publica medianas; la app exige ≥5 datos y ≥75 % de acuerdo en el lado. Mismo permiso que compartir el bus (encendido por defecto, se apaga en Más) para no sumar otra pregunta.
 - Descartado: enviar el recorrido completo (más preciso pero es una trayectoria de la persona); aprender solo en el teléfono de cada uno (no sirve a quien hace el trasbordo por primera vez); permiso aparte (otra pregunta más).
 - Riesgo: datos falsos de alguien malintencionado (la mediana y los mínimos lo frenan); GPS impreciso dentro de estaciones (se ignoran puntos de >30 m de precisión).
+
+## 2026-12-26 · Dónde y qué guardar del historial de buses
+- Contexto: el dueño quiere un histórico de 6–12 meses, sin duplicar datos ni sumar infraestructura, y dio prioridad a los pasos por parada sobre los puntos GPS.
+- Decisión: guardar **viajes con sus pasos** para siempre y los puntos GPS solo 30 días (alcanzan para repetir un cálculo si se mejora la fórmula y para la fase de semáforos). Van como archivos de borradores de versión de GitHub: gratis, privados, se agregan sin reescribir.
+- Descartado: Postgres (500 MB del plan gratis se llenarían en días; no hace falta consultarlo en vivo); almacenamiento de Supabase (1 GB gratis y sus descargas cuentan en los 5 GB del mes); ramas de git (obligan a volver a subir todo y son públicas).
+- Costo/riesgo: GitHub no garantiza este uso; los archivos son `.gz` comunes y se pueden mudar a otro almacén cuando haga falta. Guardar una copia aparte de vez en cuando.
+- `hop-stats` sigue igual: cuando el historial tenga unas semanas, sus tiempos se pueden sacar de ahí y apagar ese proceso (fase 5).

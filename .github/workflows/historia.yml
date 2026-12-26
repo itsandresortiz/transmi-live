@@ -1,0 +1,50 @@
+name: Historial de buses
+# Sigue la flota sin parar y guarda la hora de paso de cada bus por cada parada, los retrasos y los avisos (tools/historia.ts).
+# Va al borrador «historia-AAAA-MM» del repositorio: solo lo ve quien puede escribir en él. No publicar ni borrar esos borradores.
+on:
+  schedule:
+    - cron: "17 * * * *"   # respaldo: normalmente cada corrida lanza la siguiente (y live-data la revisa)
+  workflow_dispatch:
+    inputs:
+      segundos:
+        description: "Cuánto grabar"
+        default: "19800"
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: historia
+  cancel-in-progress: false
+jobs:
+  grabar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Grabar (5 h 30 min por turno)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx --yes tsx tools/historia.ts grabar ${{ inputs.segundos || '19800' }}
+      - name: Relanzar para seguir sin pausa
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "${{ job.status }}" = success ] || sleep 120
+          gh workflow run historia.yml --repo "$GITHUB_REPOSITORY" --ref main || true
+  cerrar:
+    # une los archivos parciales de los días terminados; va aparte para no detener la grabación
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Cerrar los días terminados
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx --yes tsx tools/historia.ts cerrar

@@ -1,12 +1,27 @@
 # 04 · Datos y persistencia
 
-**TransMi LIVE no tiene base de datos propia** (ni tablas, ni RLS, ni migraciones, ni cuentas de usuario). La función de Supabase solo reenvía archivos de TransMilenio y **no usa la base de datos de Supabase** **(?: confirmar en el panel de Supabase que el proyecto no tiene tablas)**. Esta es la lista de dónde vive cada dato.
+TransMi LIVE guarda datos en tres sitios (no hay cuentas de usuario):
+- **Postgres de Supabase**, solo para la función `viajes` (`supabase/migrations/`): `viajes_activos` (avisos con la app cerrada; función apagada), `posiciones_compartidas` (la app no envía) y `trasbordos_observados` (90 días). Sin permisos públicos. La función `tm` no usa la base.
+- **Ramas de datos de GitHub**: solo la última versión de cada cosa.
+- **Historial de buses** (desde 2026-12-26): borradores de versión de GitHub `historia-AAAA-MM`, ver abajo.
+
+## Historial de buses (`tools/historia.ts`, workflow `historia.yml`)
+Borrador (privado: solo lo ve quien puede escribir en el repo) por mes. El «día» va de 3 a. m. a 3 a. m. de Bogotá.
+| Archivo | Qué trae | Se conserva |
+| --- | --- | --- |
+| `pasos-DIA.jsonl.gz` | 1.ª línea: `{day, from, to, quality, shapes:{clave:[paradas]}, alerts}`. Luego una línea por viaje: `{b: bus, k: "ruta\|sentido\|trazado", v: viaje, t, p:[…]}`; `p` va de a 6: parada (lugar en `shapes[k]`), s hasta la llegada, s en la zona, `gap`, `still`, retraso oficial (`decodeTrip`) | siempre |
+| `resumen-DIA.json.gz` | por recorrido y hora: cada cuánto pasa (mediana, p90), pegados, huecos, retraso (p10/50/90), segundos reales y programados; y `quality` | siempre |
+| `avisos-DIA.json.gz` | avisos de TransMilenio con primera y última vez vistos | siempre |
+| `red-DIA-huella`, `horario-DIA-huella` | rutas y horarios, solo cuando cambian | siempre |
+| `puntos-DIA.jsonl.gz` | por dónde iba cada bus (segundos y metros sobre su recorrido) | 30 días |
+| `p-…`, `t-…`, `turno.json.gz` | parciales de cada 30 min y relevo entre corridas; se borran al cerrar el día | horas |
+**Las horas son calculadas con el GPS, no oficiales**: `gap` es el error máximo y `still` lo que de verdad se vio detenido en ±30 m de la parada. Un paso con `gap` grande no sirve para medir esperas.
 
 ## Fuentes de verdad
 | Dato | Formato | Origen | Dónde se publica | Quién lo lee |
 | --- | --- | --- | --- | --- |
 | Posiciones de buses | GTFS-realtime `positions.pb` | TransMilenio | Proxy `tm` y rama `live-data` | `decodePositions` → `VehicleReport` |
-| Retrasos por viaje | `tripupdates.pb` | TransMilenio | ídem | `decodeTripUpdates` → `TripUpdate` (solo ~5 % de los buses lo trae) |
+| Retrasos por viaje | `tripupdates.pb` | TransMilenio | ídem | `decodeTripUpdates` → `TripUpdate` (~5 % en nov. 2026; 98 % fresco el 2026-12-26 a las 4 a. m., falta confirmarlo de día) |
 | Avisos de servicio | `alerts.pb` | TransMilenio | ídem | `decodeAlerts` → `ServiceAlert` |
 | Huellas del lote | `meta.json` `{pos,tu,al,at}` | `scripts/live_loop.sh` | rama `live-data` | `ProxyLiveFeed` |
 | Red (rutas, paradas, trazados) | `gtfs-lite.zip` (routes, trips, stops, shapes, stop_times del viaje representativo de cada ruta y sentido) | `scripts/slim_gtfs.py` sobre `GTFS.zip` de TransMilenio (~116 MB) | rama `live-data` (workflow `GTFS diario`, 04:30 Bogotá) | `parseGtfsLite` + `buildNetwork` (+ `applyStopPatches`) |
@@ -44,9 +59,6 @@ Las ramas de datos (`live-data`, `widget-data`, `schedule-data`, `hop-stats`, `s
 | `tm.trip.v1` | app | viaje de «Cómo llegar» que se está siguiendo (sin trazados), paso actual y atraso medido; se descarta si ya debió terminar hace 30 min |
 | `tm-data-v1` | web (Cache Storage) | última respuesta buena de cada fuente (modo sin conexión) |
 | App Group `group.com.transmilive.app`, clave `snapshot` | app → widget (UserDefaults compartido) | JSON `{at, demo, stops:[{id,name,arrivals:[{r,h,t,c}],sched:[{r,h,t,c}]}]}` (`sched` = pasadas programadas de respaldo) con lo que viene a hasta 3 paradas favoritas; solo con `WIDGET=1` |
-
-## Si algún día hubiera base de datos
-Se registraría aquí: tablas, relaciones, RLS, migraciones y funciones. Hoy no aplica.
 
 - Web, almacenamiento local: `tm.iosapp.v1` = ya se mostró (o se cerró) el anuncio de la app de iPhone.
 

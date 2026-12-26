@@ -126,7 +126,9 @@ async function learn(b: Record<string, unknown>): Promise<Response> {
   const a = str(b.a, 64), bb = str(b.b, 64), w = num(b.w), sd = num(b.s);
   const seg = w != null && Number.isInteger(w) && w >= 5 && w <= 900 ? w : null, lado = sd === 1 || sd === -1 ? sd : null;
   if (!a || !bb || a === bb || (seg == null && lado == null)) return json({ ok: false }, 400);
-  await db.from("trasbordos_observados").insert({ bajada: a, subida: bb, segundos: seg, lado });
+  // la base puede rechazar la fila (tabla que falta, permisos, disco lleno): antes se respondía «listo» igual y nadie se enteraba
+  const { error } = await db.from("trasbordos_observados").insert({ bajada: a, subida: bb, segundos: seg, lado });
+  if (error) { console.error("aprender: no se guardó el trasbordo", error.code, error.message); return json({ ok: false }, 500); }
   return new Response(null, { status: 204, headers: CORS });
 }
 
@@ -135,9 +137,12 @@ let learnedAt = 0;
 async function publishLearned(): Promise<number | null> {
   if (Date.now() - learnedAt < 3600_000) return null;
   learnedAt = Date.now();
-  const { data } = await db.from("aprendizaje_trasbordos").select("a,b,n,w,r,l").limit(50000);
+  const { data, error } = await db.from("aprendizaje_trasbordos").select("a,b,n,w,r,l").limit(50000);
+  if (error) { learnedAt = 0; console.error("aprender: no se pudo leer lo aprendido", error.code, error.message); return null; }      // no se publica una lista vacía como si fuera buena
+  // cuántos hay en total (sin detalle), para que la vigilancia sepa si están llegando
+  const { count } = await db.from("trasbordos_observados").select("id", { count: "exact", head: true });
   const items = (data ?? []).filter((x: { n: number; r: number; l: number }) => x.n >= 3 || x.r + x.l >= 3);
-  await db.storage.from("compartidos").upload("aprendizaje.json", new Blob([JSON.stringify({ at: Math.floor(Date.now() / 1000), transfers: items })], { type: "application/json" }), { upsert: true, cacheControl: "600", contentType: "application/json" });
+  await db.storage.from("compartidos").upload("aprendizaje.json", new Blob([JSON.stringify({ at: Math.floor(Date.now() / 1000), total: count ?? null, transfers: items })], { type: "application/json" }), { upsert: true, cacheControl: "600", contentType: "application/json" });
   return items.length;
 }
 

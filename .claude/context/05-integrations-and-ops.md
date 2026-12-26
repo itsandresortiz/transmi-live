@@ -20,6 +20,7 @@
 | `live-data.yml` («Datos en vivo») | cada 5 min + se re-lanza a sí mismo | Copia `positions/tripupdates/alerts` a `live-data` (`scripts/live_loop.sh`) |
 | `gtfs-daily.yml` | 04:30 Bogotá y manual | `patch_gtfs.py` (recorridos cambiados que TransMilenio publicó solo para algunos días, lista `REROUTES`) → `slim_gtfs.py` → `gtfs-lite.zip`; `build_schedule.py` → rama `schedule-data` |
 | `health.yml` («Vigilancia de datos») | :11 y :41 de cada hora | Abre/actualiza/cierra un issue `salud-datos` si los datos fallan |
+| `historia.yml` | continuo, turnos de 5 h 30 min (se relanza solo; lo revisa `live-data`) | Historial de pasos de buses, retrasos y avisos en el borrador `historia-AAAA-MM` (ver `04`). Trabajo aparte `cerrar`: une los días terminados |
 | `hop-stats.yml`, `signal-stats.yml` | cada 5 / 10 min | Graban tiempos por tramo y comportamiento cerca de semáforos |
 | `precision.yml`, `probe-semaforos.yml` | manual | Mide la precisión de los buses; prueba fuentes de semáforos |
 

@@ -61,4 +61,41 @@ for B in schedule-data hop-stats; do
   LIM=3; [ "$B" = hop-stats ] && LIM=2
   [ "$DAYS" -gt "$LIM" ] && bad "La rama $B lleva $DAYS días sin actualizarse."
 done
+
+# 5) historial de buses: un archivo parcial cada 30 min y el día anterior cerrado
+AS=$(mktemp)
+for M in "$(TZ=America/Bogota date -d '1 day ago' +%Y-%m)" "$(TZ=America/Bogota date +%Y-%m)"; do
+  ID=$(gh api "repos/$REPO/releases?per_page=100" --jq "[.[] | select(.draft and .name == \"historia-$M\")] | sort_by(.id) | .[0].id // empty" 2>/dev/null || true)
+  [ -n "$ID" ] && gh api --paginate "repos/$REPO/releases/$ID/assets?per_page=100" --jq '.[] | [.name, (.created_at | fromdateiso8601), (.label // "")] | @tsv' >> "$AS" 2>/dev/null
+done
+if [ ! -s "$AS" ]; then bad "No se encuentra el historial de buses (borrador «historia-AAAA-MM»)."
+else
+  # el parcial más reciente y, si ya se unieron, el archivo del día más reciente
+  LAST=$(grep -E '^(p|pasos)-' "$AS" | sort -t"$(printf '\t')" -k2,2n | tail -1); LT=$(echo "$LAST" | cut -f2); LL=$(echo "$LAST" | cut -f3)
+  AGE=$(( (NOW - ${LT:-0}) / 60 )); echo "historia: hace $AGE min ($LL)"
+  if [ "$SERVICE" = 1 ]; then
+    [ "$AGE" -gt 80 ] && bad "El historial de buses lleva más de una hora sin guardar nada."
+    case "$LAST" in p-*)
+      P=$(echo "$LL" | sed -n 's/.*pasos=\([0-9]*\).*/\1/p'); L=$(echo "$LL" | sed -n 's/.*lotes=\([0-9]*\).*/\1/p')
+      # media hora trae ~60–90 lotes; al relanzarse, el primer archivo puede ser corto: solo se avisa si llegaron lotes y no hubo pasos, o casi ninguno
+      { [ "${P:-0}" = 0 ] || [ "${L:-0}" -lt 3 ]; } && bad "El historial de buses se está grabando casi vacío ($LL).";;
+    esac
+  fi
+  YD=$(TZ=America/Bogota date -d '1 day ago' +%F)
+  if [ "$HOUR" -ge 12 ] && grep -q "^p-$YD" "$AS"; then bad "El historial del $YD no se ha podido cerrar (siguen sus archivos parciales)."; fi
+fi
+rm -f "$AS"
+
+# 6) procesos que fallan seguido: las tres últimas corridas terminadas en error
+for W in live-data widget-data hop-stats signal-stats stop-order gtfs-daily historia deploy-web; do
+  F=$(gh api "repos/$REPO/actions/workflows/$W.yml/runs?status=completed&per_page=10" --jq '[.workflow_runs[] | select(.conclusion != "cancelled") | .conclusion][0:3] | if length == 3 and all(. != "success") then "si" else "no" end' 2>/dev/null || true)
+  [ "$F" = si ] && bad "El proceso $W falló las tres últimas veces."
+done
+
+# 7) lo aprendido de los trasbordos se publica cada hora (función «viajes»); si se detiene, el reloj de Supabase o la función están fallando
+if [ -n "${APRENDIZAJE_URL:-}" ]; then
+  J=$(curl -fsS -m 25 --retry 2 "$APRENDIZAJE_URL?t=$NOW" 2>/dev/null || true); T=$(echo "$J" | sed -n 's/.*"at":\([0-9]*\).*/\1/p')
+  if [ -z "$T" ]; then bad "No se pudo leer lo aprendido de los trasbordos (función «viajes» de Supabase)."
+  else H=$(( (NOW - T) / 3600 )); echo "trasbordos: publicado hace ${H} h, total $(echo "$J" | sed -n 's/.*"total":\([0-9]*\).*/\1/p')"; [ "$H" -gt 5 ] && bad "Lo aprendido de los trasbordos lleva $H horas sin publicarse (función «viajes» o su reloj en Supabase)."; fi
+fi
 exit 0

@@ -143,6 +143,8 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 
 - **Tarjeta de Inicio compacta** (2026-12-26, vista en navegador, sin ver en teléfono; 1.1.3): pasar de una parada a otra con el dedo: la tarjeta debe crecer o encogerse suave, sin cortar texto (probar texto grande y Android); de noche, «Primer bus» y las rutas que siguen; parada sin buses, «Paran aquí».
 
+- **Historial de movilidad** (2026-12-26): fases 1 y 2 grabando. Falta: (a) **el dueño despliega `viajes`** (`supabase functions deploy viajes --no-verify-jwt`) para que los errores de trasbordos se vean; (b) mirar tras varios días tamaño, huecos de grabación y si la frecuencia y los pegados cuadran con la calle; (c) **fase 3**: pasos por cruce con segundos perdidos, a partir de `puntos-*` (antes de que venzan a los 30 días); (d) **fase 4**: uso anónimo de la app (servidor, versión nueva y declaraciones de las tiendas); (e) **fase 5**: ETA contra llegada real, rangos y apagar `hop-stats` si sobra; (f) consumo de Supabase: el dueño revisa Usage → Egress (el plan gratis trae 5 GB al mes).
+
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.
 - ✅ (2026-11-24, sin probar) Sin conexión: la app guarda el mapa base de Bogotá (zoom 9–14). ✅ (2026-11-27) La web guarda lo visto y Bogotá a zoom 9–12 (probado en Chrome; falta Safari de iPhone).
