@@ -131,6 +131,8 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 
 - **Paraderos al andén y búsqueda** (2026-12-23, sin ver en teléfono; llega con la red del día siguiente al `push`): en el mapa, cerca del Portal Suba, el paradero «Portal de Suba» de la Av. Calle 145 debe verse al borde de la vía, no en la mitad; buscar «portal suba» debe dar el portal y, aparte, los paraderos «Portal Suba» y «Portal de Suba». Si algún paradero queda al otro lado de la calle o dentro de un separador, decir cuál (nombre o código) y se quita de `tools/data/paraderos-anden.json`. Quedan 286 paraderos dentro de la calzada sin corregir (dudosos). Las plataformas de alimentadores de los portales salen como paradero «Portal Suba Alim Plat1» (nombre del GTFS): se podría mostrar mejor.
 
+- **TransMilenio o SITP** (2026-12-26, app sin ver en teléfono; llega en la 1.1.3): en el mapa, «TransMilenio» debe dejar solo troncales (y el cable) y «SITP» zonales, duales y alimentadores; en «Cómo llegar», «TransMilenio» solo da troncales (los duales de estación a estación) y «SITP» solo buses de la calle. Ver que las tres fichas quepan en un iPhone pequeño. Ojo: algunas rutas que la gente llama alimentadores (3-2, 3-4… de Portal Usme) vienen como zonales en el GTFS: salen «SITP · Zonal».
+
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.
 - ✅ (2026-11-24, sin probar) Sin conexión: la app guarda el mapa base de Bogotá (zoom 9–14). ✅ (2026-11-27) La web guarda lo visto y Bogotá a zoom 9–12 (probado en Chrome; falta Safari de iPhone).

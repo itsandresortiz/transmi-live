@@ -7,7 +7,7 @@ import { useRide } from "./ride";
 import { nowMode } from "./plannerStore";
 import { LIVE_DOWN_TEXT, LIVE_DOWN_TITLE, downText, liveDown } from "./liveStatus";
 import { haptic } from "./haptics";
-import { routeCodes, routeOfficialName, routeTitle, routeVariant, ALERT_EFFECT_LABEL, SYSTEMS, SYSTEM_LABEL, type Route, type SystemType, type Vehicle, ownerMessageUntil } from "@transmi/domain";
+import { routeCodes, routeOfficialName, routeTitle, routeVariant, ALERT_EFFECT_LABEL, SERVICE_GROUPS, SERVICE_GROUP_LABEL, inServiceGroup, systemFullLabel, SYSTEM_LABEL, type Route, type ServiceGroup, type SystemType, type Vehicle, ownerMessageUntil } from "@transmi/domain";
 import { useActiveMessages } from "./messages";
 import { transit } from "../composition-root";
 import estaciones from "../data/estaciones.json";
@@ -85,9 +85,10 @@ function Chips({ th }: { th: MapTheme }) {
   return (
     <div className="chips" role="group" aria-label="Filtrar por sistema">
       <button className="chip" aria-pressed={system === null} onClick={() => setSystem(null)}>Todos</button>
-      {SYSTEMS.map((s) => (
-        <button key={s} className="chip" style={{ ["--c" as string]: sysColor(th, s) }} aria-pressed={system === s} onClick={() => setSystem(system === s ? null : s)}>
-          <i />{SYSTEM_LABEL[s]}
+      {/* como se dice al viajar: TransMilenio (troncales y cable) o SITP (zonales, duales y alimentadores) */}
+      {SERVICE_GROUPS.map((s) => (
+        <button key={s} className="chip" style={{ ["--c" as string]: sysColor(th, s === "transmilenio" ? "troncal" : "zonal") }} aria-pressed={system === s} onClick={() => setSystem(system === s ? null : s)}>
+          <i />{SERVICE_GROUP_LABEL[s]}
         </button>
       ))}
     </div>
@@ -133,7 +134,7 @@ export function NoDataNote() {
 /** Segunda línea de una ruta: su tipo, los códigos con que la conoce la gente si vienen pareados (HK635 → K635 y H635) y su variante. */
 export function routeSub(r: Route): string {
   const codes = routeCodes(r);
-  return [SYSTEM_LABEL[r.system], codes.length > 1 ? codes.join(" y ") : "", routeVariant(r) ?? ""].filter(Boolean).join(" · ");
+  return [systemFullLabel(r.system), codes.length > 1 ? codes.join(" y ") : "", routeVariant(r) ?? ""].filter(Boolean).join(" · ");
 }
 
 export function RoutesView({ th, act }: Props) {
@@ -186,13 +187,13 @@ function BusRow({ v, th, act }: { v: Vehicle } & Props) {
 }
 
 /** Sin buses en la calle: se explica y se muestran las rutas que, según su horario, deberían estar funcionando o van a empezar. */
-function NoBusesNow({ th, act, system }: Props & { system: SystemType | null }) {
+function NoBusesNow({ th, act, system }: Props & { system: ServiceGroup | null }) {
   const nowMs = useNow();
   const { running, soon } = useMemo(() => {
     const run: Route[] = [], next: { r: Route; at: number }[] = [];
     const seen = new Set<string>();
     for (const r of transit.network.routes.values()) {
-      if ((system && r.system !== system) || seen.has(r.shortName)) continue;
+      if (!inServiceGroup(r.system, system) || seen.has(r.shortName)) continue;
       const st = transit.serviceEnds.routeStatus(r.id, nowMs, 0);
       if (!st) continue;
       if (st.state === "running") { run.push(r); seen.add(r.shortName); }
@@ -445,7 +446,7 @@ export function BusPopup({ v, th, onFollow, onRoute, following }: { v: Vehicle; 
     <div className="pc">
       <div className="ph">
         <span className="rb big" style={{ ["--c" as string]: color }}>{r?.shortName ?? v.routeId}</span>
-        <div><h4 title={r ? routeOfficialName(r) : undefined}>{r?.longName ? routeTitle(r) : SYSTEM_LABEL[v.system]}</h4><small>{SYSTEM_LABEL[v.system]} · <span className="plate-s">{v.plate || v.label || v.id}</span></small>{(mark?.isLast || mark?.isFirst) && <div style={{ marginTop: 6 }}><LastBadge mark={mark} long /><FirstBadge mark={mark} /></div>}</div>
+        <div><h4 title={r ? routeOfficialName(r) : undefined}>{r?.longName ? routeTitle(r) : SYSTEM_LABEL[v.system]}</h4><small>{systemFullLabel(v.system)} · <span className="plate-s">{v.plate || v.label || v.id}</span></small>{(mark?.isLast || mark?.isFirst) && <div style={{ marginTop: 6 }}><LastBadge mark={mark} long /><FirstBadge mark={mark} /></div>}</div>
       </div>
       {target && toTarget && (
         <div className="tgt">Llega {toTarget.official ? "en" : "en aprox."} <b>{etaText(toTarget.etaAt, nowSec)}</b> a <b>{stopText(transit.stopById(target))}</b>

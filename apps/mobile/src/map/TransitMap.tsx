@@ -3,7 +3,7 @@ import { Alert, StyleSheet } from "react-native";
 import * as Location from "expo-location";
 import { Camera, GeoJSONSource, Images, Layer, Map, UserLocation, type CameraRef, type MapRef } from "@maplibre/maplibre-react-native";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
-import type { SystemType } from "@transmi/domain";
+import type { ServiceGroup, SystemType } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs } from "@/clock";
 import { useTransitVersion } from "@/hooks";
@@ -42,7 +42,8 @@ const PITCH_3D = 58, BUILD_MIN_Z = 15;
 
 export interface TransitMapHandle { flyTo(lat: number, lon: number, zoom?: number): void; /** Desliza la cámara sin el «salto» de flyTo (seguir un bus). */ glideTo(lat: number, lon: number, zoom: number, ms: number): void; resetNorth(): void; fit(points: { lat: number; lon: number }[], padding?: number, bottomExtra?: number): void }
 interface Props {
-  system?: SystemType | null;
+  /** Filtro del mapa: solo TransMilenio o solo SITP. */
+  system?: ServiceGroup | null;
   /** Si se da, solo se ven los buses de esa ruta y se dibuja su trazado. */
   routeId?: string | null;
   /** Parada destacada y buses que se acercan a ella (con un aro). */
@@ -490,7 +491,7 @@ const UNDER_3D = "edificios-3d";
 const EMPTY_FC = JSON.stringify({ type: "FeatureCollection", features: [] });
 /** Los buses, aparte del resto del mapa: se recalculan muchas veces por segundo y así solo se repinta esta capa (no las estaciones, la red ni los semáforos).
  *  Los estilos de las capas se crean una sola vez: en cada tanda lo único que cambia son los datos. */
-const BusLayer = memo(function BusLayer({ view, system, routeId, routeIds = null, active, calm, highlightIds, dark, view3d = false, onBus }: { view: Viewport | null; system: SystemType | null; routeId: string | null; routeIds?: readonly string[] | null; active: boolean; calm: boolean; highlightIds: string[]; dark: boolean; view3d?: boolean; onBus?: (id: string) => void }) {
+const BusLayer = memo(function BusLayer({ view, system, routeId, routeIds = null, active, calm, highlightIds, dark, view3d = false, onBus }: { view: Viewport | null; system: ServiceGroup | null; routeId: string | null; routeIds?: readonly string[] | null; active: boolean; calm: boolean; highlightIds: string[]; dark: boolean; view3d?: boolean; onBus?: (id: string) => void }) {
   const { reduceMotion } = useAccessibility();
   const buses = useBusFeatures(view, { system, routeId, routeIds, enabled: active, everyMs: calm ? 2000 : reduceMotion ? 250 : 0, keepIds: highlightIds });
   const rideBusId = useRide((r) => r.busId);

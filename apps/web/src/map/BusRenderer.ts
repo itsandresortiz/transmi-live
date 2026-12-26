@@ -1,7 +1,7 @@
 import type { Feature, FeatureCollection, Point } from "geojson";
 import { nowMs as clockNow } from "../clock";
 import { BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, MotionEngine, separateBuses, shiftBus, busVolumes, routeHasAlert, type TransitState } from "@transmi/application";
-import { type GeoPoint, type SystemType, type WorldPoint, METERS_PER_WORLD_UNIT, distanceMeters, toGeo, toWorld, isStaleReport } from "@transmi/domain";
+import { type GeoPoint, type ServiceGroup, inServiceGroup, type WorldPoint, METERS_PER_WORLD_UNIT, distanceMeters, toGeo, toWorld, isStaleReport } from "@transmi/domain";
 import { type BusDraw, BusCanvas } from "./BusCanvas";
 import type { MapController } from "./MapController";
 import { type MapTheme, busColor, busRoof } from "./theme";
@@ -11,7 +11,7 @@ export type Motion = "predict" | "reported";
 export interface BusViewOptions {
   colorMode: ColorMode;
   motion: Motion;
-  system: SystemType | null;
+  system: ServiceGroup | null;
   routeId: string | null;
   visible: boolean;
 }
@@ -138,7 +138,7 @@ export class BusRenderer {
       this.last = 1; this.lastDots = t;
       const features: Feature<Point>[] = [];
       for (const v of this.state.fleet.values()) {
-        if (o.system && v.system !== o.system) continue;
+        if (!inServiceGroup(v.system, o.system)) continue;
         if (family && !family.has(v.routeId)) continue;      // la ruta elegida y su sentido contrario
         const w = this.step(v.id, v.world, nowMs, tau);   // vista lejana: sin adelantar (en línea recta se saldrían de la calle)
         const g = toGeo(w);
@@ -159,7 +159,7 @@ export class BusRenderer {
     const shared = this.state.sharedRides.size > 0;
     for (const v of this.state.fleet.values()) {
       if (v.world.x < x0 || v.world.x > x1 || v.world.y < y0 || v.world.y > y1) continue;
-      if (o.system && v.system !== o.system) continue;
+      if (!inServiceGroup(v.system, o.system)) continue;
       if (family && !family.has(v.routeId)) continue;      // la ruta elegida y su sentido contrario
       const w = o.motion === "predict" ? this.motion.step(v, nowSec) : this.step(v.id, v.world, nowMs, TAU_REPORTED_MS);
       if (o.motion === "predict") this.shown.set(v.id, { x: w.x, y: w.y, t: nowMs });
@@ -172,7 +172,7 @@ export class BusRenderer {
     // buses que TransMilenio no reporta pero alguien que va en ellos comparte su posición (≤60 s)
     if (shared) for (const x of this.state.sharedRides.extras(this.state, nowSec)) {
       const r = this.state.routeById(x.routeId);
-      if (!r || (o.system && r.system !== o.system) || (family && !family.has(x.routeId))) continue;
+      if (!r || !inServiceGroup(r.system, o.system) || (family && !family.has(x.routeId))) continue;
       items.push({ id: x.id, lon: x.lon, lat: x.lat, color: busColor(th, r), roof: busRoof(th, r), left: x.heading > 180, angle: x.heading, long: r.system === "troncal", label: r.shortName });
     }
     // de cerca, dos buses del mismo carril y sentido no se dibujan uno dentro del otro: el que viene alcanzando se cambia de carril y lo

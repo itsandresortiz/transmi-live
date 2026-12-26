@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Feature, FeatureCollection, Point } from "geojson";
-import { toGeo, toWorld, type SystemType, type Vehicle, isStaleReport } from "@transmi/domain";
+import { toGeo, toWorld, type ServiceGroup, inServiceGroup, type SystemType, type Vehicle, isStaleReport } from "@transmi/domain";
 import { cadenceMs, routeHasAlert, separateBuses, shiftBus } from "@transmi/application";
 import { transit } from "@/composition-root";
 import { nowSec } from "@/clock";
@@ -21,7 +21,7 @@ const hash = (id: string) => { let h = 0; for (let i = 0; i < id.length; i++) h 
 const EMPTY: FeatureCollection<Point> = { type: "FeatureCollection", features: [] };
 
 /** Buses de la pantalla como puntos para el mapa, recalculados con el motor de movimiento a la cadencia de `cadenceMs`. Solo los que se ven. */
-export function useBusFeatures(view: Viewport | null, opts: { system?: SystemType | null; routeId?: string | null; /** Solo los buses de estas rutas (las de un viaje, por ejemplo). */ routeIds?: readonly string[] | null; enabled?: boolean; everyMs?: number; /** Buses que nunca se dejan fuera de la muestra (el resaltado, el bus en el que vas). */ keepIds?: readonly string[] } = {}): FeatureCollection<Point> {
+export function useBusFeatures(view: Viewport | null, opts: { system?: ServiceGroup | null; routeId?: string | null; /** Solo los buses de estas rutas (las de un viaje, por ejemplo). */ routeIds?: readonly string[] | null; enabled?: boolean; everyMs?: number; /** Buses que nunca se dejan fuera de la muestra (el resaltado, el bus en el que vas). */ keepIds?: readonly string[] } = {}): FeatureCollection<Point> {
   const [data, setData] = useState<FeatureCollection<Point>>(EMPTY);
   const { system = null, routeId = null, routeIds = null, enabled = true, everyMs = 0 } = opts;
   const only = routeIds?.join(",") ?? "", keep = opts.keepIds?.join(",") ?? "";
@@ -41,7 +41,7 @@ export function useBusFeatures(view: Viewport | null, opts: { system?: SystemTyp
       for (const v of transit.fleet.values()) {
         if (family && !family.has(v.routeId)) continue;      // la ruta elegida y su sentido contrario (TransMilenio los publica como rutas distintas)
         if (onlySet && !onlySet.has(v.routeId)) continue;
-        if (system && v.system !== system) continue;
+        if (!inServiceGroup(v.system, system)) continue;
         if (v.position.lon < view.west - far || v.position.lon > view.east + far || v.position.lat < view.south - far || v.position.lat > view.north + far) continue;
         inView.push(v);
       }
@@ -66,14 +66,14 @@ export function useBusFeatures(view: Viewport | null, opts: { system?: SystemTyp
         features.push({ type: "Feature", id: v.id, geometry: { type: "Point", coordinates: [g.lon, g.lat] }, properties: { id: v.id, color: busColorOf(v), roof: busRoofOf(v) ?? "", sprite: busSpriteOf(v), rot: h, o: !mine && isStaleReport(v, t) ? 0.38 : 1, route: labels ? transit.routeOf(v)?.shortName ?? "" : "", al: warn.has(v.routeId) ? 1 : 0 } });
       }
       // el bus en el que vas, si no aparece en los datos de TransMilenio: se dibuja donde va tu teléfono
-      if (isVirtualRide(ride) && (!system || transit.routeById(virtualParts(ride)?.routeId ?? "")?.system === system)) {
+      if (isVirtualRide(ride) && (!system || inServiceGroup(transit.routeById(virtualParts(ride)?.routeId ?? "")?.system ?? "otro", system))) {
         const g = snappedPosition(ride, rideNow), vp = virtualParts(ride), r = vp ? transit.routeById(vp.routeId) : undefined;
         if (g && r && Number.isFinite(g.lon) && Number.isFinite(g.lat)) features.push({ type: "Feature", id: ride, geometry: { type: "Point", coordinates: [g.lon, g.lat] }, properties: { id: ride, color: busColorOf(r), roof: busRoofOf(r) ?? "", sprite: busSpriteOf(r), rot: ((g.heading % 360) + 360) % 360, o: 1, route: labels ? r.shortName : "" } });
       }
       // buses que TransMilenio no reporta pero alguien que va en ellos comparte su posición (≤60 s)
       if (shared) for (const x of transit.sharedRides.extras(transit, t)) {
         const r = transit.routeById(x.routeId);
-        if (!r || x.id === ride || (system && r.system !== system) || (family && !family.has(x.routeId)) || (onlySet && !onlySet.has(x.routeId))) continue;
+        if (!r || x.id === ride || !inServiceGroup(r.system, system) || (family && !family.has(x.routeId)) || (onlySet && !onlySet.has(x.routeId))) continue;
         if (!Number.isFinite(x.lon) || !Number.isFinite(x.lat)) continue;      // una posición rota no llega al mapa nativo
         if (x.lon < view.west - padX || x.lon > view.east + padX || x.lat < view.south - padY || x.lat > view.north + padY) continue;
         features.push({ type: "Feature", id: x.id, geometry: { type: "Point", coordinates: [x.lon, x.lat] }, properties: { id: x.id, color: busColorOf(r), roof: busRoofOf(r) ?? "", sprite: busSpriteOf(r), rot: ((x.heading % 360) + 360) % 360, o: 1, route: labels ? r.shortName : "" } });

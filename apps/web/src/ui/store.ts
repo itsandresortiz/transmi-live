@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { SystemType } from "@transmi/domain";
+import type { ServiceGroup } from "@transmi/domain";
 import { safeStorage } from "../storage";
 import type { ColorMode, Motion } from "../map/BusRenderer";
 
@@ -12,7 +12,7 @@ export interface Layers { streets: boolean; stops: boolean; network: boolean; bu
 interface UiState {
   tab: Tab;
   query: string;
-  system: SystemType | null;
+  system: ServiceGroup | null;
   limit: number;
   sheet: SheetState;
   routeId: string | null;
@@ -45,7 +45,7 @@ interface UiState {
 
   setTab(t: Tab): void;
   setQuery(q: string): void;
-  setSystem(s: SystemType | null): void;
+  setSystem(s: ServiceGroup | null): void;
   more(): void;
   setSheet(s: SheetState): void;
   setRoute(id: string | null, busId?: string | null): void;

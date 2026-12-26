@@ -272,13 +272,20 @@ describe("sin conexión", () => {
   });
 });
 
-import { ALL_MODES, TRAVEL_MODES, systemsFor } from "@transmi/application";
-describe("con qué viajar: los duales van aparte de TransMilenio", () => {
-  it("«TransMilenio» solo da troncales; los duales tienen su propio modo", () => {
-    expect(TRAVEL_MODES.find((m) => m.key === "troncal")!.systems).toEqual(["troncal", "cable"]);
-    expect(systemsFor({ ...ALL_MODES, dual: false, zonal: false, alimentador: false })).toEqual(["troncal", "cable"]);
-    expect(systemsFor({ ...ALL_MODES, zonal: false, alimentador: false })).toEqual(["troncal", "cable", "dual"]);
-    expect(systemsFor(ALL_MODES)).toBeUndefined();
+import { TRAVEL_CHOICES, systemsFor } from "@transmi/application";
+import { inServiceGroup, serviceGroupOf, systemFullLabel } from "@transmi/domain";
+describe("con qué viajar: TransMilenio o SITP, como lo dice la gente", () => {
+  it("TransMilenio = troncales y cable; SITP = zonales, duales y alimentadores", () => {
+    expect(TRAVEL_CHOICES.map((c) => c.label)).toEqual(["Todos los servicios", "Solo TransMilenio", "Solo SITP"]);
+    expect(systemsFor("transmilenio")).toEqual(["troncal", "cable"]);
+    expect(systemsFor("sitp")).toEqual(["zonal", "dual", "alimentador", "otro"]);
+    expect(systemsFor("todos")).toBeUndefined();
+    expect(serviceGroupOf("dual")).toBe("sitp");
+    expect(serviceGroupOf("cable")).toBe("transmilenio");
+    expect(inServiceGroup("alimentador", "sitp") && !inServiceGroup("troncal", "sitp") && inServiceGroup("troncal", null)).toBe(true);
+    expect(systemFullLabel("alimentador")).toBe("SITP · Alimentador");
+    expect(systemFullLabel("troncal")).toBe("TransMilenio · Troncal");
+    expect(systemFullLabel("cable")).toBe("TransMiCable");
   });
 });
 

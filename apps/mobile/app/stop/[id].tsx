@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "@/ui/Symbol";
 import { alertView, alertsFor, cableInfo, frequencyText, routeAlertViews, routeHasAlert, routesAtStop, siblingStops, upcomingAtStop, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
-import { ALERT_EFFECT_LABEL, SYSTEM_LABEL,  routeTitle, stopLabelText, type Route } from "@transmi/domain";
+import { ALERT_EFFECT_LABEL, systemFullLabel,  routeTitle, stopLabelText, type Route } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs, nowSec } from "@/clock";
 import { useNow, useTransitVersion } from "@/hooks";
@@ -297,7 +297,7 @@ function RouteAtStop({ stopId, sel, row, now, onBack, onMap }: { stopId: string;
         {route ? <RouteBadge route={route} /> : null}
         <View style={{ flex: 1 }}>
           <Text style={[type.title, { color: c.text }]} numberOfLines={2}>{shape?.headsign ? `Hacia ${shape.headsign}` : route ? routeTitle(route) : ""}</Text>
-          <Text style={[type.caption, { color: c.muted }]}>{route ? SYSTEM_LABEL[route.system] : ""} · llega a {stopText(stop)}</Text>
+          <Text style={[type.caption, { color: c.muted }]}>{route ? systemFullLabel(route.system) : ""} · llega a {stopText(stop)}</Text>
         </View>
       </View>
       {route ? <RouteAlerts routeId={route.id} max={1} /> : null}

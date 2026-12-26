@@ -1,4 +1,4 @@
-import { routeTitle, SYSTEM_LABEL } from "@transmi/domain";
+import { routeTitle, SYSTEM_LABEL, systemFullLabel } from "@transmi/domain";
 import { cableInfo } from "@transmi/application";
 import { transit } from "../composition-root";
 import type { MapTheme } from "../map/theme";
@@ -141,7 +141,7 @@ export function StopRouteView({ th, act }: { th: MapTheme; act: Actions }) {
       <button className="back" onClick={() => setStopRoute(null)}><Back /> {stopText(stop, "Parada")}</button>
       <div className="dcard">
         <span className="rb big" style={{ ["--c" as string]: color }}>{route?.shortName}</span>
-        <div><h2>{shape?.headsign ? `Hacia ${shape.headsign}` : route ? routeTitle(route) : ""}</h2><p>{route ? SYSTEM_LABEL[route.system] : ""} · llega a {stopText(stop)}</p></div>
+        <div><h2>{shape?.headsign ? `Hacia ${shape.headsign}` : route ? routeTitle(route) : ""}</h2><p>{route ? systemFullLabel(route.system) : ""} · llega a {stopText(stop)}</p></div>
       </div>
       {!row || !hero ? <RouteEmpty routeId={stopRoute.routeId} nowMs={nowSec * 1000} /> : (
         <>

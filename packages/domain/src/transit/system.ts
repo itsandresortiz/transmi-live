@@ -26,6 +26,21 @@ export const busLook = (x: { system: SystemType; yellow?: boolean }): BusLook =>
 
 export const SYSTEMS: SystemType[] = ["troncal", "dual", "alimentador", "zonal"];
 
+/** Cómo lo dice la gente al viajar: «me toca en TransMilenio» o «en SITP». TransMilenio = troncales y el cable; SITP = zonales, duales
+ *  y alimentadores (el dual, aunque entra a estaciones, se ve y se paga como un SITP). Es lo que se elige en el mapa y en «Cómo llegar»
+ *  (2026-12-26, pedido del dueño); el detalle (Dual, Alimentador…) sigue en la ficha de cada ruta y bus. */
+export type ServiceGroup = "transmilenio" | "sitp";
+export const SERVICE_GROUPS: readonly ServiceGroup[] = ["transmilenio", "sitp"];
+export const SERVICE_GROUP_LABEL: Record<ServiceGroup, string> = { transmilenio: "TransMilenio", sitp: "SITP" };
+export const serviceGroupOf = (s: SystemType): ServiceGroup => (s === "troncal" || s === "cable" ? "transmilenio" : "sitp");
+/** ¿Pasa el filtro? Sin filtro (`null`) pasa todo. */
+export const inServiceGroup = (s: SystemType, g: ServiceGroup | null | undefined): boolean => !g || serviceGroupOf(s) === g;
+/** «SITP · Alimentador», «TransMilenio · Troncal», «TransMiCable»: para la ficha de una ruta o un bus. */
+export function systemFullLabel(s: SystemType): string {
+  if (s === "cable" || s === "otro") return SYSTEM_LABEL[s];
+  return `${SERVICE_GROUP_LABEL[serviceGroupOf(s)]} · ${SYSTEM_LABEL[s]}`;
+}
+
 export interface RouteDescriptor {
   shortName: string;
   longName: string;

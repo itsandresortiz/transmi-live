@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { SymbolView, type SFSymbol } from "@/ui/Symbol";
 import { router } from "expo-router";
 import { describeStopGroup, findBuses, looksLikeBus, placeToPlan, searchRoutes, searchStopGroups, type PlanPlace } from "@transmi/application";
-import { SYSTEM_LABEL, routeCodes, routeTitle, routeVariant, stopLabelText, type Route } from "@transmi/domain";
+import { SYSTEM_LABEL, systemFullLabel, routeCodes, routeTitle, routeVariant, stopLabelText, type Route } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { useTransitVersion } from "@/hooks";
 import { useSaved } from "@/favorites";
@@ -203,7 +203,7 @@ export default function Buscar() {
           ListEmptyComponent={<Text style={[type.body, styles.empty, { color: c.muted }]}>{loading ? "Cargando rutas…" : stops.length && q.length >= 2 ? `No hay rutas con «${q}». Mira en Paradas: hay ${stops.length}.` : "No encontramos esa ruta."}</Text>}
           renderItem={({ item: r }) => {
             const codes = routeCodes(r);
-            const sub = [SYSTEM_LABEL[r.system], codes.length > 1 ? codes.join(" y ") : "", routeVariant(r) ?? ""].filter(Boolean).join(" · ");
+            const sub = [systemFullLabel(r.system), codes.length > 1 ? codes.join(" y ") : "", routeVariant(r) ?? ""].filter(Boolean).join(" · ");
             return (
               <Tap onPress={() => openRoute(r.id)} accessibilityRole="button"
                 accessibilityLabel={`Ruta ${r.shortName}, ${sub}${r.longName ? `, ${routeTitle(r)}` : ""}`} style={styles.rowWrap}>

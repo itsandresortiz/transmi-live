@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { streetsAround, withStreets } from "../walk";
-import { pushRecent, rememberable, samePlace, RECENTS_MAX, type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, alreadyThere, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode, type StreetMeters } from "@transmi/application";
+import { pushRecent, rememberable, samePlace, RECENTS_MAX, type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, alreadyThere, type TravelChoice, systemsFor, type StreetMeters } from "@transmi/application";
 import type { SystemType } from "@transmi/domain";
 import { transit } from "../composition-root";
 import { safeStorage } from "../storage";
@@ -36,8 +36,9 @@ interface PlannerState {
   when: When;
   setWhen(w: When): void;
   /** Con qué quiere viajar la persona (TransMilenio, SITP zonal, alimentador). */
-  modes: TravelModes;
-  toggleMode(k: TravelMode): void;
+  /** Con qué viajar: todo, solo TransMilenio o solo SITP. */
+  modes: TravelChoice;
+  setModes(k: TravelChoice): void;
   /** Origen elegido; `null` + `originMe` = «Mi ubicación». */
   origin: PlanPlace | null; originMe: boolean; dest: PlanPlace | null;
   editing: Field | null; text: Record<Field, string>;
@@ -67,8 +68,8 @@ interface PlannerState {
 let planSeq = 0;
 export const usePlanner = create<PlannerState>((set, get) => ({
   origin: null, originMe: true, dest: null, editing: null, text: { origin: "", dest: "" },
-  results: null, sel: 0, busy: false, here: false, typed: false, computedAt: 0, error: null, picking: null, sortBy: "mejor", recents: loadRecents(), when: { mode: "now" }, modes: ALL_MODES,
-  toggleMode: (k) => { set((c) => ({ modes: toggleMode(c.modes, k), results: null, sel: 0 })); get().plan(); },
+  results: null, sel: 0, busy: false, here: false, typed: false, computedAt: 0, error: null, picking: null, sortBy: "mejor", recents: loadRecents(), when: { mode: "now" }, modes: "todos",
+  setModes: (k) => { if (get().modes === k) return; set({ modes: k, results: null, sel: 0 }); get().plan(); },
   setWhen: (when) => { set({ when, results: null, sel: 0 }); get().plan(); },
   setSort: (sortBy) => set({ sortBy, sel: 0 }),
   clearRecents: () => { safeStorage.set(KEY, "[]"); set({ recents: [] }); },

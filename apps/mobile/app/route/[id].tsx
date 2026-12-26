@@ -5,7 +5,7 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "@/ui/Symbol";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { directionBuses, isRouteSaved, pickDirection, routeDetail, routeDirections, shapeSchedule } from "@transmi/application";
-import { SYSTEM_LABEL,  routeOfficialName, routeTitle } from "@transmi/domain";
+import { SYSTEM_LABEL, systemFullLabel, routeOfficialName, routeTitle } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs } from "@/clock";
 import { useNow, useTransitVersion } from "@/hooks";
@@ -103,7 +103,7 @@ export default function RouteScreen() {
           <RoundButton symbol={fav ? "star.fill" : "star"} label={fav ? "Quitar de favoritos" : "Guardar en favoritos"} onPress={() => toggle(id)} />
         </View>
         <Text style={[type.body, { color: c.muted }]}>
-          {SYSTEM_LABEL[route.system]} · {onStreet} {onStreet === 1 ? "bus" : "buses"} en la calle{dirs.length > 1 ? " en los dos sentidos" : ""}{avg != null && Math.abs(avg) < 7200 ? ` · ${avg > 120 ? Math.round(avg / 60) + " min tarde" : avg < -120 ? Math.round(-avg / 60) + " min antes" : "a tiempo"} en promedio` : ""}
+          {systemFullLabel(route.system)} · {onStreet} {onStreet === 1 ? "bus" : "buses"} en la calle{dirs.length > 1 ? " en los dos sentidos" : ""}{avg != null && Math.abs(avg) < 7200 ? ` · ${avg > 120 ? Math.round(avg / 60) + " min tarde" : avg < -120 ? Math.round(-avg / 60) + " min antes" : "a tiempo"} en promedio` : ""}
         </Text>
 
         {/* sentido: con dos, un selector de igual ancho (como Rutas / Paradas en el buscador); con más (variantes con otro destino), fichas que se deslizan */}

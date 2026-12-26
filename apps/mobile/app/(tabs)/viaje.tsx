@@ -10,7 +10,7 @@ import { router, useIsFocused } from "expo-router";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { SymbolView } from "@/ui/Symbol";
 import * as Haptics from "expo-haptics";
-import { TRAVEL_MODES, alertView, destinationNotices, type Itinerary, type PlanPlace, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
+import { TRAVEL_CHOICES, alertView, destinationNotices, type Itinerary, type PlanPlace, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
 import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { placeText } from "@/trip";
 import { NextBus } from "@/ui/NextBus";
@@ -158,10 +158,10 @@ export default function Viaje() {
             <WhenRow when={p.when} onChange={p.setWhen} />
             <View style={[styles.pad, { marginBottom: space[4] }]}>
               <Text style={[type.caption, { color: c.muted, marginBottom: space[2] }]}>Viajar en</Text>
-              {/* se desliza de lado (no caben las cuatro): llega a los bordes de la pantalla para que las fichas no se corten en el margen */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space[5] }} contentContainerStyle={[styles.chips, { paddingHorizontal: space[5] }]}>
-                {TRAVEL_MODES.map((m) => <Chip key={m.key} label={m.label} selected={p.modes[m.key]} dot={SYSTEM_COLOR[m.systems[0]!]} onPress={() => p.toggleMode(m.key)} />)}
-              </ScrollView>
+              {/* una sola elección, como se dice al viajar: «en TransMilenio» o «en SITP» (zonal, dual y alimentador) */}
+              <View style={styles.chips}>
+                {TRAVEL_CHOICES.map((m) => <Chip key={m.key} label={m.short} selected={p.modes === m.key} dot={m.key === "todos" ? undefined : SYSTEM_COLOR[m.key === "transmilenio" ? "troncal" : "zonal"]} onPress={() => p.setModes(m.key)} />)}
+              </View>
             </View>
             <Results />
           </>
@@ -337,7 +337,7 @@ function Results() {
   const list = sorted(p.results, p.sortBy);
   const noService = p.when.mode === "now" && nowMode() === "none";
   // si apagaste medios de transporte («Viajar en»), sin resultados se dice cuáles: suele ser la razón
-  const on = TRAVEL_MODES.filter((m) => p.modes[m.key]).map((m) => m.label), off = TRAVEL_MODES.filter((m) => !p.modes[m.key]).map((m) => m.label);
+  const only = p.modes === "todos" ? null : p.modes === "transmilenio" ? "TransMilenio" : "SITP";
   // «Salir ahora» con resultados de hace rato: los tiempos y los buses en vivo ya no valen. Se recalcula al volver a la pestaña y cada minuto.
   const focused = useIsFocused();
   useEffect(() => {
@@ -369,7 +369,7 @@ function Results() {
         <Text style={[type.headline, { color: c.text }]}>{noService ? "Ahora no hay buses en servicio" : "No encontramos una forma de llegar"}</Text>
         <Text style={[type.body, { color: c.muted, marginTop: space[1] }]}>{noService
           ? "TransMilenio no está reportando buses en este momento. Elige «Salir a las…» o «Llegar a las…» y una hora (por ejemplo, mañana 5:00 a. m.) para ver las rutas que funcionan a esa hora."
-          : off.length ? `Solo estás buscando en ${on.join(" y ")}. Toca ${off.join(", ")} arriba para incluirlos y ver más opciones.`
+          : only ? `Solo estás buscando en ${only}. Toca «Todos» arriba para ver más opciones.`
           : "Prueba moviendo el origen o el destino unos metros, o cambiando la hora."}</Text>
       </Card>
     </View>

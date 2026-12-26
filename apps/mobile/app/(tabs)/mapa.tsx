@@ -8,7 +8,7 @@ import { StatusBar } from "expo-status-bar";
 import { SymbolView } from "@/ui/Symbol";
 import { router, useIsFocused, usePathname } from "expo-router";
 import { deep3d, hav, rideAhead, upcomingAtStop } from "@transmi/application";
-import { SYSTEMS, SYSTEM_LABEL, routeTitle, type SystemType } from "@transmi/domain";
+import { SERVICE_GROUPS, SERVICE_GROUP_LABEL, routeTitle, type ServiceGroup } from "@transmi/domain";
 import { toGeo } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { motion } from "@/map/engine";
@@ -88,7 +88,7 @@ export default function Mapa() {
     }, STEP_MS);
     return () => clearInterval(t);
   }, [focused, focus.followBusId]);
-  const [system, setSystem] = useState<SystemType | null>(null);
+  const [system, setSystem] = useState<ServiceGroup | null>(null);
 
   // tu ubicación mientras el mapa está a la vista (solo con la app abierta; no se guarda)
   const [me, setMe] = useState<{ lat: number; lon: number } | null>(null);
@@ -172,7 +172,7 @@ export default function Mapa() {
       </View>
       <View pointerEvents="box-none" style={[styles.top, { top: insets.top + space[2] }]}>
         <GlassSegments value={system ?? "todos"} onChange={(k) => setSystem(k === "todos" ? null : k)}
-          items={[{ key: "todos", label: "Todos" }, ...SYSTEMS.map((x) => ({ key: x, label: SYSTEM_LABEL[x], dot: SYSTEM_COLOR[x] }))]} />
+          items={[{ key: "todos", label: "Todos" }, ...SERVICE_GROUPS.map((x) => ({ key: x, label: SERVICE_GROUP_LABEL[x], dot: SYSTEM_COLOR[x === "transmilenio" ? "troncal" : "zonal"] }))]} />
       </View>
       {panel ? (
         <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={[styles.panel, { bottom: insets.bottom + (away ? 198 : 138) }]}>

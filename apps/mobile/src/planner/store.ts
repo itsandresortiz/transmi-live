@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { streetsAround, withStreets } from "./walk";
-import { type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, alreadyThere, ALL_MODES, type TravelMode, type TravelModes, systemsFor, toggleMode, type StreetMeters } from "@transmi/application";
+import { type Itinerary, type PlanPlace, type PlanSort, planTrip, sortItineraries, alreadyThere, type TravelChoice, systemsFor, type StreetMeters } from "@transmi/application";
 import type { SystemType } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs } from "@/clock";
@@ -56,8 +56,9 @@ interface PlannerState {
   setOrigin(p: PlanPlace | null): void;
   setWhen(w: When): void;
   /** Con qué quiere viajar la persona (TransMilenio, SITP zonal, alimentador). */
-  modes: TravelModes;
-  toggleMode(k: TravelMode): void;
+  /** Con qué viajar: todo, solo TransMilenio o solo SITP. */
+  modes: TravelChoice;
+  setModes(k: TravelChoice): void;
   setSort(s: PlanSort): void;
   select(i: number): void;
   swap(): Promise<void>;
@@ -70,8 +71,8 @@ export const usePlanner = create<PlannerState>((set, get) => ({
   setSaveAs: (saveAs) => set({ saveAs }),
   setDest: (dest) => { set({ dest, results: null, sel: 0 }); void get().plan(); },
   setOrigin: (origin) => { set({ origin, results: null, sel: 0 }); void get().plan(); },
-  modes: ALL_MODES,
-  toggleMode: (k) => { set((c) => ({ modes: toggleMode(c.modes, k), results: null, sel: 0 })); void get().plan(); },
+  modes: "todos",
+  setModes: (k) => { if (get().modes === k) return; set({ modes: k, results: null, sel: 0 }); void get().plan(); },
   setWhen: (when) => { set({ when, results: null, sel: 0 }); void get().plan(); },
   setSort: (sortBy) => set({ sortBy, sel: 0 }),
   select: (sel) => set({ sel }),

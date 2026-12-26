@@ -1,4 +1,4 @@
-import { type GeoPoint, type LearnedTransfer, type Route, type RouteShape, RoadPath, type SystemType, type ServiceAlert, toWorld } from "@transmi/domain";
+import { type GeoPoint, type LearnedTransfer, type Route, type RouteShape, RoadPath, type SystemType, type ServiceGroup, type ServiceAlert, toWorld } from "@transmi/domain";
 import { hav } from "./eta";
 import type { TransitState } from "./transit-state";
 import { hopTag } from "./hop-profile";
@@ -1031,26 +1031,20 @@ function searchStopGroupsLite(state: TransitState, q: string, limit: number): Pl
 
 /* ---------- con qué viajar ---------- */
 
-/** Lo que la persona puede elegir en «Cómo llegar»: TransMilenio (troncales, de estación a estación), duales (buses de TransMilenio que
- *  también paran en paraderos de la calle, como el MC84), SITP zonal (buses azules) y alimentadores (verdes).
- *  Los duales van aparte desde el 2026-11-13: el dueño esperaba que «TransMilenio» diera solo troncales, como en la app oficial. */
-export type TravelMode = "troncal" | "dual" | "zonal" | "alimentador";
-export const TRAVEL_MODES: readonly { key: TravelMode; label: string; systems: readonly SystemType[] }[] = [
-  { key: "troncal", label: "TransMilenio", systems: ["troncal", "cable"] },      // TransMiCable es parte de TransMilenio
-  { key: "dual", label: "Dual", systems: ["dual"] },
-  { key: "zonal", label: "SITP zonal", systems: ["zonal", "otro"] },
-  { key: "alimentador", label: "Alimentador", systems: ["alimentador"] },
+/** Con qué viajar en «Cómo llegar»: todo, solo TransMilenio o solo SITP (2026-12-26, pedido del dueño: «uno dice me toca en TransMilenio o
+ *  en SITP»; antes eran cuatro interruptores: TransMilenio, Dual, SITP zonal, Alimentador).
+ *  «Solo TransMilenio» = troncales y cable; los duales valen ahí de estación a estación (ver `dualAtStations` en `planTrip`), porque dentro
+ *  de las estaciones se toman como cualquier TransMilenio. «Solo SITP» = zonales, duales y alimentadores. */
+export type TravelChoice = "todos" | ServiceGroup;
+export const TRAVEL_CHOICES: readonly { key: TravelChoice; label: string; short: string }[] = [
+  { key: "todos", label: "Todos los servicios", short: "Todos" },
+  { key: "transmilenio", label: "Solo TransMilenio", short: "TransMilenio" },
+  { key: "sitp", label: "Solo SITP", short: "SITP" },
 ];
-export type TravelModes = Record<TravelMode, boolean>;
-export const ALL_MODES: TravelModes = { troncal: true, dual: true, zonal: true, alimentador: true };
+const CHOICE_SYSTEMS: Record<ServiceGroup, SystemType[]> = { transmilenio: ["troncal", "cable"], sitp: ["zonal", "dual", "alimentador", "otro"] };
 /** Los sistemas permitidos para `planTrip`, o `undefined` si están todos (sin filtro). */
-export function systemsFor(modes: TravelModes): SystemType[] | undefined {
-  return TRAVEL_MODES.every((m) => modes[m.key]) ? undefined : TRAVEL_MODES.filter((m) => modes[m.key]).flatMap((m) => [...m.systems]);
-}
-/** Prende o apaga un modo; siempre queda al menos uno prendido. */
-export function toggleMode(modes: TravelModes, k: TravelMode): TravelModes {
-  const next = { ...modes, [k]: !modes[k] };
-  return TRAVEL_MODES.some((m) => next[m.key]) ? next : modes;
+export function systemsFor(choice: TravelChoice): SystemType[] | undefined {
+  return choice === "todos" ? undefined : CHOICE_SYSTEMS[choice];
 }
 
 

@@ -2,7 +2,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useRide } from "@/ride";
-import { SYSTEM_LABEL, routeTitle } from "@transmi/domain";
+import { SYSTEM_LABEL, routeTitle, systemFullLabel } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs } from "@/clock";
 import { useNow, useTransitVersion } from "@/hooks";
@@ -38,7 +38,7 @@ export default function BusSheet() {
         {r ? <RouteBadge route={r} /> : null}
         <View style={{ flex: 1 }}>
           <Text style={[type.title, { color: c.text, paddingRight: space[10] }]} numberOfLines={2}>{r ? routeTitle(r) : SYSTEM_LABEL[v.system]}</Text>
-          <Text style={[type.caption, { color: c.muted }]}>{SYSTEM_LABEL[v.system]} · {v.plate || v.label || v.id}</Text>
+          <Text style={[type.caption, { color: c.muted }]}>{systemFullLabel(v.system)} · {v.plate || v.label || v.id}</Text>
           {headsign ? <Text style={[type.body, { color: c.text, marginTop: 2 }]} numberOfLines={1}>Hacia {headsign}</Text> : null}
         </View>
       </View>

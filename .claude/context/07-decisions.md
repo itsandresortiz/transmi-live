@@ -239,6 +239,11 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - **Decisión**: una lista fija (`tools/data/paraderos-anden.json`, 2.390 paraderos) generada con `tools/paraderos-anden.ts` y aplicada solo al publicar la red. Cada fila guarda dónde la tenía el GTFS: si TransMilenio la mueve, deja de aplicarse sola. Se saltan los dudosos (buses en los dos sentidos, o ya a la izquierda del trazado).
 - **Descartado**: calcularlo cada día en el workflow (bajar ~17 MB de mapa base diario y más piezas que pueden fallar) o meterlo en las apps (+120 KB y solo con versión nueva). Costo: la lista envejece; volver a generarla si el GTFS cambia mucho.
 
+## 2026-12-26 · TransMilenio o SITP en el mapa y en «Cómo llegar»
+- **Contexto**: el dueño: «uno dice me toca en TransMilenio o en SITP; el dual generalmente uno dice que es un SITP». La app oficial dice «Solo TransMilenio / Solo TransMiZonal».
+- **Decisión**: `ServiceGroup` (`transmilenio` = troncal + cable; `sitp` = zonal, dual, alimentador, otro) en `packages/domain/src/transit/system.ts`. Filtro del mapa y elección de «Cómo llegar» con tres opciones (Todos / TransMilenio / SITP), una sola a la vez. Con «Solo TransMilenio» los duales valen de estación a estación (como antes con TransMilenio sin Dual). Las fichas dicen el detalle: «SITP · Dual».
+- **Descartado**: «TransMiZonal» (nombre oficial, pero nadie lo dice así, es largo y un alimentador no es zonal; además evita parecer copia de la app oficial); interruptores que se prenden y apagan (se podía quedar con todo apagado y no se entiende qué falta); quitar el color propio de cada bus (se conserva para quien quiera distinguir un alimentador).
+
 ## 2026-12-22 · Solo trasbordos, sin buses compartidos (por ahora)
 - **Contexto**: el dueño encendió el servidor `viajes` para aprender de los trasbordos, con el reloj cada hora (no cada 20 s) y sin avisos.
 - **Decisión**: la app envía solo los trasbordos (`shareLive: false`); el mismo interruptor de Más ya no habla de compartir el bus.

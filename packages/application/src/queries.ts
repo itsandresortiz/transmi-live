@@ -1,4 +1,4 @@
-import { routeTitle, type Route, type SystemType, type Vehicle, type ServiceAlert, type Stop, alertSeverity } from "@transmi/domain";
+import { routeTitle, type Route, type SystemType, type ServiceGroup, inServiceGroup, type Vehicle, type ServiceAlert, type Stop, alertSeverity } from "@transmi/domain";
 import { arrivalOrPassed, hav } from "./eta";
 import { returningBuses } from "./returning-buses";
 import { alertDedupKey, alertView } from "./alert-view";
@@ -48,13 +48,13 @@ function matchRank(r: Route, q: string): number {
  *  entre iguales, troncales antes que zonales y las de más buses primero. Busca por nombre y por destino.
  *  `mergeDirections`: TransMilenio publica cada sentido como una ruta aparte con el mismo nombre; con esto sale una sola por nombre
  *  (la del sentido con más buses), para no mostrar dos «7» iguales. */
-export function searchRoutes(state: TransitState, o: { query?: string; system?: SystemType | null; mergeDirections?: boolean } = {}): Route[] {
+export function searchRoutes(state: TransitState, o: { query?: string; system?: ServiceGroup | null; mergeDirections?: boolean } = {}): Route[] {
   const q = normalize((o.query ?? "").trim());
   const counts = vehiclesByRoute(state);
   const n = (r: Route) => counts.get(r.id) ?? 0;
   let list = state.routes()
     .filter((r) => {
-      if (o.system && r.system !== o.system) return false;
+      if (!inServiceGroup(r.system, o.system)) return false;
       if (!q) return true;
       if (textOf(r).includes(q)) return true;
       const hs = state.network.headsigns.get(r.id);
@@ -100,12 +100,12 @@ export function findBuses(state: TransitState, query: string, limit = 5): Vehicl
 /** Retraso en segundos para ordenar (los desconocidos al final). */
 const lateness = (state: TransitState, v: Vehicle) => state.delayOf(v).seconds ?? -1e9;
 
-export function listVehicles(state: TransitState, o: { query?: string; system?: SystemType | null; lateOnly?: boolean; routeId?: string } = {}): Vehicle[] {
+export function listVehicles(state: TransitState, o: { query?: string; system?: ServiceGroup | null; lateOnly?: boolean; routeId?: string } = {}): Vehicle[] {
   const q = normalize((o.query ?? "").trim());
   const out: Vehicle[] = [];
   for (const v of state.fleet.values()) {
     if (o.routeId && v.routeId !== o.routeId) continue;
-    if (o.system && v.system !== o.system) continue;
+    if (!inServiceGroup(v.system, o.system)) continue;
     if (o.lateOnly) { const d = state.delayOf(v); if (!(d.kind === "late" && d.severe)) continue; }
     if (q) {
       const r = state.routeOf(v);
