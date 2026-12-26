@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  Fleet, Vehicle, classifyRoute, delayFromSeconds, delayLabel, describeAlert, distanceMeters,
+  Fleet, Vehicle, classifyRoute, departureDelay, departureText, describeAlert, distanceMeters,
   inferSystemFromReport, motionSeconds, predictPosition, routeTitle, toGeo, toWorld, type VehicleReport,
 } from "@transmi/domain";
 
@@ -25,21 +25,19 @@ describe("geo", () => {
   });
 });
 
-describe("retraso", () => {
-  it("clasifica a tiempo, tarde y adelantado", () => {
-    expect(delayFromSeconds(30).kind).toBe("onTime");
-    expect(delayFromSeconds(5 * 60)).toMatchObject({ kind: "late", minutes: 5, severe: false });
-    expect(delayFromSeconds(12 * 60).severe).toBe(true);
-    expect(delayFromSeconds(-4 * 60)).toMatchObject({ kind: "early", minutes: 4 });
+describe("retraso de salida", () => {
+  it("clasifica a tiempo, tarde y antes", () => {
+    expect(departureDelay(30).kind).toBe("onTime");
+    expect(departureDelay(89).kind).toBe("onTime");
+    expect(departureDelay(5 * 60)).toMatchObject({ kind: "late", minutes: 5 });
+    expect(departureDelay(-4 * 60)).toMatchObject({ kind: "early", minutes: 4 });
   });
-  it("trata un dato de más de 2 horas como desconocido", () => {
-    expect(delayFromSeconds(7201).kind).toBe("unknown");
-    expect(delayFromSeconds(null).kind).toBe("unknown");
+  it("más de una hora no es creíble: no se sabe, y no se dice nada", () => {
+    expect(departureDelay(3600).kind).toBe("late");
+    for (const x of [3601, -3601, null, undefined, NaN]) { expect(departureDelay(x).kind).toBe("unknown"); expect(departureText(departureDelay(x))).toBeNull(); }
   });
-  it("redacta la etiqueta para el usuario", () => {
-    expect(delayLabel(delayFromSeconds(0))).toBe("A tiempo");
-    expect(delayLabel(delayFromSeconds(300))).toBe("5 min tarde");
-    expect(delayLabel(delayFromSeconds(-300))).toBe("5 min antes");
+  it("siempre habla de la salida, nunca de cómo va ahora", () => {
+    expect([0, 300, -300].map((x) => departureText(departureDelay(x)))).toEqual(["Salió a tiempo", "Salió 5 min tarde", "Salió 5 min antes"]);
   });
 });
 

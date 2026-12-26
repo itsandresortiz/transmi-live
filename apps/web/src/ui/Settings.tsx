@@ -47,13 +47,9 @@ export function Settings({ th }: { th: MapTheme }) {
           </div>
         )}
         <div className="grp"><h3>Color de los buses</h3>
-          {/* «por puntualidad» solo se ofrece si TransMilenio está publicando ese dato al día (en nov. 2026 no lo hace) */}
-          {(transit.hasDelays() || u.colorMode === "delay") && <Seg value={u.colorMode} set={u.setColorMode} opts={[["system", "Por sistema"], ["delay", "Por puntualidad"]]} />}
           <div className="legend">
-            {u.colorMode === "system"
-              ? [...SYSTEMS.map((s) => <span key={s} style={{ ["--c" as string]: s === "dual" ? `linear-gradient(${th.dualRoof} 50%, ${busColor(th, { system: s })} 50%)` : busColor(th, { system: s }) }}><i />{SYSTEM_LABEL[s]}</span>),
-                <span key="amarillo" style={{ ["--c" as string]: th.yellowBus }}><i />Zonal rutas C</span>]
-              : ([["ok", "A tiempo"], ["warn", "Algo tarde"], ["bad", "Muy tarde"], ["early", "Adelantado"], ["none", "Sin dato"]] as const).map(([k, l]) => <span key={k} style={{ ["--c" as string]: th.delay[k] }}><i />{l}</span>)}
+            {[...SYSTEMS.map((s) => <span key={s} style={{ ["--c" as string]: s === "dual" ? `linear-gradient(${th.dualRoof} 50%, ${busColor(th, { system: s })} 50%)` : busColor(th, { system: s }) }}><i />{SYSTEM_LABEL[s]}</span>),
+                <span key="amarillo" style={{ ["--c" as string]: th.yellowBus }}><i />Zonal rutas C</span>]}
           </div>
         </div>
         <div className="grp"><h3>Movimiento</h3>

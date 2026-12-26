@@ -48,6 +48,7 @@ export * from "./stop-passes";
 export * from "./history-check";
 export * from "./raw-log";
 export * from "./official-delay";
+export * from "./planned-time";
 export * from "./learned-copy";
 export * from "./bus-approach";
 export * from "./recents";

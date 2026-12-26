@@ -13,7 +13,7 @@ export interface LiveFeedConfig {
   waitSeconds?: number;
   /** Cada cuántos segundos como mucho se piden los retrasos de los viajes (`tripupdates`, ~7 MB; ~1,7 MB comprimido). Cambia cada
    *  ~30 s y antes se bajaba entero en cada cambio: ~150 MB por hora por persona, en datos del teléfono y del plan del intermediario.
-   *  Solo aportan la puntualidad (~5 % de los buses) y un respaldo de las llegadas: con 5 min basta. 0 = siempre (como antes). */
+   *  Solo aportan con cuánto retraso salió cada bus y un respaldo de las llegadas: con 5 min basta. 0 = siempre (como antes). */
   tripUpdatesEveryS?: number;
 }
 /** Ver `LiveFeedConfig.tripUpdatesEveryS`. */

@@ -1,22 +1,20 @@
 import { routeTitle, type Route, type SystemType, type ServiceGroup, inServiceGroup, type Vehicle, type ServiceAlert, type Stop, alertSeverity } from "@transmi/domain";
-import { arrivalOrPassed, hav } from "./eta";
+import { AT_ORIGIN_M, arrivalOrPassed, hav } from "./eta";
 import { returningBuses } from "./returning-buses";
 import { alertDedupKey, alertView } from "./alert-view";
 import type { TransitState } from "./transit-state";
 
 export const normalize = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export interface Kpis { vehicles: number; routes: number; late: number; alerts: number }
+export interface Kpis { vehicles: number; routes: number; alerts: number }
 export function kpis(state: TransitState): Kpis {
   const routes = new Set<string>();
-  let late = 0, n = 0;
+  let n = 0;
   for (const v of state.fleet.values()) {
     n++;
     if (v.routeId) routes.add(v.routeId);
-    const d = state.delayOf(v);
-    if (d.kind === "late" && d.severe) late++;
   }
-  return { vehicles: n, routes: routes.size, late, alerts: state.alerts.length };
+  return { vehicles: n, routes: routes.size, alerts: state.alerts.length };
 }
 
 export function vehiclesByRoute(state: TransitState): Map<string, number> {
@@ -97,16 +95,14 @@ export function findBuses(state: TransitState, query: string, limit = 5): Vehicl
   return hits.sort((a, b) => a.rank - b.rank || b.v.reportedAt - a.v.reportedAt).slice(0, limit).map((h) => h.v);
 }
 
-/** Retraso en segundos para ordenar (los desconocidos al final). */
-const lateness = (state: TransitState, v: Vehicle) => state.delayOf(v).seconds ?? -1e9;
-
-export function listVehicles(state: TransitState, o: { query?: string; system?: ServiceGroup | null; lateOnly?: boolean; routeId?: string } = {}): Vehicle[] {
+/** Los buses, por ruta en orden natural («2» antes que «10») y, dentro de la ruta, por placa. Antes iban primero los de más retraso oficial, pero
+ *  ese dato es el de la salida y no dice cuál va tarde ahora. */
+export function listVehicles(state: TransitState, o: { query?: string; system?: ServiceGroup | null; routeId?: string } = {}): Vehicle[] {
   const q = normalize((o.query ?? "").trim());
   const out: Vehicle[] = [];
   for (const v of state.fleet.values()) {
     if (o.routeId && v.routeId !== o.routeId) continue;
     if (!inServiceGroup(v.system, o.system)) continue;
-    if (o.lateOnly) { const d = state.delayOf(v); if (!(d.kind === "late" && d.severe)) continue; }
     if (q) {
       const r = state.routeOf(v);
       const code = busCode(o.query ?? "");
@@ -115,12 +111,16 @@ export function listVehicles(state: TransitState, o: { query?: string; system?: 
     }
     out.push(v);
   }
+  const name = (v: Vehicle) => state.routeOf(v)?.shortName ?? v.routeId;
+  const rank = new Map([...new Set(out.map(name))].sort(collator.compare).map((n, i) => [n, i]));      // comparar nombres una vez por ruta, no por bus
+  const key = new Map(out.map((v) => [v, { r: rank.get(name(v))!, p: v.plate || v.label || v.id }]));
   return out.sort((a, b) => {
     if (q) {
       const pa = normalize(a.plate ?? "").startsWith(q) ? 0 : 1, pb = normalize(b.plate ?? "").startsWith(q) ? 0 : 1;
       if (pa !== pb) return pa - pb;
     }
-    return lateness(state, b) - lateness(state, a);
+    const x = key.get(a)!, y = key.get(b)!;
+    return x.r - y.r || (x.p < y.p ? -1 : x.p > y.p ? 1 : 0);
   });
 }
 
@@ -273,17 +273,14 @@ export function searchAlerts(state: TransitState, query = ""): { alert: ServiceA
 export interface RouteDetail {
   route: Route;
   vehicles: Vehicle[];
-  averageDelaySeconds: number | null;
   alerts: { alert: ServiceAlert; index: number }[];
 }
 export function routeDetail(state: TransitState, routeId: string): RouteDetail | undefined {
   const route = state.routeById(routeId);
   if (!route) return undefined;
   const vehicles = listVehicles(state, { routeId });
-  const delays = vehicles.map((v) => state.delayOf(v).seconds).filter((d): d is number => d != null);
   return {
     route, vehicles,
-    averageDelaySeconds: delays.length ? delays.reduce((a, b) => a + b, 0) / delays.length : null,
     alerts: (state.alertsByRoute.get(routeId) ?? []).map((i) => ({ alert: state.alerts[i]!, index: i })),
   };
 }
@@ -305,8 +302,6 @@ export interface UpcomingRoute { route: Route; headsign: string; direction: stri
 
 /** Para cada ruta que pasa por la parada: los próximos buses que vienen hacia ella, con su hora estimada de llegada.
  *  Un bus «viene» si su última parada queda antes que ésta en su recorrido (si ya la pasó, no cuenta). */
-/** Qué tan cerca de la primera parada debe estar un bus para contarlo como «en la plataforma, por salir». */
-const AT_ORIGIN_M = 200;
 export function upcomingAtStop(state: TransitState, stopId: string, nowSec: number, perRoute = 3): UpcomingRoute[] {
   const out: UpcomingRoute[] = [];
   const byRoute = new Map<string, Vehicle[]>();

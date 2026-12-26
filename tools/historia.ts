@@ -23,7 +23,7 @@ import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BRIDGE_S, PASSES_ALGO, PassRecorder, RawLog, DelayLog, TransitState, checkDay, checkDelays, diffLearned, encodeTrip, joinDelays, joinTrips, mergeShapes, readParams, summarizeDay, type DelayLine, type HourSummary, type RecordedPart, type PassCounters, type TripLine } from "@transmi/application";
+import { BRIDGE_S, PASSES_ALGO, PassRecorder, RawLog, DelayLog, TransitState, checkDay, checkDelays, diffLearned, encodeTrip, joinDelays, joinTrips, mergeShapes, plannedTime, readParams, type SegmentSchedule, summarizeDay, type DelayLine, type HourSummary, type RecordedPart, type PassCounters, type TripLine } from "@transmi/application";
 import type { TripUpdate } from "@transmi/domain";
 import { buildNetwork, decodeAlerts, decodePositions, decodeTripUpdates, expandNetwork, feedTime } from "@transmi/infrastructure";
 import { MonthStore, sha256, type Asset } from "./historia-store";
@@ -184,21 +184,28 @@ async function record(seconds: number): Promise<void> {
 
 /* ---------- cierre del día ---------- */
 
-export interface Schedule { routes: Record<string, { stops: string[]; seg: number[]; scale?: Record<string, number[]> }> }
-/** Segundos programados de un tramo a una hora: lo de la ruta por el factor de esa franja (8 franjas de 3 h). */
-export function plannedTime(sc: Schedule, shapes: Head["shapes"]) {
-  const pairs = new Map<string, Map<string, number>>();
-  return (key: string, i: number, t: number): number | null => {
-    const r = key.split("|")[0]!, route = sc.routes[r], ids = shapes[key];
-    if (!route || !ids) return null;
-    let m = pairs.get(r);
-    if (!m) { m = new Map(); route.stops.forEach((id, j) => { const b = route.stops[j + 1]; if (b && route.seg[j]! > 0) m!.set(`${id}>${b}`, route.seg[j]!); }); pairs.set(r, m); }
-    const sec = m.get(`${ids[i]}>${ids[i + 1]}`), d = local(t), w = d.getUTCDay();
-    return sec ? sec * (route.scale?.[w === 0 ? "su" : w === 6 ? "sa" : "wk"]?.[Math.floor(d.getUTCHours() / 3)] || 1) : null;
-  };
+/** Versión de las cuentas del resumen: al subirla, el cierre siguiente rehace los resúmenes viejos desde `pasos` (que no se toca).
+ *  3 (2026-12-26): `planned` usaba el factor de otra franja, y no contaba los festivos ni que la madrugada es del día de servicio anterior. */
+const SUMMARY_RULES = 3;
+const hourOf = (t: number) => local(t).getUTCHours();
+async function putSummary(st: MonthStore, day: string, head: Head, trips: readonly TripLine[], sc: SegmentSchedule, label: string): Promise<void> {
+  const hours = summarizeDay(trips, hourOf, plannedTime(sc, head.shapes)), passes = trips.reduce((n, l) => n + l.p.length / 6, 0);
+  await st.put(`resumen-${day}.json.gz`, pack(JSON.stringify({ v: 2, rules: SUMMARY_RULES, day, quality: head.quality, trips: trips.length, passes, hours })), `${label} reglas=${SUMMARY_RULES}`);
+}
+/** Rehace los resúmenes calculados con reglas viejas. Solo lee `pasos`; con el horario que regía ese día, si se guardó. */
+async function redoSummaries(st: MonthStore, all: readonly Asset[], horarios: readonly { st: MonthStore; a: Asset }[], today: SegmentSchedule): Promise<void> {
+  for (const a of all.filter((x) => x.name.startsWith("resumen-") && !(x.label ?? "").split(" ").includes(`reglas=${SUMMARY_RULES}`))) {
+    const day = a.name.slice(8, 18), src = all.find((x) => x.name === `pasos-${day}.jsonl.gz`);
+    if (!src) continue;
+    const [head, ...trips] = lines(await st.get(src)) as [Head, ...TripLine[]];
+    const own = horarios.filter((x) => x.a.name.slice(8, 18) <= day).sort((x, y) => (x.a.name.slice(8, 18) < y.a.name.slice(8, 18) || (x.a.name.slice(8, 18) === y.a.name.slice(8, 18) && x.a.created_at < y.a.created_at) ? -1 : 1)).pop();
+    const old = own && (JSON.parse(gunzipSync(await own.st.get(own.a)).toString()) as { schedule: SegmentSchedule }).schedule;
+    await putSummary(st, day, head, trips, old ? { ...old, dates: { ...today.dates, ...old.dates } } : today, (a.label ?? "").replace(/ ?reglas=\S+/, ""));
+    console.log(`resumen rehecho: ${day} (reglas ${SUMMARY_RULES})`);
+  }
 }
 
-async function closeDay(st: MonthStore, day: string, all: Asset[], sc: Schedule): Promise<void> {
+async function closeDay(st: MonthStore, day: string, all: Asset[], sc: SegmentSchedule): Promise<void> {
   const parts = all.filter((a) => a.name.startsWith(`p-${day}-`)).sort((a, b) => (a.name < b.name ? -1 : 1)), tracks = all.filter((a) => a.name.startsWith(`t-${day}-`)).sort((a, b) => (a.name < b.name ? -1 : 1)), lates = all.filter((a) => a.name.startsWith(`d-${day}-`)).sort((a, b) => (a.name < b.name ? -1 : 1));
   const rows: TripLine[] = [], pieces = new Map<number, Part>(), shapes: Record<string, readonly string[]> = {}, alerts = new Map<string, SeenAlert>();
   // si el día ya se había cerrado y apareció un parcial tardío, se suma a lo que había (los pasos repetidos se descartan al unir)
@@ -253,8 +260,7 @@ async function closeDay(st: MonthStore, day: string, all: Asset[], sc: Schedule)
   if (trips2.length !== trips.length || head2.day !== day) throw new Error(`${day}: el archivo del día no quedó completo; se conservan los parciales`);
   const lateSaved = joined.lines.length ? (lines(await saved(`retrasos-${day}.jsonl.gz`)).slice(1) as DelayLine[]) : [], got = joinDelays(lateSaved).reports, told = Object.values(lateCount).reduce((a, b) => a + b, 0);
   if (got !== told - repeatedLate) throw new Error(`${day}: hay ${got} retrasos oficiales guardados y se recibieron ${told - repeatedLate}; se conservan los parciales`);
-  const hourOf = (t: number) => local(t).getUTCHours(), planned = plannedTime(sc, head2.shapes);
-  await st.put(`resumen-${day}.json.gz`, pack(JSON.stringify({ v: 2, day, quality: q, trips: trips.length, passes: n, hours: summarizeDay(trips2, hourOf, planned) })), label);
+  await putSummary(st, day, head2, trips2, sc, label);
   const summary = JSON.parse(gunzipSync(await saved(`resumen-${day}.json.gz`)).toString()) as { hours: Record<string, HourSummary> };
   const check = checkDay({ day, trips: trips2, stopsOf: head2.shapes, parts: partsOf(list), removed, hours: summary.hours, hourOf });
   // un pedazo sin sus observaciones o sus retrasos (p. ej. si la máquina se apagó entre una subida y otra) no se puede recuperar: se deja dicho
@@ -363,7 +369,8 @@ function compare(dir: string, a: string, b: string): void {
 
 async function close(): Promise<void> {
   const today = serviceDay(now()), months = [...new Set([serviceDay(now() - (POINT_DAYS + 31) * 86400), serviceDay(now() - (POINT_DAYS + 1) * 86400), serviceDay(now() - 32 * 86400), serviceDay(now() - 86400), today].map((d) => d.slice(0, 7)))].sort();
-  const scRaw = await retry(() => get(`${RAW}schedule-data/schedule.json.gz?t=${now()}`, 60_000)), sc = JSON.parse(gunzipSync(scRaw).toString()) as Schedule;
+  const scRaw = await retry(() => get(`${RAW}schedule-data/schedule.json.gz?t=${now()}`, 60_000)), ends = JSON.parse(gunzipSync(await retry(() => get(`${RAW}schedule-data/service-ends.json.gz?t=${now()}`, 60_000))).toString()) as { dates?: SegmentSchedule["dates"] };
+  const sc: SegmentSchedule = { ...(JSON.parse(gunzipSync(scRaw).toString()) as SegmentSchedule), dates: ends.dates ?? {} };
   let failed = 0;
   const known: string[] = [], stores: MonthStore[] = [];
   for (const m of months) {
@@ -380,11 +387,14 @@ async function close(): Promise<void> {
     const limit = serviceDay(now() - POINT_DAYS * 86400);
     for (const a of all) if (/^(puntos|retrasos)-/.test(a.name) && a.name.replace(/^[a-z]+-/, "").slice(0, 10) < limit) { await st.remove(a); console.log(`vencido: ${a.name}`); }
   }
+  const horarios: { st: MonthStore; a: Asset }[] = [], every = await MonthStore.all();
+  for (const s of every) for (const a of await s.list()) if (a.name.startsWith("horario-")) horarios.push({ st: s, a });
+  for (const s of every) await redoSummaries(s, await s.list(), horarios, sc).catch((e) => { failed++; console.error("NO SE REHICIERON los resúmenes:", (e as Error).message); });
   // rutas y horarios: solo si cambiaron. La huella es del contenido (no del .gz) y no cuenta los avisos propios, que cambian sin que cambie la red
   const st = (await MonthStore.open(today.slice(0, 7), true))!;
   const net = await retry(() => get(`${RAW}live-data/network2.json.gz?t=${now()}`, 60_000)), dep = await retry(() => get(`${RAW}schedule-data/departures.json.gz?t=${now()}`, 60_000));
   const netJson = JSON.parse(gunzipSync(net).toString()) as Record<string, unknown>;
-  const hNet = sha(JSON.stringify({ ...netJson, notices: null })), hSc = sha(gunzipSync(scRaw).toString() + gunzipSync(dep).toString());
+  const hNet = sha(JSON.stringify({ ...netJson, notices: null })), hSc = sha(JSON.stringify(sc) + gunzipSync(dep).toString());
   if (!known.some((n) => n.startsWith("red-") && n.includes(hNet))) await st.put(`red-${today}-${hNet}.json.gz`, Buffer.from(net));
   if (!known.some((n) => n.startsWith("horario-") && n.includes(hSc))) await st.put(`horario-${today}-${hSc}.json.gz`, pack(JSON.stringify({ schedule: sc, departures: JSON.parse(gunzipSync(dep).toString()) })));
   await learnedCopy(st, today, stores).catch((e) => console.log("copia de lo aprendido sin guardar esta vez:", (e as Error).message));

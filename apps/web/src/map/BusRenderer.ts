@@ -6,10 +6,8 @@ import { type BusDraw, BusCanvas } from "./BusCanvas";
 import type { MapController } from "./MapController";
 import { type MapTheme, busColor, busRoof } from "./theme";
 
-export type ColorMode = "system" | "delay";
 export type Motion = "predict" | "reported";
 export interface BusViewOptions {
-  colorMode: ColorMode;
   motion: Motion;
   system: ServiceGroup | null;
   routeId: string | null;
@@ -142,7 +140,7 @@ export class BusRenderer {
         if (family && !family.has(v.routeId)) continue;      // la ruta elegida y su sentido contrario
         const w = this.step(v.id, v.world, nowMs, tau);   // vista lejana: sin adelantar (en línea recta se saldrían de la calle)
         const g = toGeo(w);
-        features.push({ type: "Feature", properties: { id: v.id, o: isStaleReport(v, nowMs / 1000) ? 0.38 : 1, m: v.system === "troncal" || v.system === "dual" ? 1 : 0, color: o.colorMode === "system" ? busColor(th, v) : this.delayColor(v, th) }, geometry: { type: "Point", coordinates: [g.lon, g.lat] } });
+        features.push({ type: "Feature", properties: { id: v.id, o: isStaleReport(v, nowMs / 1000) ? 0.38 : 1, m: v.system === "troncal" || v.system === "dual" ? 1 : 0, color: busColor(th, v) }, geometry: { type: "Point", coordinates: [g.lon, g.lat] } });
       }
       this.mapc.setBuses({ type: "FeatureCollection", features });
       this.applyFollow(nowMs);
@@ -166,7 +164,7 @@ export class BusRenderer {
       // si alguien que va en este bus comparte su posición (opcional y anónimo), se dibuja donde va según esa persona
       const sh = shared ? this.state.sharedRides.positionOf(this.state, v.id, nowSec) : null;
       const g = sh ?? toGeo(w);
-      items.push({ id: v.id, lon: g.lon, lat: g.lat, color: o.colorMode === "system" ? busColor(th, v) : this.delayColor(v, th), roof: o.colorMode === "system" ? busRoof(th, v) : undefined,
+      items.push({ id: v.id, lon: g.lon, lat: g.lat, color: busColor(th, v), roof: busRoof(th, v),
         left: v.bearing != null && v.bearing > 180, angle: o.motion === "predict" ? this.motion.heading(v.id) ?? v.bearing : v.bearing, long: v.system === "troncal", label: this.state.routeOf(v)?.shortName ?? v.routeId, stale: isStaleReport(v, nowSec), last: this.state.serviceOf(v)?.isLast, alert: this.alertRoutes().has(v.routeId) });
     }
     // buses que TransMilenio no reporta pero alguien que va en ellos comparte su posición (≤60 s)
@@ -224,15 +222,5 @@ export class BusRenderer {
     for (const id of this.state.alertsByRoute.keys()) for (const f of this.state.routeFamily(id)) if (routeHasAlert(this.state, f)) set.add(f);
     this.alertCache = { alerts: this.state.alerts, set };
     return set;
-  }
-
-  private delayColor(v: Parameters<TransitState["delayOf"]>[0], th: MapTheme): string {
-    const d = this.state.delayOf(v);
-    switch (d.kind) {
-      case "onTime": return th.delay.ok;
-      case "early": return th.delay.early;
-      case "late": return d.severe ? th.delay.bad : th.delay.warn;
-      default: return th.delay.none;
-    }
   }
 }

@@ -1,13 +1,13 @@
 # TransMi LIVE
 
-Mapa en vivo de TransMilenio, duales, alimentadores y SITP en Bogotá: dónde está cada bus, qué tan puntual
-va, en cuánto llega a tu parada, avisos de servicio y calles. Pensado primero para el celular (instalable,
+Mapa en vivo de TransMilenio, duales, alimentadores y SITP en Bogotá: dónde está cada bus,
+en cuánto llega a tu parada, avisos de servicio y calles. Pensado primero para el celular (instalable,
 funciona sin internet con lo último visto) y adaptado a escritorio.
 
 **Sitio:** https://itsandresortiz.github.io/transmi-live/
 
 ## Qué puedes hacer
-- Ver todos los buses moviéndose de forma fluida, por su ruta, con el color de su sistema o de su puntualidad.
+- Ver todos los buses moviéndose de forma fluida, por su ruta, con el color de su sistema.
 - Tocar una **parada** y ver qué rutas vienen, de dónde viene el próximo bus y en cuánto llega.
 - **Seguir** un bus: el mapa lo acompaña y te dice su próxima parada.
 - Ver en qué **vagón** de la estación (o plataforma del portal) para cada ruta: en el GTFS la **letra** del nombre es el vagón (A = 1, B = 2…) y los números cambian entre sentidos; se comprobó con rutas conocidas (La Campiña: H15 vagón 3, 7 vagón 1).

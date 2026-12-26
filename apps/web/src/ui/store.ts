@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { ServiceGroup } from "@transmi/domain";
 import { safeStorage } from "../storage";
-import type { ColorMode, Motion } from "../map/BusRenderer";
+import type { Motion } from "../map/BusRenderer";
 
 export type Tab = "rutas" | "buses" | "paradas" | "avisos" | "viaje";
 export type SheetState = "peek" | "half" | "full";
@@ -32,7 +32,6 @@ interface UiState {
   targetStopId: string | null;
   settingsOpen: boolean;
   layers: Layers;
-  colorMode: ColorMode;
   motion: Motion;
   toast: { text: string; n: number } | null;
   /** Tamaño del texto de los paneles (1 = normal). */
@@ -61,7 +60,6 @@ interface UiState {
   setTargetStop(id: string | null): void;
   setSettingsOpen(v: boolean): void;
   setLayer(k: keyof Layers, v: boolean): void;
-  setColorMode(m: ColorMode): void;
   setMotion(m: Motion): void;
   setTextScale(n: number): void;
   showToast(text: string): void;
@@ -81,7 +79,7 @@ export const useUi = create<UiState>((set) => ({
   tab: savedTab, query: "", system: null, limit: PAGE, sheet: "peek", routeId: null, routeBusId: null, stopId: null, groupIds: null, stopRoute: null, direction: "0",
   openAlert: null, followId: null, followPaused: false, targetStopId: null, settingsOpen: false,
   layers: { streets: true, stops: true, network: false, buses: true, signals: true, traffic: false },
-  colorMode: "system", motion: "predict", toast: null, textScale: savedScale, highContrast: savedContrast, view3d: saved3d,
+  motion: "predict", toast: null, textScale: savedScale, highContrast: savedContrast, view3d: saved3d,
   setView3d: (view3d) => { safeStorage.set("tm.3d", view3d ? "1" : "0"); set({ view3d }); },
   setHighContrast: (highContrast) => { safeStorage.set("tm.contrast", highContrast ? "1" : "0"); if (highContrast) document.documentElement.dataset.contrast = "high"; else delete document.documentElement.dataset.contrast; set({ highContrast }); },
 
@@ -102,7 +100,6 @@ export const useUi = create<UiState>((set) => ({
   setTargetStop: (targetStopId) => set({ targetStopId }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setLayer: (k, v) => set((s) => ({ layers: { ...s.layers, [k]: v } })),
-  setColorMode: (colorMode) => set({ colorMode }),
   setMotion: (motion) => set({ motion }),
   setTextScale: (textScale) => { safeStorage.set("tm.textScale", String(textScale)); document.documentElement.style.setProperty("--ts", String(textScale)); set({ textScale }); },
   showToast: (text) => set((s) => ({ toast: { text, n: (s.toast?.n ?? 0) + 1 } })),

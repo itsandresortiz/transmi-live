@@ -8,7 +8,7 @@ import { Close } from "./icons";
 import { nowMs } from "../clock";
 import { stopText } from "./stopname";
 import { useUi } from "./store";
-import { delayText, untilText } from "./format";
+import { untilText } from "./format";
 import { Marquee } from "./Marquee";
 import { useRide } from "./ride";
 
@@ -26,7 +26,7 @@ export function FollowBar({ th, onResume }: { th: MapTheme; onResume(): void }) 
   if (live) last.current = live;
   const v = live ?? last.current;
   if (!v) return null;
-  const r = transit.routeOf(v), d = transit.delayOf(v), ns = transit.nextStopOf(v, nowMs());
+  const r = transit.routeOf(v), ns = transit.nextStopOf(v, nowMs());
   const silent = !live || nowSec - v.reportedAt > STALE_SECONDS;
   return (
     <div className="followbar glass" role="status" aria-live="polite">
@@ -35,8 +35,8 @@ export function FollowBar({ th, onResume }: { th: MapTheme; onResume(): void }) 
         <b><Marquee>{r?.longName ? routeTitle(r) : SYSTEM_LABEL[v.system]}</Marquee></b>
         <span><Marquee>
           {silent ? "Este bus dejó de reportar. Puede haber terminado su recorrido."
-            : ns?.stop ? `${delayText(d)} · próxima: ${stopText(ns.stop)}${ns.arrivalAt ? ` ${untilText(ns.arrivalAt, nowSec)}` : ""}`
-            : `${delayText(d)} · siguiéndolo`}
+            : ns?.stop ? `Próxima: ${stopText(ns.stop)}${ns.arrivalAt ? ` ${untilText(ns.arrivalAt, nowSec)}` : ""}`
+            : "Siguiéndolo en el mapa"}
         </Marquee></span>
         <em>{systemFullLabel(v.system)} · {v.plate || v.label || v.id}{transit.serviceOf(v)?.isLast ? " · " : ""}{transit.serviceOf(v)?.isLast && <b className="lasttxt">Último servicio</b>}</em>
       </div>

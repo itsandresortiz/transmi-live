@@ -7,7 +7,7 @@ import { useRide } from "./ride";
 import { nowMode } from "./plannerStore";
 import { LIVE_DOWN_TEXT, LIVE_DOWN_TITLE, downText, liveDown } from "./liveStatus";
 import { haptic } from "./haptics";
-import { routeCodes, routeOfficialName, routeTitle, routeVariant, ALERT_EFFECT_LABEL, SERVICE_GROUPS, SERVICE_GROUP_LABEL, inServiceGroup, systemFullLabel, SYSTEM_LABEL, type Route, type ServiceGroup, type SystemType, type Vehicle, ownerMessageUntil } from "@transmi/domain";
+import { departureText, routeCodes, routeOfficialName, routeTitle, routeVariant, ALERT_EFFECT_LABEL, SERVICE_GROUPS, SERVICE_GROUP_LABEL, inServiceGroup, systemFullLabel, SYSTEM_LABEL, type Route, type ServiceGroup, type SystemType, type Vehicle, ownerMessageUntil } from "@transmi/domain";
 import { useActiveMessages } from "./messages";
 import { transit } from "../composition-root";
 import estaciones from "../data/estaciones.json";
@@ -22,7 +22,7 @@ import { useLocation } from "./location";
 import { alertView, routeAlertViews, serviceDay, alertsFor, connectionStatus, nearestStops, routeIdsAtStops } from "@transmi/application";
 import { useState } from "react";
 import { useUi } from "./store";
-import { agoShort, delayClass, delayText, etaText, stopsAwayText, untilText } from "./format";
+import { agoShort, etaText, stopsAwayText, untilText } from "./format";
 import { useEffect, useRef } from "react";
 import { useNow, useTransitVersion } from "./hooks";
 import { routeBadgeColor, type MapTheme } from "../map/theme";
@@ -100,7 +100,7 @@ function More({ shown, total }: { shown: number; total: number }) {
   return total > shown ? <button className="more" onClick={more}>Ver más ({total - shown})</button> : null;
 }
 
-/** Cifras generales del servicio (buses, rutas activas, retrasos y avisos). Viven en Ajustes: son más de información que de uso diario. */
+/** Cifras generales del servicio (buses, rutas activas y avisos). Viven en Ajustes: son más de información que de uso diario. */
 export function ServiceStats() {
   useTransitVersion();
   const k = kpis(transit);
@@ -110,7 +110,6 @@ export function ServiceStats() {
     <div className="stats">
       <div className="stat"><b>{k.vehicles.toLocaleString("es-CO")}</b><span>Buses en vivo</span></div>
       <div className="stat"><b>{k.routes}</b><span>Rutas activas</span></div>
-      {transit.hasDelays() && <div className="stat late"><b>{k.late}</b><span>Muy tarde</span></div>}
       <button className="stat" onClick={go(() => setTab("avisos"))}><b>{k.alerts}</b><span>Avisos</span></button>
     </div>
   );
@@ -176,12 +175,11 @@ export function RoutesView({ th, act }: Props) {
 }
 
 function BusRow({ v, th, act }: { v: Vehicle } & Props) {
-  const r = transit.routeOf(v), d = transit.delayOf(v);
+  const r = transit.routeOf(v);
   return (
     <button className="row" onClick={() => act.focusBus(v.id)}>
       <span className="rb sm" style={{ ["--c" as string]: routeBadgeColor(th, r, v.system) }}>{r?.shortName ?? v.routeId}</span>
       <span className="rm"><span className="rt">{v.plate || v.label || v.id}</span><span className="rs">{r?.longName ? routeTitle(r) : SYSTEM_LABEL[v.system]}</span></span>
-      {d.kind !== "unknown" && <span className={`pill ${delayClass(d)}`}>{delayText(d)}</span>}
     </button>
   );
 }
@@ -382,7 +380,6 @@ export function RouteDetailView({ id, th, act }: { id: string } & Props) {
   if (!d) return <Empty title="Ruta no encontrada" text="Ya no aparece en el servicio." />;
   const route: Route = d.route;
   const color = routeBadgeColor(th, route);
-  const avg = d.averageDelaySeconds;
   return (
     <>
       <button className="back" onClick={() => setRoute(null)}><Back /> {bus ? "Atrás" : "Rutas"}</button>
@@ -390,7 +387,7 @@ export function RouteDetailView({ id, th, act }: { id: string } & Props) {
         <span className="rb big" style={{ ["--c" as string]: color }}>{route.shortName}</span>
         <div style={{ flex: 1, minWidth: 0 }}><h2>{curDir?.toward ? curDir.label : route.longName ? routeTitle(route) : SYSTEM_LABEL[route.system]}</h2>
           {route.longName && <p className="official">Nombre oficial: {routeOfficialName(route)}</p>}
-          <p>{routeSub(route)}{bus ? ` · bus ${bus.plate || bus.label || bus.id}` : ` · ${vehicles.length} ${vehicles.length === 1 ? "bus" : "buses"}${dirs.length > 1 ? " en los dos sentidos" : ""}`}{!bus && avg != null && Math.abs(avg) < 7200 ? ` · ${avg > 120 ? Math.round(avg / 60) + " min tarde" : avg < -120 ? Math.round(-avg / 60) + " min antes" : "a tiempo"} en promedio` : ""}</p></div>
+          <p>{routeSub(route)}{bus ? ` · bus ${bus.plate || bus.label || bus.id}` : ` · ${vehicles.length} ${vehicles.length === 1 ? "bus" : "buses"}${dirs.length > 1 ? " en los dos sentidos" : ""}`}</p></div>
         <ShareButton target={{ kind: "ruta", id, direction: cur?.direction }} title={`Ruta ${route.shortName}`} />
         <StarButton kind="route" id={id} />
       </div>
@@ -437,7 +434,7 @@ export function RouteDetailView({ id, th, act }: { id: string } & Props) {
 export function BusPopup({ v, th, onFollow, onRoute, following }: { v: Vehicle; th: MapTheme; onFollow(): void; onRoute(): void; following: boolean }) {
   const nowSec = useNow() / 1000;
   useTransitVersion();
-  const r = transit.routeOf(v), d = transit.delayOf(v), ns = transit.nextStopOf(v, nowMs());
+  const r = transit.routeOf(v), left = departureText(transit.departureOf(v)), ns = transit.nextStopOf(v, nowMs());
   const color = routeBadgeColor(th, r, v.system);
   const target = useUi((u) => u.targetStopId);
   const mark = transit.serviceOf(v);
@@ -455,10 +452,11 @@ export function BusPopup({ v, th, onFollow, onRoute, following }: { v: Vehicle; 
       <dl>
         <dt>Próxima parada</dt><dd>{stopText(ns?.stop, "—")}</dd>
         <dt>Llega</dt><dd>{untilText(ns?.arrivalAt, nowSec)}</dd>
-        {d.kind !== "unknown" && <><dt>Puntualidad</dt><dd><span className={`pill ${delayClass(d)}`}>{delayText(d)}</span></dd></>}
         {(mark?.isLast || mark?.isFirst) && <><dt>Salida programada</dt><dd>{clockOfDay(mark.startSeconds)}</dd></>}
         <dt>Último reporte</dt><dd>hace {Math.max(0, Math.round(nowSec - v.reportedAt))} s</dd>
       </dl>
+      {/* con cuánto retraso salió: un detalle, no cómo va ahora (ver domain/transit/delay.ts) */}
+      {left && <p className="hint">{left}</p>}
       <div className="acts"><button className="btn primary" onClick={onFollow}>{following ? "Dejar de seguir" : "Seguir"}</button><button className="btn" onClick={onRoute}>Ver ruta</button></div>
     </div>
   );

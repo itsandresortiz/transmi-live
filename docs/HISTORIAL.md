@@ -53,7 +53,7 @@ quitaron al unir), `shapes` (clave de recorrido → códigos de sus paradas, en 
 | 3 | estancia | segundos en la zona de la parada (±30 m), o `null` en la última parada |
 | 4 | margen | segundos entre los dos reportes usados: el error máximo |
 | 5 | quieto | segundos que de verdad se le vio detenido allí |
-| 6 | retraso oficial | segundos (negativo = adelantado), o `null` |
+| 6 | retraso oficial (el de la **salida**, no el del momento) | segundos (negativo = adelantado), o `null` |
 
 La referencia del primer paso es `t`; la de cada paso siguiente, la salida del anterior (o su llegada, si no hay salida). Leerlo en Python:
 
@@ -77,7 +77,8 @@ def leer(archivo):
 ## Los demás
 - **`resumen`**: `hours["ruta|sentido|trazado|hora"]` con `n` pasos, `buses`, `every`/`every90` (cada cuánto pasa: mediana y peor 10 %, s),
   `intervals`, `bunched` (buses pegados), `holes` (esperas de más del doble de lo normal), `late` (retraso oficial: mejor 10 %, mediana y peor 10 %),
-  `lateN`, y `real`/`planned` (segundos reales y programados de los mismos tramos).
+  `lateN`, y `real`/`planned` (segundos reales y programados de los mismos tramos). `rules` es la versión de estas cuentas
+  (`reglas=` en la etiqueta): si cambia, el cierre siguiente rehace los resúmenes viejos desde `pasos`, sin tocarlo. 3 = franjas del propio horario, festivos y madrugada.
 - **`calidad`**: `verdict`, `reasons`, `buses`, `passes`, `journeys` (`full` ≥ 90 % de sus paradas, `half` ≥ 50 %, `short`), `busesFull` (%),
   `duplicates`, `overlaps` (un bus en dos viajes a la vez), `inconsistent`, `both`/`noArrival`/`noDeparture`, `gap` (margen), `delay` (%),
   `hours` (lo mismo hora a hora), `holes`, `missing` (s), `lost`, `summaryOff` y `bytes` por archivo.

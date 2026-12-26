@@ -9,7 +9,7 @@ import { SYSTEM_LABEL, systemFullLabel, routeOfficialName, routeTitle } from "@t
 import { transit } from "@/composition-root";
 import { nowMs } from "@/clock";
 import { useNow, useTransitVersion } from "@/hooks";
-import { delayClass, delayText, etaText } from "@/format";
+import { etaText } from "@/format";
 import { clockOfDay } from "@/lastService";
 import { stopText } from "@/stopname";
 import { useSaved } from "@/favorites";
@@ -73,7 +73,6 @@ export default function RouteScreen() {
   const sched = transit.serviceEnds.scheduleOf(rid, nowMs());
   const day = transit.serviceEnds.dayAt(nowMs());
   const gap = transit.departures.size ? transit.departures.headwayAt(rid, day.type, day.secs) : null;
-  const avg = d.averageDelaySeconds;
   const mapH = Math.min(320, Math.round(height * 0.36));
   const heading = (i: number) => buses.filter((b) => cur?.stopIds[b.k + 1] === cur?.stopIds[i]);
   const showAll = () => { useMapFocus.getState().set({ stopId: null, routeId: rid, busIds: [], followBusId: null }); router.dismissAll(); router.navigate("/mapa"); };
@@ -103,7 +102,7 @@ export default function RouteScreen() {
           <RoundButton symbol={fav ? "star.fill" : "star"} label={fav ? "Quitar de favoritos" : "Guardar en favoritos"} onPress={() => toggle(id)} />
         </View>
         <Text style={[type.body, { color: c.muted }]}>
-          {systemFullLabel(route.system)} · {onStreet} {onStreet === 1 ? "bus" : "buses"} en la calle{dirs.length > 1 ? " en los dos sentidos" : ""}{avg != null && Math.abs(avg) < 7200 ? ` · ${avg > 120 ? Math.round(avg / 60) + " min tarde" : avg < -120 ? Math.round(-avg / 60) + " min antes" : "a tiempo"} en promedio` : ""}
+          {systemFullLabel(route.system)} · {onStreet} {onStreet === 1 ? "bus" : "buses"} en la calle{dirs.length > 1 ? " en los dos sentidos" : ""}
         </Text>
 
         {/* sentido: con dos, un selector de igual ancho (como Rutas / Paradas en el buscador); con más (variantes con otro destino), fichas que se deslizan */}
@@ -129,14 +128,13 @@ export default function RouteScreen() {
         {buses.length ? (
           <Card style={{ gap: 0, paddingVertical: space[1] }}>
             {buses.slice(0, MAX_BUSES).map((b, i) => {
-              const dl = transit.delayOf(b.vehicle), tone = delayClass(dl) === "bad" ? "#dc2626" : delayClass(dl) === "warn" ? "#d97706" : delayClass(dl) === "ok" ? "#16a34a" : c.muted;
               return (
                 <Tap key={b.vehicle.id} onPress={() => router.push({ pathname: "/bus/[id]", params: { id: b.vehicle.id } })} accessibilityRole="button" accessibilityLabel={`Bus ${b.vehicle.plate || b.vehicle.id}, próxima parada ${stopText(transit.stopById(b.nextStopId), b.nextStopId)}, ${etaText(b.at, now)}`}
                   style={[styles.busRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line }]}>
                   <SymbolView name="bus.fill" tintColor={color} size={20} />
                   <View style={{ flex: 1 }}>
                     {/* se dice a dónde es ese tiempo: sin el rótulo, «37 s» junto a un nombre no se sabe si es la parada donde está, a la que va o el destino */}
-                    <Text style={[type.caption, { color: c.muted }]}>Bus {b.vehicle.plate || b.vehicle.label || b.vehicle.id} · próxima parada{dl.kind !== "unknown" ? <Text style={{ color: tone }}> · {delayText(dl)}</Text> : null}</Text>
+                    <Text style={[type.caption, { color: c.muted }]}>Bus {b.vehicle.plate || b.vehicle.label || b.vehicle.id} · próxima parada</Text>
                     <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{stopText(transit.stopById(b.nextStopId), b.nextStopId)}</Text>
                   </View>
                   <Eta at={b.at} format={(t) => (t === "llegando" ? "llegando" : `en ${t}`)} style={[type.headline, { color: i === 0 ? c.accent : c.text }]} />

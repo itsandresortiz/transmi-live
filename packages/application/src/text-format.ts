@@ -1,4 +1,4 @@
-import { type Delay, type Stop, type StopLabel, delayLabel, stopLabelText } from "@transmi/domain";
+import { type Stop, type StopLabel, stopLabelText } from "@transmi/domain";
 import type { Leg, RideLeg, TransferPoint, WalkLeg } from "./planner";
 import type { TransitState } from "./transit-state";
 
@@ -14,8 +14,6 @@ export function ago(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
 }
-export const delayClass = (d: Delay) => (d.kind === "late" ? (d.severe ? "bad" : "warn") : d.kind === "onTime" ? "ok" : d.kind === "early" ? "early" : "");
-export const delayText = (d: Delay) => (d.kind === "unknown" ? "Sin dato" : delayLabel(d));
 export function untilText(arrivalAt: number | undefined, nowSec: number): string {
   if (arrivalAt == null) return "—";
   const s = Math.round(arrivalAt - nowSec);

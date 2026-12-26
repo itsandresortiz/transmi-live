@@ -23,7 +23,6 @@ describe("de los archivos reales al estado de la aplicación", () => {
     expect(k.vehicles).toBeGreaterThan(6000);
     expect(k.routes).toBeGreaterThan(500);
     expect(k.alerts).toBeGreaterThan(100);
-    expect(k.late).toBeGreaterThan(0);
   });
   it("reparte los buses entre los sistemas", () => {
     const by: Record<string, number> = {};

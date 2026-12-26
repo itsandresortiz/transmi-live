@@ -53,12 +53,12 @@ describe("estado del tránsito", () => {
     s.applyPositions([rep("a", "100", 1000, { tripId: "T1", lastStopId: "S9" })], 0);
     s.applyTripUpdates([{ tripId: "T1", routeId: "100", delaySeconds: 720, reportedAt: 990, nextStop: { stopId: "S9", arrivalAt: 950 } }]);
     const v = s.fleet.get("a")!;
-    expect(s.delayOf(v)).toMatchObject({ kind: "late", minutes: 12, severe: true });
+    expect(s.departureOf(v)).toMatchObject({ kind: "late", minutes: 12 });
     expect(s.nextStopOf(v, 1_000_000)?.stopId).toBe("S10");
     expect(s.nextStopOf(v, 1_000_000)?.arrivalAt).toBeGreaterThan(950);         // la hora de llegada a S9 más el tramo
     expect(upcomingAtStop(s, "S11", 1000, 3)[0]?.buses[0]?.stopsAway).toBe(2);  // S11 está 2 paradas después de la última
     expect(upcomingAtStop(s, "S8", 1000, 3)).toHaveLength(0);                   // S8 ya la pasó
-    expect(kpis(s)).toMatchObject({ vehicles: 1, routes: 1, late: 1 });
+    expect(kpis(s)).toMatchObject({ vehicles: 1, routes: 1 });
   });
   it("en un portal, el bus que espera en la plataforma para salir es el próximo (uno solo, aunque esperen varios)", () => {
     const s = new TransitState();
@@ -319,19 +319,48 @@ describe("buscar una ruta: lo que se escribió primero", () => {
   });
 });
 
-describe("puntualidad: solo si el dato es de ahora", () => {
-  it("un retraso de hace horas no se muestra como puntualidad del bus", () => {
-    const s = new TransitState();
-    s.applyPositions([rep("a", "100", 100_000, { tripId: "T1" }), rep("b", "100", 100_000, { tripId: "T2" }), rep("c", "100", 100_000, { tripId: "T3" })], 0);
+describe("retraso de salida: solo si se puede creer y el bus ya salió", () => {
+  const at = (n: number) => ({ lat: 4.65 + n * 0.01, lon: -74.07 });
+  const setup = () => {
+    const s = new TransitState(), net = new TransitNetwork();
+    net.routes.set("100", { id: "100", shortName: "B12", longName: "Calle 80", system: "troncal" });
+    for (const n of [0, 1, 2]) net.stops.set(`S${n}`, { id: `S${n}`, code: `S${n}`, name: `P${n}`, position: at(n) });
+    net.shapes.set("100", [{ routeId: "100", direction: "0", headsign: "x", points: [], stopIds: ["S0", "S1", "S2"] }]);
+    s.setNetwork(net);
+    return s;
+  };
+  it("un dato de hace horas o sin hora no se muestra", () => {
+    const s = setup(), t = 100_000;
+    s.applyPositions(["a", "b", "c"].map((id, i) => rep(id, "100", t, { tripId: `T${i + 1}`, lastStopId: "S1" })), 0);
     s.applyTripUpdates([
-      { tripId: "T1", routeId: "100", delaySeconds: 300, reportedAt: 100_000 - 120 },        // de hace 2 min: vale
-      { tripId: "T2", routeId: "100", delaySeconds: 300, reportedAt: 100_000 - 3 * 3600 },   // de hace 3 h: no vale
-      { tripId: "T3", routeId: "100", delaySeconds: 300 },                                    // sin hora: no se puede saber si es actual
+      { tripId: "T1", routeId: "100", delaySeconds: 300, reportedAt: t - 120 },
+      { tripId: "T2", routeId: "100", delaySeconds: 300, reportedAt: t - 3 * 3600 },
+      { tripId: "T3", routeId: "100", delaySeconds: 300 },
     ]);
-    expect(s.delayOf(s.fleet.get("a")!).kind).toBe("late");
-    expect(s.delayOf(s.fleet.get("b")!).kind).toBe("unknown");
-    expect(s.delayOf(s.fleet.get("c")!).kind).toBe("unknown");
-    expect(s.hasDelays()).toBe(true);
+    expect(["a", "b", "c"].map((id) => s.departureOf(s.fleet.get(id)!).kind)).toEqual(["late", "unknown", "unknown"]);
+  });
+  it("de un bus que espera en su primera parada no se dice «Salió…»", () => {
+    const s = setup(), t = 100_000;
+    s.applyPositions([rep("quieto", "100", t, { tripId: "T1", lastStopId: "S0", position: at(0) }), rep("andando", "100", t, { tripId: "T2", lastStopId: "S0", position: at(0.5) })], 0);
+    s.applyTripUpdates(["T1", "T2"].map((tripId) => ({ tripId, routeId: "100", delaySeconds: 300, reportedAt: t })));
+    expect(s.departureOf(s.fleet.get("quieto")!).kind).toBe("unknown");
+    expect(s.departureOf(s.fleet.get("andando")!).kind).toBe("late");
+  });
+  it("la hora de llegada es la misma con cualquier retraso oficial", () => {
+    const eta = (delaySeconds: number | null) => {
+      const s = setup(), t = 100_000;
+      s.applyPositions([rep("a", "100", t, { tripId: "T1", lastStopId: "S0", position: at(0.5) })], 0);
+      if (delaySeconds != null) s.applyTripUpdates([{ tripId: "T1", routeId: "100", delaySeconds, reportedAt: t, nextStop: { stopId: "S0" } }]);
+      return upcomingAtStop(s, "S2", t, 3).flatMap((x) => x.buses.map((b) => b.etaAt));
+    };
+    expect(eta(null)).toHaveLength(1);
+    for (const d of [0, 1800, -1800]) expect(eta(d)).toEqual(eta(null));
+  });
+  it("la lista de buses va por ruta y placa, no por retraso", () => {
+    const s = new TransitState();
+    s.applyPositions([rep("1", "10", 1000, { plate: "B" }), rep("2", "2", 1000, { plate: "Z", tripId: "T" }), rep("3", "2", 1000, { plate: "A" })], 0);
+    s.applyTripUpdates([{ tripId: "T", routeId: "2", delaySeconds: 3000, reportedAt: 1000 }]);
+    expect(listVehicles(s).map((v) => v.id)).toEqual(["3", "2", "1"]);
   });
 });
 

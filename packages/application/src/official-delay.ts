@@ -1,4 +1,4 @@
-import type { TripUpdate } from "@transmi/domain";
+import { DELAY_MAX_S, type TripUpdate } from "@transmi/domain";
 
 /**
  * El retraso que informa TransMilenio, tal cual llega, y las reglas para saber cuándo NO sirve para aprender (2026-12-26).
@@ -91,7 +91,7 @@ export const DELAY_RULES = 1;
  *  `viejo`: ya tenía más de 10 min cuando lo recibimos. `fijo`: lleva 10 min o más repitiéndose igual, así que no describe cómo va el bus
  *  ahora (parece el retraso con que salió). */
 export type DelayIssue = "sin_dato" | "horas" | "salto" | "viejo" | "fijo";
-export const DELAY_MAX_S = 3600, DELAY_JUMP_S = 300, DELAY_OLD_S = 600, DELAY_FIXED_S = 600;
+export const DELAY_JUMP_S = 300, DELAY_OLD_S = 600, DELAY_FIXED_S = 600;
 
 /** Dudas sobre el retraso `spans[i]`, tal como se veía a la hora `now` (por defecto, en su último reporte). No cambia el dato. */
 export function delayIssues(spans: readonly DelaySpan[], i: number, now = spans[i]!.until): DelayIssue[] {

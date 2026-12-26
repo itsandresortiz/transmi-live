@@ -136,7 +136,7 @@ export function App() {
     mc.current = m;
     const r = new BusRenderer(transit, m, () => {
       const u = uiRef.current;
-      return { colorMode: u.colorMode, motion: u.motion, system: !u.stopRoute && (u.tab === "buses" || u.tab === "rutas") ? u.system : null, routeId: u.stopRoute?.routeId ?? (u.tab === "rutas" ? u.routeId : null), visible: u.layers.buses };
+      return { motion: u.motion, system: !u.stopRoute && (u.tab === "buses" || u.tab === "rutas") ? u.system : null, routeId: u.stopRoute?.routeId ?? (u.tab === "rutas" ? u.routeId : null), visible: u.layers.buses };
     }, () => thRef.current);
     br.current = r;
     const onRotate = () => setBearing(m.bearing);
@@ -260,7 +260,7 @@ export function App() {
       } catch { uiRef.current.showToast("Todavía no hay datos de semáforos disponibles"); }
     });
   }, [ui.layers.signals]);
-  useEffect(() => { br.current?.refresh(); }, [ui.colorMode, ui.motion, ui.system, ui.tab, ui.routeId, ui.stopRoute]);
+  useEffect(() => { br.current?.refresh(); }, [ui.motion, ui.system, ui.tab, ui.routeId, ui.stopRoute]);
   // TransMiCable: cabinas simuladas según el horario oficial (no hay datos en vivo del cable); solo si el cable se ve en pantalla
   useEffect(() => {
     const cable = [...transit.network.routes.values()].find((r) => r.system === "cable");

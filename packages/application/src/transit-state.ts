@@ -2,10 +2,10 @@ import { SharedRides } from "./shared-rides";
 import { SignalWaits } from "./signal-eta";
 import { EtaHold } from "./eta-hold";
 import {
-  Fleet, type Delay, type Route, type ServiceAlert, type Stop, type SystemType, type TripUpdate, type Vehicle, type RouteShape,
-  type VehicleReport, type StopLabel, TransitNetwork, delayFromSeconds, inferSystemFromReport, isAlertActive, parseStopName, MAX_REPORT_AGE_S,
+  Fleet, type DepartureDelay, type Route, type ServiceAlert, type Stop, type SystemType, type TripUpdate, type Vehicle, type RouteShape,
+  type VehicleReport, type StopLabel, TransitNetwork, departureDelay, inferSystemFromReport, isAlertActive, parseStopName, MAX_REPORT_AGE_S,
 } from "@transmi/domain";
-import { arrivalAtIndex, displayNextIndex, shapeStops, shownArrival } from "./eta";
+import { AT_ORIGIN_M, arrivalAtIndex, displayNextIndex, hav, shapeStops, shownArrival } from "./eta";
 import { type RouteDayStatus, ServiceEnds, type ServiceMark } from "./service-ends";
 import { Departures } from "./departures";
 import { TravelTimes } from "./travel-times";
@@ -16,7 +16,7 @@ import type { FeedSource } from "./ports";
 interface SeqMemo { routeId: string; stopId: string; tripId: string | undefined; hit: { shape: RouteShape; index: number } | null }
 
 /** Estado vivo de todo lo que sabe la aplicación: flota, red, retrasos y avisos. */
-/** Antigüedad máxima (s) del dato de retraso de un viaje frente al reporte de posición de su bus para tomarlo como puntualidad. */
+/** Antigüedad máxima (s) del dato de retraso de un viaje frente al reporte de posición de su bus para mostrar con cuánto salió. */
 const DELAY_MAX_AGE_S = 600;
 
 export class TransitState {
@@ -105,17 +105,23 @@ export class TransitState {
     return this.routeCounts.counts.get(routeId) ?? 0;
   }
 
-  /** Puntualidad del bus según TransMilenio, o «sin dato». Solo vale si ese dato es de la misma época que la posición del bus:
-   *  en nov. 2026 el archivo de retrasos trae datos de hace horas (mediana 3,5 h; solo 231 de 4.079 buses, todos zonales, y más de la
-   *  mitad con retraso «0» exacto). Mostrar eso como puntualidad sería presentar un dato viejo como actual: se descarta si tiene más
-   *  de 10 minutos respecto al reporte de posición. Si TransMilenio vuelve a publicarlo al día, reaparece solo. */
-  delayOf(v: Vehicle): Delay {
+  /** Con cuánto retraso SALIÓ el bus según TransMilenio, o «sin dato». No dice cómo va ahora ni cuándo llega (ver domain/transit/delay.ts):
+   *  no usarlo para ordenar, colorear, promediar ni calcular llegadas. Sin dato si:
+   *  - es de hace más de 10 minutos frente al reporte de posición (en nov. 2026 el archivo traía datos de hace horas), o
+   *  - el bus sigue en su primera parada: aún no ha salido. */
+  departureOf(v: Vehicle): DepartureDelay {
     const tu = v.tripId ? this.tripUpdates.get(v.tripId) : undefined;
-    if (!tu || tu.reportedAt == null || v.reportedAt - tu.reportedAt > DELAY_MAX_AGE_S) return delayFromSeconds(null);
-    return delayFromSeconds(tu.delaySeconds);
+    if (tu?.delaySeconds == null || tu.reportedAt == null || v.reportedAt - tu.reportedAt > DELAY_MAX_AGE_S || !this.hasDeparted(v)) return departureDelay(null);
+    return departureDelay(tu.delaySeconds);
   }
-  /** ¿Hay puntualidad vigente de algún bus? Si no, la interfaz esconde todo lo que hable de puntualidad. */
-  hasDelays(): boolean { for (const v of this.fleet.values()) if (this.delayOf(v).kind !== "unknown") return true; return false; }
+  /** ¿Ya dejó la primera parada de su recorrido? Si no se puede ubicar en él, no se da por hecho. */
+  private hasDeparted(v: Vehicle): boolean {
+    const seq = this.sequenceForDisplay(v);
+    if (!seq) return false;
+    if (seq.index > 0) return true;
+    const first = this.stopById(seq.shape.stopIds[0]);
+    return !!first && hav(v.position, first.position) > AT_ORIGIN_M;
+  }
   /** La parada tiene al menos una ruta que se detiene en ella (hay paradas del archivo sin servicio). */
   isServed(id: string): boolean {
     if (!this.served) { this.served = new Set(); for (const shapes of this.network.shapes.values()) for (const sh of shapes) for (const sid of sh.stopIds) this.served.add(sid); }

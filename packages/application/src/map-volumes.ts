@@ -19,7 +19,7 @@ export interface BusVolumeInput {
   heading: number | null;
   /** Sin rumbo: hacia dónde se pone de lado (true = oeste). */
   left?: boolean;
-  /** Color del sistema (o de la puntualidad). */
+  /** Color del sistema. */
   color: string;
   /** Segundo color de la pintura: la parte de adelante (duales: gris adelante, rojo el resto). */
   roof?: string;

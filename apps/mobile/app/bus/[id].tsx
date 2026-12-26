@@ -2,11 +2,11 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useRide } from "@/ride";
-import { SYSTEM_LABEL, routeTitle, systemFullLabel } from "@transmi/domain";
+import { SYSTEM_LABEL, departureText, routeTitle, systemFullLabel } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs } from "@/clock";
 import { useNow, useTransitVersion } from "@/hooks";
-import { delayClass, delayText, untilText } from "@/format";
+import { untilText } from "@/format";
 import { stopText } from "@/stopname";
 import { reportProblem } from "@/report";
 import { Card, PrimaryButton, Tap } from "@/ui/kit";
@@ -15,7 +15,7 @@ import { RouteAlerts } from "@/ui/RouteAlerts";
 import { RouteBadge } from "@/ui/RouteBadge";
 import { radius, space, type, useColors } from "@/ui/theme";
 
-/** Hoja de un bus: a qué ruta pertenece, si va a tiempo y cuál es su próxima parada. */
+/** Hoja de un bus: a qué ruta pertenece, cuál es su próxima parada y en cuánto llega. */
 export default function BusSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useColors();
@@ -27,9 +27,9 @@ export default function BusSheet() {
   if (riding || id.startsWith("gps:")) return <Redirect href={{ pathname: "/ride/[id]", params: { id } }} />;
   const v = transit.fleet.get(id);
   if (!v) return <View style={[styles.screen, { flex: 1, backgroundColor: c.bg, paddingTop: space[4], paddingBottom: insets.bottom + space[6] }]}><CloseToolbar /><Text style={[type.headline, { color: c.text, marginTop: space[6] }]}>{transit.lastBatchAt == null ? "Cargando el bus…" : "Este bus dejó de reportar"}</Text><Text style={[type.body, { color: c.muted }]}>Puede haber terminado su recorrido.</Text></View>;
-  const r = transit.routeOf(v), d = transit.delayOf(v), ns = transit.nextStopOf(v, nowMs());
+  const r = transit.routeOf(v), ns = transit.nextStopOf(v, nowMs());
   const headsign = transit.sequenceForDisplay(v)?.shape.headsign;
-  const tone = delayClass(d) === "bad" ? "#dc2626" : delayClass(d) === "warn" ? "#d97706" : delayClass(d) === "ok" ? "#16a34a" : c.muted;
+  const age = Math.max(1, Math.round(now - v.reportedAt)), left = departureText(transit.departureOf(v));
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <CloseToolbar />
@@ -44,18 +44,12 @@ export default function BusSheet() {
       </View>
       <RouteAlerts routeId={v.routeId} />
       <Card>
-        {/* la puntualidad solo se muestra si TransMilenio la publica al día; si no, lo que sí se sabe: hace cuánto reportó su posición */}
-        <Text style={[type.eyebrow, { color: c.muted }]}>{d.kind === "unknown" ? "ÚLTIMO REPORTE" : "ESTADO"}</Text>
-        {d.kind === "unknown"
-          ? <Text style={[type.title, { color: c.text }]}>{now - v.reportedAt < 120 ? `Hace ${Math.max(1, Math.round(now - v.reportedAt))} s` : `Hace ${Math.round((now - v.reportedAt) / 60)} min`}</Text>
-          : <Text style={[type.title, { color: tone }]}>{delayText(d)}</Text>}
-        {d.kind !== "unknown" && Math.round(now - v.reportedAt) > 90 ? <Text style={[type.caption, { color: c.muted }]}>Último reporte hace {Math.round((now - v.reportedAt) / 60)} min</Text> : null}
-      </Card>
-      <Card>
         <Text style={[type.eyebrow, { color: c.muted }]}>PRÓXIMA PARADA</Text>
         <Text style={[type.title, { color: c.text }]}>{ns?.stop ? stopText(ns.stop) : "—"}</Text>
         {ns?.arrivalAt ? <Text style={[type.body, { color: c.muted }]}>{untilText(ns.arrivalAt, now)}</Text> : null}
       </Card>
+      {/* con cuánto retraso salió: un detalle, no cómo va ahora (ver domain/transit/delay.ts) */}
+      <Text style={[type.caption, { color: c.muted, paddingHorizontal: space[2] }]}>Último reporte hace {age < 120 ? `${age} s` : `${Math.round(age / 60)} min`}{left ? ` · ${left}` : ""}</Text>
       <PrimaryButton label="Voy en este bus" a11y="Voy en este bus: ver sus próximas paradas y tiempos" onPress={() => {
         // queda registrado que vas en este bus (pantalla de bloqueo / aviso fijo con la próxima parada, «Vas en este bus» en el mapa); antes
         // solo abría la pantalla del viaje. Si ya ibas en otro bus, ese viaje se reemplaza

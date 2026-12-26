@@ -8,6 +8,9 @@ const DETOUR_FACTOR = 1.15;   // la calle es más larga que la línea recta entr
 /** Tiempo medio por parada de cada sistema (valor de partida; la app lo aprende por ruta). */
 export const SECONDS_PER_STOP = DEFAULT_SECONDS_PER_STOP;
 
+/** Qué tan cerca de la primera parada de su recorrido debe estar un bus para contarlo como «en la plataforma, por salir». */
+export const AT_ORIGIN_M = 200;
+
 export function hav(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
   const R = 6371000, rad = Math.PI / 180;
   const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
