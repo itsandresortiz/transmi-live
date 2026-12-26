@@ -285,7 +285,7 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 
 ## 2026-12-26 · Dónde y qué guardar del historial de buses
 - Contexto: el dueño quiere un histórico de 6–12 meses, sin duplicar datos ni sumar infraestructura, y dio prioridad a los pasos por parada sobre los puntos GPS.
-- Decisión: guardar **viajes con sus pasos** para siempre y los puntos GPS solo 30 días (alcanzan para repetir un cálculo si se mejora la fórmula y para la fase de semáforos). Van como archivos de borradores de versión de GitHub: gratis, privados, se agregan sin reescribir.
+- Decisión: guardar **viajes con sus pasos** para siempre y las observaciones originales 400 días (al principio iban a ser 30 y ya proyectadas; el dueño pidió no perder nada que no se pueda reconstruir, porque quiere aprender semáforos y movilidad con ellas). Van como archivos de borradores de versión de GitHub: gratis, privados, se agregan sin reescribir.
 - Descartado: Postgres (500 MB del plan gratis se llenarían en días; no hace falta consultarlo en vivo); almacenamiento de Supabase (1 GB gratis y sus descargas cuentan en los 5 GB del mes); ramas de git (obligan a volver a subir todo y son públicas).
 - Costo/riesgo: GitHub no garantiza este uso; los archivos son `.gz` comunes y se pueden mudar a otro almacén cuando haga falta. Guardar una copia aparte de vez en cuando.
 - `hop-stats` sigue igual: cuando el historial tenga unas semanas, sus tiempos se pueden sacar de ahí y apagar ese proceso (fase 5).

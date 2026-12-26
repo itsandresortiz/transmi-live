@@ -79,16 +79,26 @@ else
     case "$LAST" in p-*)
       P=$(echo "$LL" | sed -n 's/.*pasos=\([0-9]*\).*/\1/p'); L=$(echo "$LL" | sed -n 's/.*lotes=\([0-9]*\).*/\1/p')
       # media hora trae ~60–90 lotes; al relanzarse, el primer archivo puede ser corto: solo se avisa si llegaron lotes y no hubo pasos, o casi ninguno
-      { [ "${P:-0}" = 0 ] || [ "${L:-0}" -lt 3 ]; } && bad "El historial de buses se está grabando casi vacío ($LL).";;
+      { [ "${P:-0}" = 0 ] || [ "${L:-0}" -lt 3 ]; } && bad "El historial de buses se está grabando casi vacío ($LL)."
+      # retrasos en la recolección: pocos lotes para el tiempo grabado (TransMilenio publica ~2 por minuto) o reportes que llegan viejos
+      M=$(echo "$LL" | sed -n 's/.*min=\([0-9]*\).*/\1/p'); E=$(echo "$LL" | sed -n 's/.*edad=\([0-9]*\).*/\1/p')
+      [ "${M:-0}" -ge 20 ] && [ "${L:-0}" -lt "$M" ] && bad "El historial recibe menos datos de lo normal ($L lotes en $M min)."
+      [ "${E:-0}" -gt 300 ] && bad "Las posiciones llegan con más de 5 minutos de atraso ($E s).";;
     esac
   fi
   YD=$(TZ=America/Bogota date -d '1 day ago' +%F)
-  if [ "$HOUR" -ge 12 ] && grep -q "^p-$YD" "$AS"; then bad "El historial del $YD no se ha podido cerrar (siguen sus archivos parciales)."; fi
+  # el control de calidad de ayer. El 26-dic-2026 empezó a grabarse a las 4:33 a. m.: no se alarma por eso
+  Q=$(grep "^calidad-$YD" "$AS" | tail -1 | cut -f3); echo "calidad de $YD: ${Q:-todavía no}"
+  if [ "$HOUR" -ge 9 ]; then
+    if grep -q "^p-$YD" "$AS"; then bad "El historial del $YD no se ha podido cerrar (siguen sus archivos parciales)."
+    elif [ -z "$Q" ]; then bad "El historial del $YD no tiene control de calidad."; fi
+  fi
+  case "$Q" in ""|estado=bueno*) ;; *) [ "$YD" != 2026-12-26 ] && bad "El historial del $YD no quedó bien: $(echo "$Q" | sed 's/.*estado=\([^ ]*\).*motivo=\(.*\)/\1, \2/' | tr '_' ' ').";; esac
 fi
 rm -f "$AS"
 
 # 6) procesos que fallan seguido: las tres últimas corridas terminadas en error
-for W in live-data widget-data hop-stats signal-stats stop-order gtfs-daily historia deploy-web; do
+for W in live-data widget-data hop-stats signal-stats stop-order gtfs-daily historia historia-cierre deploy-web; do
   F=$(gh api "repos/$REPO/actions/workflows/$W.yml/runs?status=completed&per_page=10" --jq '[.workflow_runs[] | select(.conclusion != "cancelled") | .conclusion][0:3] | if length == 3 and all(. != "success") then "si" else "no" end' 2>/dev/null || true)
   [ "$F" = si ] && bad "El proceso $W falló las tres últimas veces."
 done

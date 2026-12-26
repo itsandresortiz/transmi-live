@@ -1,0 +1,26 @@
+name: Cierre diario del historial
+# Une los archivos parciales de los días terminados, comprueba que estén completos y actualiza el cuadro de control
+# (el texto del borrador «historia-AAAA-MM»). Va aparte para no detener la grabación. Si no hay nada por cerrar, termina enseguida.
+on:
+  schedule:
+    - cron: "23 8,9,12 * * *"   # 3:23, 4:23 y 7:23 a. m. de Bogotá (el día termina a las 3; las otras dos son por si la primera falla)
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: historia-cierre
+  cancel-in-progress: false
+jobs:
+  cerrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Cerrar los días terminados
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: npx --yes tsx tools/historia.ts cerrar

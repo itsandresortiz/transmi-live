@@ -23,14 +23,22 @@ export function sniffFeed(buf: Uint8Array): FeedKind | null {
   return null;
 }
 
-/** Posiciones de los vehículos (VehiclePosition). */
-export function decodePositions(buf: Uint8Array): VehicleReport[] {
+/** Hora en que TransMilenio armó el lote (encabezado), en segundos desde 1970. */
+export function feedTime(buf: Uint8Array): number | null {
+  const r = new Reader(buf);
+  for (const f of r.fields()) if (f.field === 1 && f.wire === 2) for (const h of r.fields(f.range)) if (h.field === 3) return h.num;
+  return null;
+}
+
+/** Posiciones de los vehículos (VehiclePosition). `full` lee además lo que solo le sirve al historial (las apps no lo necesitan). */
+export function decodePositions(buf: Uint8Array, full = false): VehicleReport[] {
   const r = new Reader(buf);
   const out: VehicleReport[] = [];
   for (const e of entities(r)) {
     let entityId = "";
     let tripId: string | undefined, routeId = "", stopId: string | undefined;
     let lat = NaN, lon = NaN, ts = 0;
+    let startTime: string | undefined, stopSequence: number | undefined;
     let vid: string | undefined, label: string | undefined, plate: string | undefined;
     for (const f of r.fields(e)) {
       if (f.field === 1) entityId = r.text(f.range);
@@ -40,12 +48,14 @@ export function decodePositions(buf: Uint8Array): VehicleReport[] {
           for (const t of r.fields(v.range)) {
             if (t.field === 1) tripId = r.text(t.range);
             if (t.field === 5) routeId = r.text(t.range);
+            if (full && t.field === 2) startTime = r.text(t.range);
           }
         else if (v.field === 2)
           for (const p of r.fields(v.range)) {
             if (p.field === 1) lat = p.num;
             if (p.field === 2) lon = p.num;
           }
+        else if (full && v.field === 3) stopSequence = v.num;
         else if (v.field === 5) ts = v.num;
         else if (v.field === 7) stopId = r.text(v.range);
         else if (v.field === 8)
@@ -61,6 +71,7 @@ export function decodePositions(buf: Uint8Array): VehicleReport[] {
       id: vid ?? (entityId || `${lat},${lon}`),
       plate, label, routeId, tripId, lastStopId: stopId,
       position: { lat, lon }, reportedAt: ts,
+      ...(full ? { startTime, stopSequence } : null),
     });
   }
   return out;

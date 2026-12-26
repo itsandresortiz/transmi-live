@@ -15,6 +15,9 @@ export interface VehicleReport {
   readonly position: GeoPoint;
   /** Hora del lote (segundos desde 1970). Es la misma para todos los buses de un lote. */
   readonly reportedAt: number;
+  /** Solo para el historial (`decodePositions(…, true)`): hora programada de salida del viaje («04:55:00») y número de orden de la parada. */
+  readonly startTime?: string;
+  readonly stopSequence?: number;
 }
 
 export interface Velocity {

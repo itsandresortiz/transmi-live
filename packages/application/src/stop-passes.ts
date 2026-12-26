@@ -11,6 +11,9 @@ import type { TransitState } from "./transit-state";
  * esos reportes (el error máximo posible), y `still`, los segundos que de verdad se le vio detenido allí.
  */
 export const ZONE_M = 30;
+/** Versión del cálculo de los pasos: va escrita en cada archivo. Subirla (y anotarla en docs/HISTORIAL.md) cuando un cambio aquí, en cómo se
+ *  ubica al bus en su recorrido o en sus umbrales dé horas distintas con los mismos datos. */
+export const PASSES_ALGO = 1;
 /** Más lejos de su recorrido que esto, el reporte no sirve para medir (desvío, patio, GPS malo). */
 const OFF_ROUTE_M = 60;
 /** Con más tiempo entre dos reportes no se sabe qué pasó en medio. */
@@ -33,8 +36,8 @@ export interface StopPass {
   delay: number | null;
 }
 /** Un viaje observado (o el pedazo que se alcanzó a ver). */
-export interface ObservedTrip { bus: VehicleId; key: string; trip: string; passes: StopPass[]; /** Puntos del recorrido: [hora, metros]. */ track: [number, number][] }
-interface Follow { trip: ObservedTrip; t: number; s: number; next: number; open: Map<number, { in: number | null; gap: number; still: number }>; back: number }
+export interface ObservedTrip { bus: VehicleId; key: string; trip: string; passes: StopPass[] }
+interface Follow { /** Dónde queda cada parada del recorrido que se está siguiendo. */ stops: readonly number[]; trip: ObservedTrip; t: number; s: number; next: number; open: Map<number, { in: number | null; gap: number; still: number }>; back: number }
 
 export interface PassCounters { reports: number; repeated: number; noRoute: number; offRoute: number; gaps: number; jumps: number; used: number; passes: number }
 const zero = (): PassCounters => ({ reports: 0, repeated: 0, noRoute: 0, offRoute: 0, gaps: 0, jumps: 0, used: 0, passes: 0 });
@@ -54,7 +57,7 @@ export class PassRecorder {
   observe(delayOf: (busId: VehicleId) => number | null = () => null): void {
     const c = this.counters;
     for (const v of this.state.fleet.values()) {
-      if (this.seenAt.get(v.id) === v.reportedAt) continue;                      // el mismo reporte de la vez pasada
+      if (v.reportedAt <= (this.seenAt.get(v.id) ?? -Infinity)) continue;        // el mismo reporte de la vez pasada, o uno más viejo
       this.seenAt.set(v.id, v.reportedAt);
       c.reports++;
       const seq = this.state.sequenceForDisplay(v), info = seq && shapeStops(this.state, seq.shape);
@@ -66,6 +69,11 @@ export class PassRecorder {
       const key = shapeKey(seq.shape.routeId, seq.shape.direction, Math.max(0, n)), trip = v.tripId ?? "", t = v.reportedAt;
       const f = this.follow.get(v.id);
       if (!f || f.trip.key !== key || f.trip.trip !== trip) { this.start(v.id, key, trip, t, hit.s, info.s); continue; }
+      // la red se actualiza a diario: si a este recorrido le cambiaron las paradas, lo que se venía siguiendo ya no cuadra con la lista nueva
+      if (f.stops !== info.s) {
+        if (f.stops.length !== info.s.length || f.stops.some((m, i) => Math.abs(m - info.s[i]!) > 5)) { this.start(v.id, key, trip, t, hit.s, info.s); continue; }
+        f.stops = info.s;
+      }
       const dt = t - f.t;
       if (dt > MAX_GAP_S) { c.gaps++; this.start(v.id, key, trip, t, hit.s, info.s); continue; }
       if (hit.s < f.s - BACK_M) {
@@ -83,7 +91,7 @@ export class PassRecorder {
 
   private start(bus: VehicleId, key: string, trip: string, t: number, s: number, stops: readonly number[]): void {
     this.close(bus);
-    const f: Follow = { trip: { bus, key, trip, passes: [], track: [[t, Math.round(s)]] }, t, s, next: 0, open: new Map(), back: 0 };
+    const f: Follow = { stops, trip: { bus, key, trip, passes: [] }, t, s, next: 0, open: new Map(), back: 0 };
     // las paradas que ya quedaron atrás no se vieron; si está dentro de una zona, se le verá salir pero no llegar
     while (f.next < stops.length && stops[f.next]! + ZONE_M <= s) f.next++;
     for (let i = f.next; i < stops.length && stops[i]! - ZONE_M <= s; i++) f.open.set(i, { in: null, gap: 0, still: 0 });
@@ -106,12 +114,11 @@ export class PassRecorder {
       f.next = i + 1;
     }
     f.t = t; f.s = s;
-    f.trip.track.push([t, Math.round(s)]);
   }
 
   private close(bus: VehicleId): void {
     const f = this.follow.get(bus);
-    if (f && (f.trip.passes.length || f.trip.track.length > 1)) this.closed.push(f.trip);
+    if (f?.trip.passes.length) this.closed.push(f.trip);
     this.follow.delete(bus);
   }
 
@@ -122,8 +129,8 @@ export class PassRecorder {
     const trips = this.closed;
     this.closed = [];
     for (const f of this.follow.values()) {
-      if (f.trip.passes.length || f.trip.track.length > 1) trips.push({ ...f.trip });
-      f.trip = { ...f.trip, passes: [], track: [f.trip.track[f.trip.track.length - 1]!] };
+      if (f.trip.passes.length) trips.push(f.trip);
+      f.trip = { ...f.trip, passes: [] };
     }
     const counters = this.counters;
     this.counters = zero();
@@ -131,12 +138,18 @@ export class PassRecorder {
   }
 
   /** Dónde iba cada bus, para que la corrida siguiente no pierda los pasos del cambio de turno. */
-  save(): unknown { return [...this.follow].map(([bus, f]) => [bus, f.trip.key, f.trip.trip, f.t, f.s, f.next, [...f.open]]); }
-  load(saved: unknown): number {
-    for (const x of Array.isArray(saved) ? saved : []) {
+  save(): { buses: unknown[]; stops: Record<string, number[]> } {
+    const stops: Record<string, number[]> = {};
+    for (const f of this.follow.values()) stops[f.trip.key] ??= f.stops.map((m) => Math.round(m * 10) / 10);
+    return { buses: [...this.follow].map(([bus, f]) => [bus, f.trip.key, f.trip.trip, f.t, f.s, f.next, [...f.open]]), stops };
+  }
+  load(saved: { buses?: unknown; stops?: Record<string, number[]> }): number {
+    for (const x of Array.isArray(saved.buses) ? saved.buses : []) {
       const [bus, key, trip, t, s, next, open] = x as [string, string, string, number, number, number, [number, { in: number | null; gap: number; still: number }][]];
       if (typeof bus !== "string" || !Number.isFinite(t) || !Number.isFinite(s)) continue;
-      this.follow.set(bus, { trip: { bus, key, trip, passes: [], track: [[t, Math.round(s)]] }, t, s, next, open: new Map(open), back: 0 });
+      const at = saved.stops?.[key];
+      if (!at) continue;
+      this.follow.set(bus, { stops: at, trip: { bus, key, trip, passes: [] }, t, s, next, open: new Map(open), back: 0 });
       this.seenAt.set(bus, t);
     }
     return this.follow.size;
@@ -189,7 +202,7 @@ export function joinTrips(lines: readonly TripLine[]): TripLine[] {
       // van en orden y no pasó media hora; de lo contrario es otra vuelta
       const repeated = last && l.t < until, goesOn = last && !repeated && l.t - until < 1800 && passes[0]!.i >= last.i;
       if (repeated || goesOn) cur!.passes.push(...passes.filter((x) => x.i > last!.i && (x.in ?? x.out!) >= until - 1));
-      else { push(); cur = { bus: l.b, key: l.k, trip: l.v, passes, track: [] }; }
+      else { push(); cur = { bus: l.b, key: l.k, trip: l.v, passes }; }
     }
     push();
   }

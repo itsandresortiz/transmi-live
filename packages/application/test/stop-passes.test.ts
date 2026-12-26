@@ -64,18 +64,27 @@ describe("pasos por parada con el GPS", () => {
     w.at(0, 3100); w.at(40, 3400); w.at(60, 3495);
     expect(w.passes()).toMatchObject([{ i: 3, out: null }]);
   });
+  it("si al recorrido le cambian las paradas en el relevo, no mezcla la lista vieja con la nueva", () => {
+    const w = world(), w2 = world();
+    w.at(0, 1100); w.at(40, 1500);
+    const saved = JSON.parse(JSON.stringify(w.rec.save())) as { buses: unknown; stops: Record<string, number[]> };
+    for (const k of Object.keys(saved.stops)) saved.stops[k] = [100, ...saved.stops[k]!];
+    w2.rec.load(saved);
+    w2.at(80, 1800); w2.at(180, 2800);
+    expect(w2.passes().map((x) => x.i)).toEqual([2]);
+  });
   it("al cambiar de turno, el paso que iba a medias no se pierde ni se repite", () => {
     const w = world(), w2 = world();
     w.at(0, 1100); w.at(40, 1500);
     expect(w.passes()).toEqual([]);
-    expect(w2.rec.load(JSON.parse(JSON.stringify(w.rec.save())))).toBe(1);
+    expect(w2.rec.load(JSON.parse(JSON.stringify(w.rec.save())) as never)).toBe(1);
     w2.at(80, 1800); w2.at(180, 2800);
     expect(w2.passes().map((x) => x.i)).toEqual([1, 2]);
   });
 });
 
 const pass = (i: number, a: number | null, d: number | null, delay: number | null = null): StopPass => ({ i, in: a == null ? null : T0 + a, out: d == null ? null : T0 + d, gap: 30, still: 0, delay });
-const trip = (bus: string, passes: StopPass[]): ObservedTrip => ({ bus, key: "H|0|0", trip: "v", passes, track: [] });
+const trip = (bus: string, passes: StopPass[]): ObservedTrip => ({ bus, key: "H|0|0", trip: "v", passes });
 
 describe("archivo del historial", () => {
   it("se escribe y se lee igual, también con horas que no se saben", () => {

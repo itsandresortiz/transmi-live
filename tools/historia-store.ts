@@ -4,10 +4,13 @@
  * Por qué ahí: es un almacén de objetos gratuito que ya viene con el repositorio; los archivos se agregan sin reescribir los anteriores (una
  * rama obliga a volver a subir todo) y un borrador solo lo ve quien puede escribir en el repositorio, así que la historia no queda pública.
  */
+import { createHash } from "node:crypto";
+
 const API = "https://api.github.com";
 const REPO = process.env.GITHUB_REPOSITORY ?? "itsandresortiz/transmi-live", TOKEN = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? "";
 
-export interface Asset { id: number; name: string; size: number; label: string | null; created_at: string; state: string }
+export interface Asset { id: number; name: string; size: number; /** Huella SHA-256 que calcula GitHub de lo que recibió. */ digest?: string | null; label: string | null; created_at: string; state: string }
+export const sha256 = (b: Buffer) => `sha256:${createHash("sha256").update(b).digest("hex")}`;
 interface Release { id: number; name: string | null; draft: boolean; upload_url: string }
 
 /** Pide a GitHub con reintentos. Un error que no se arregla solo se lanza: nunca se da por guardado lo que no se guardó. */
@@ -27,19 +30,35 @@ async function gh(url: string, init: RequestInit = {}, tries = 5): Promise<Respo
 
 export class MonthStore {
   private constructor(private readonly rel: Release, readonly month: string) {}
-  /** Abre el borrador del mes (AAAA-MM); lo crea si `create`. */
-  static async open(month: string, create = false): Promise<MonthStore | null> {
-    const name = `historia-${month}`, found: Release[] = [];
+  private static readonly known = new Map<string, Promise<MonthStore | null>>();
+  /** Abre el borrador del mes (AAAA-MM); lo crea si `create`. Dentro de un proceso se busca una sola vez. */
+  static open(month: string, create = false): Promise<MonthStore | null> {
+    const next = (MonthStore.known.get(month) ?? Promise.resolve(null)).catch(() => null).then((st) => st ?? MonthStore.find(month, create));
+    MonthStore.known.set(month, next);
+    return next;
+  }
+  private static async find(month: string, create: boolean): Promise<MonthStore | null> {
+    const name = `historia-${month}`;
+    const first = async () => (await MonthStore.all()).filter((s) => s.month === month).sort((a, b) => a.rel.id - b.rel.id)[0] ?? null;
+    const old = await first();
+    if (old || !create) return old;
+    const body = "Historia de los buses (uso interno). La escribe el proceso «Historial de buses»: no publicar ni borrar. Formato en docs/HISTORIAL.md.";
+    await gh(`${API}/repos/${REPO}/releases`, { method: "POST", body: JSON.stringify({ tag_name: name, name, draft: true, prerelease: true, body }) });
+    // si otro proceso lo creó en el mismo instante quedan dos: se espera un momento y todos usan el primero (si no, los archivos quedarían repartidos)
+    await new Promise((r) => setTimeout(r, 5000));
+    const st = await first();
+    if (!st) throw new Error(`no se pudo crear el borrador ${name}`);
+    return st;
+  }
+  /** Todos los meses guardados. */
+  static async all(): Promise<MonthStore[]> {
+    const out: MonthStore[] = [];
     for (let page = 1; page < 20; page++) {
       const list = (await (await gh(`${API}/repos/${REPO}/releases?per_page=100&page=${page}`)).json()) as Release[];
-      found.push(...list.filter((r) => r.name === name && r.draft));
+      for (const r of list) if (r.draft && r.name?.startsWith("historia-")) out.push(new MonthStore(r, r.name.slice(9)));
       if (list.length < 100) break;
     }
-    // si dos procesos lo crearon a la vez, todos usan el primero
-    if (found.length) return new MonthStore(found.sort((a, b) => a.id - b.id)[0]!, month);
-    if (!create) return null;
-    const body = "Historia de los buses (uso interno). La escribe el proceso «Historial de buses»: no publicar ni borrar. Formato en .claude/context/04-database.md.";
-    return new MonthStore((await (await gh(`${API}/repos/${REPO}/releases`, { method: "POST", body: JSON.stringify({ tag_name: name, name, draft: true, prerelease: true, body }) })).json()) as Release, month);
+    return out.sort((a, b) => (a.month < b.month ? -1 : 1));
   }
   async list(): Promise<Asset[]> {
     const out: Asset[] = [];
@@ -53,8 +72,11 @@ export class MonthStore {
   async get(a: Asset): Promise<Buffer> {
     const b = Buffer.from(await (await gh(`${API}/repos/${REPO}/releases/assets/${a.id}`, { headers: { accept: "application/octet-stream" } })).arrayBuffer());
     if (b.length !== a.size) throw new Error(`${a.name}: bajó incompleto (${b.length} de ${a.size} bytes)`);
+    if (a.digest && a.digest !== sha256(b)) throw new Error(`${a.name}: el contenido no coincide con su huella`);
     return b;
   }
+  /** Cambia el texto del borrador (el cuadro de control diario). Sigue siendo borrador. */
+  async describe(body: string): Promise<void> { await gh(`${API}/repos/${REPO}/releases/${this.rel.id}`, { method: "PATCH", body: JSON.stringify({ body, draft: true }) }); }
   async remove(a: Asset): Promise<void> { await gh(`${API}/repos/${REPO}/releases/assets/${a.id}`, { method: "DELETE" }); }
   /** Guarda un archivo y comprueba que GitHub recibió todos los bytes. Si ya había uno con ese nombre (reintento), se reemplaza. */
   async put(name: string, data: Buffer, label = ""): Promise<void> {
@@ -70,5 +92,6 @@ export class MonthStore {
       a = (await (await gh(url, { method: "POST", headers: { "content-type": "application/gzip" }, body: new Uint8Array(data) }, 3)).json()) as Asset;
     }
     if (a.size !== data.length) throw new Error(`${name}: GitHub guardó ${a.size} de ${data.length} bytes`);
+    if (a.digest && a.digest !== sha256(data)) throw new Error(`${name}: lo que guardó GitHub no coincide con lo enviado`);
   }
 }

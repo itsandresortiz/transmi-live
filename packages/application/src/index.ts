@@ -45,5 +45,7 @@ export * from "./walk-streets";
 export * from "./text-format";
 export * from "./match-parts";
 export * from "./stop-passes";
+export * from "./history-check";
+export * from "./raw-log";
 export * from "./bus-approach";
 export * from "./recents";

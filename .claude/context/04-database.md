@@ -7,14 +7,7 @@ TransMi LIVE guarda datos en tres sitios (no hay cuentas de usuario):
 
 ## Historial de buses (`tools/historia.ts`, workflow `historia.yml`)
 Borrador (privado: solo lo ve quien puede escribir en el repo) por mes. El «día» va de 3 a. m. a 3 a. m. de Bogotá.
-| Archivo | Qué trae | Se conserva |
-| --- | --- | --- |
-| `pasos-DIA.jsonl.gz` | 1.ª línea: `{day, from, to, quality, shapes:{clave:[paradas]}, alerts}`. Luego una línea por viaje: `{b: bus, k: "ruta\|sentido\|trazado", v: viaje, t, p:[…]}`; `p` va de a 6: parada (lugar en `shapes[k]`), s hasta la llegada, s en la zona, `gap`, `still`, retraso oficial (`decodeTrip`) | siempre |
-| `resumen-DIA.json.gz` | por recorrido y hora: cada cuánto pasa (mediana, p90), pegados, huecos, retraso (p10/50/90), segundos reales y programados; y `quality` | siempre |
-| `avisos-DIA.json.gz` | avisos de TransMilenio con primera y última vez vistos | siempre |
-| `red-DIA-huella`, `horario-DIA-huella` | rutas y horarios, solo cuando cambian | siempre |
-| `puntos-DIA.jsonl.gz` | por dónde iba cada bus (segundos y metros sobre su recorrido) | 30 días |
-| `p-…`, `t-…`, `turno.json.gz` | parciales de cada 30 min y relevo entre corridas; se borran al cerrar el día | horas |
+**Formato, versiones, copia y mudanza: `docs/HISTORIAL.md`** (única fuente; no repetirlo aquí). En corto: `puntos` = observación original (400 días), `pasos` = llegadas y salidas calculadas, `resumen` y `calidad` = se recalculan con lo anterior, más `avisos`, `red`, `horario` y `semaforos` por fecha. El texto del borrador es el cuadro de control diario.
 **Las horas son calculadas con el GPS, no oficiales**: `gap` es el error máximo y `still` lo que de verdad se vio detenido en ±30 m de la parada. Un paso con `gap` grande no sirve para medir esperas.
 
 ## Fuentes de verdad
