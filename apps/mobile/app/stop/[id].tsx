@@ -17,7 +17,8 @@ import { usePlanner } from "@/planner/store";
 import { reportProblem } from "@/report";
 import { virtualRideId } from "@/virtualRide";
 import { useRide } from "@/ride";
-import { Card, Chip, PrimaryButton, RoundButton, Tap } from "@/ui/kit";
+import { Card, Chip, PrimaryButton, RoundButton, Tap, enterRow, smoothLayout } from "@/ui/kit";
+import Animated from "react-native-reanimated";
 import { useBusWatch } from "@/busWatch";
 import { allowAlerts, cancelComing } from "@/notify";
 import * as Haptics from "expo-haptics";
@@ -187,7 +188,8 @@ export default function StopSheet() {
         {rows.length ? (
           <>
             <Text style={[type.eyebrow, { color: c.muted, marginTop: space[3] }]}>TOCA UNA RUTA PARA VER DE DÓNDE VIENE</Text>
-            {rows.map((r) => <ArrivalRow key={r.route.id + r.direction} r={r} now={now} onPress={() => setSel({ routeId: r.route.id, direction: r.direction })} />)}
+            {/* los tiempos cambian el orden de las rutas: se reacomodan deslizándose en vez de saltar */}
+            {rows.map((r, i) => <Animated.View key={r.route.id + r.direction} entering={enterRow(i)} layout={smoothLayout}><ArrivalRow r={r} now={now} onPress={() => setSel({ routeId: r.route.id, direction: r.direction })} /></Animated.View>)}
             <OtherRoutes stopId={id} skipKeys={rows.map((r) => `${r.route.id}|${r.direction}`).join(",")} />
           </>
         ) : <NoBuses stopId={id} here={here} down={down} now={now} />}

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AppState, Platform, Pressable, StyleSheet, Switch, Text, View, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { FadeInDown, LinearTransition, interpolateColor, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { SymbolView, type SFSymbol } from "@/ui/Symbol";
@@ -8,6 +8,18 @@ import { useAccessibility } from "@/accessibility";
 import { lift, radius, space, type, useColors } from "./theme";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/** Un toque suave al elegir algo, en iPhone y en Android (en Android con el efecto del sistema, que respeta lo que la persona tenga puesto). */
+export function tick(kind: "tap" | "select" = "tap"): void {
+  if (Platform.OS === "ios") void Haptics.selectionAsync();
+  else if (Platform.OS === "android") void Haptics.performAndroidHapticsAsync(kind === "select" ? Haptics.AndroidHaptics.Segment_Tick : Haptics.AndroidHaptics.Context_Click).catch(() => undefined);
+}
+
+/* ---------- movimiento de las listas (todo respeta «Reducir movimiento»: Reanimated lo apaga solo) ---------- */
+/** Las filas de una lista nueva entran subiendo un poco, una tras otra (solo las primeras: más abajo no se ven y gastarían). */
+export const enterRow = (i: number) => FadeInDown.duration(260).delay(Math.min(i, 6) * 40);
+/** Cuando una fila crece, se encoge o cambia de lugar, las demás se acomodan con un resorte en vez de saltar. */
+export const smoothLayout = LinearTransition.springify().damping(22).stiffness(240);
 
 /** Cualquier cosa tocable se hunde un poco al presionarla y vuelve con un resorte, como en iOS. */
 export function Tap({ children, style, haptic = true, still = false, onPress, ...rest }: PressableProps & { children: ReactNode; style?: StyleProp<ViewStyle>; haptic?: boolean; /** Para tarjetas grandes con mucho texto: al tocarlas se atenúan un instante en vez de encogerse (encoger un bloque grande deja las letras borrosas un momento). */ still?: boolean }) {
@@ -20,7 +32,7 @@ export function Tap({ children, style, haptic = true, still = false, onPress, ..
       {...rest}
       onPressIn={() => { if (!reduceMotion) scale.value = still ? withTiming(0.96, { duration: 80 }) : withSpring(0.96, { damping: 18, stiffness: 420 }); }}
       onPressOut={() => { if (!reduceMotion) scale.value = still ? withTiming(1, { duration: 180 }) : withSpring(1, { damping: 14, stiffness: 300 }); }}
-      onPress={(e) => { if (haptic && Platform.OS === "ios") void Haptics.selectionAsync(); onPress?.(e); }}
+      onPress={(e) => { if (haptic) tick(); onPress?.(e); }}
       style={[style, anim]}
     >
       {children}
@@ -115,14 +127,20 @@ export const PAGE: StyleProp<ViewStyle> = { width: "100%", maxWidth: 680, alignS
 /** Etiqueta redonda para elegir (ordenar, filtrar). Con `glass` va sobre una superficie de vidrio (como en el mapa): sin fondo propio, y la elegida se marca con un relleno suave. `dot` pone un punto de color antes del texto. */
 export function Chip({ label, selected, onPress, glass = false, dot, onLight = false }: { label: string; selected?: boolean; onPress: () => void; glass?: boolean; dot?: string; /** Sobre vidrio claro: texto oscuro. */ onLight?: boolean }) {
   const c = useColors();
-  const bg = glass ? (selected ? (c.dark && !onLight ? "rgba(255,255,255,0.26)" : "rgba(0,0,0,0.12)") : "transparent") : selected ? c.ink : c.card;
-  const fg = glass ? (onLight ? "#111114" : c.text) : selected ? c.onInk : c.text;
+  const { reduceMotion } = useAccessibility();
+  const bgOn = glass ? (c.dark && !onLight ? "rgba(255,255,255,0.26)" : "rgba(0,0,0,0.12)") : c.ink, bgOff = glass ? "rgba(0,0,0,0)" : c.card;
+  const fgOn = glass ? (onLight ? "#111114" : c.text) : c.onInk, fgOff = glass ? fgOn : c.text;
+  // al elegir, el color pasa de una ficha a otra con un fundido corto en vez de cambiar de golpe
+  const on = useDerivedValue(() => (reduceMotion ? (selected ? 1 : 0) : withTiming(selected ? 1 : 0, { duration: 180 })), [selected, reduceMotion]);
+  const bgStyle = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(on.value, [0, 1], [bgOff, bgOn]) }), [bgOff, bgOn]);
+  const fgStyle = useAnimatedStyle(() => ({ color: interpolateColor(on.value, [0, 1], [fgOff, fgOn]) }), [fgOff, fgOn]);
   return (
     <Tap onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!selected }} accessibilityLabel={label}
-      style={[styles.chip, glass ? { minHeight: 40, borderWidth: 0 } : { borderColor: c.line }, { backgroundColor: bg }]}>
+      style={[styles.chip, glass ? { minHeight: 40, borderWidth: 0 } : { borderColor: c.line }]}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.pill, borderCurve: "continuous" }, bgStyle]} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
         {dot ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: dot }} /> : null}
-        <Text style={[type.caption, { color: fg, fontSize: 14, fontWeight: selected || !glass ? "700" : "500" }]}>{label}</Text>
+        <Animated.Text style={[type.caption, { fontSize: 14, fontWeight: selected || !glass ? "700" : "500" }, fgStyle]}>{label}</Animated.Text>
       </View>
     </Tap>
   );

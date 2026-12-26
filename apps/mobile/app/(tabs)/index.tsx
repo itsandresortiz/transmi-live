@@ -19,7 +19,8 @@ import { liveDown } from "@/lastService";
 import { useDemo } from "@/demo";
 import { usePlanner } from "@/planner/store";
 import { RouteBadge } from "@/ui/RouteBadge";
-import { Card, IconDot, RoundButton, SectionTitle, Tap, PAGE } from "@/ui/kit";
+import { Card, IconDot, RoundButton, SectionTitle, Tap, PAGE, smoothLayout } from "@/ui/kit";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { TripBanner } from "@/ui/TripBanner";
 import { lift, radius, space, type, useColors } from "@/ui/theme";
 
@@ -119,11 +120,11 @@ export default function Inicio() {
                   </View>
                   <View style={[styles.favBody, { borderColor: c.line }]}>
                     {f.arrivals.length ? f.arrivals.map((a, i) => (
-                      <View key={a.key} style={styles.arrival}>
+                      <Animated.View key={a.key} layout={smoothLayout} entering={FadeIn.duration(220)} style={styles.arrival}>
                         <RouteBadge route={a.route} />
                         <Text style={[type.caption, { color: c.muted, flex: 1, fontSize: 14 }]} numberOfLines={1}>{a.headsign ? `Hacia ${a.headsign}` : ""}</Text>
                         <Eta at={a.at} style={[type.headline, { color: i === 0 ? c.accent : c.text }]} />
-                      </View>
+                      </Animated.View>
                     )) : f.scheduled ? (
                       <View style={styles.arrival}>
                         <RouteBadge route={f.scheduled.route} />

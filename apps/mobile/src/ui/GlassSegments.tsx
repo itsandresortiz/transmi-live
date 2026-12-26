@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Platform, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
-import * as Haptics from "expo-haptics";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { Pressable } from "react-native";
 import { useAccessibility } from "@/accessibility";
-import { Glass } from "./kit";
+import { Glass, tick } from "./kit";
 import { space, type, useColors } from "./theme";
 
 export interface Segment<K extends string> { key: K; label: string; dot?: string }
@@ -34,7 +33,7 @@ export function GlassSegments<K extends string>({ items, value, onChange, varian
   useEffect(() => { if (value !== sel && !pending.current) { setSel(value); moveTo(value, ready); } }, [value]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (pending.current) clearTimeout(pending.current); }, []);
   const choose = (k: K) => {
-    void Haptics.selectionAsync();
+    tick("select");
     moveTo(k, true);                      // la animación arranca ya, en el hilo de la interfaz
     setSel(k);
     if (pending.current) clearTimeout(pending.current);

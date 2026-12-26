@@ -24,7 +24,7 @@ import { durText, hm, isRide, isWalk, meters, mins, transfersText } from "@/plan
 import { nowMode, sorted, usePlanner, type When } from "@/planner/store";
 import { useSaved } from "@/favorites";
 import { useRecents } from "@/recents";
-import { Card, Chip, PrimaryButton, RoundButton, Tap, PAGE } from "@/ui/kit";
+import { Card, Chip, PrimaryButton, RoundButton, Tap, PAGE, enterRow, smoothLayout } from "@/ui/kit";
 import { TripBanner } from "@/ui/TripBanner";
 import { allowAlerts } from "@/notify";
 import { tipOnce } from "@/tips";
@@ -388,7 +388,8 @@ function Results() {
             </Card>
           </Tap>
         ); })}
-        {list.map((it, i) => <TripCard key={i} it={it} open={i === p.sel} onPress={() => p.select(i)} now={now} />)}
+        {/* las opciones entran una tras otra y, al abrir una, las de abajo bajan con un resorte en vez de saltar */}
+        {list.map((it, i) => <Animated.View key={i} entering={enterRow(i)} layout={smoothLayout}><TripCard it={it} open={i === p.sel} onPress={() => p.select(i)} now={now} /></Animated.View>)}
         <Text style={[type.caption, { color: c.muted }]}>Tiempos estimados con los buses en vivo o el horario; pueden cambiar. Caminatas en línea recta con un margen por las calles.</Text>
       </View>
     </>

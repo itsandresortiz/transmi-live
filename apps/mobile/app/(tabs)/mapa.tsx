@@ -145,7 +145,15 @@ export default function Mapa() {
   // el botón 3D sale con la misma regla (y el mismo margen) con que el mapa decide 3D o plano: así no aparece con los buses aún planos
   // ni desaparece y vuelve a salir al acercar (antes miraba otro umbral según estuviera encendido o no)
   const [near3d, setNear3d] = useState(false);
-  const onView = useCallback((v: { lat: number; lon: number; zoom: number; bearing: number }) => { zoomNow.current = v.zoom; setCenter(v); setNear3d((was) => deep3d(was, v.zoom)); }, []);
+  const nearNow = useRef(false);
+  const onView = useCallback((v: { lat: number; lon: number; zoom: number; bearing: number }) => {
+    zoomNow.current = v.zoom; setCenter(v);
+    const was = nearNow.current, now = deep3d(was, v.zoom);
+    nearNow.current = now; setNear3d(now);
+    // al alejarse hasta donde el mapa vuelve a plano, el 3D se apaga del todo: al acercarse otra vez el mapa sigue plano hasta que se toque
+    // el botón (el dueño, 2026-12-26: «cuando hago zoom se pone 3D solo»; antes se volvía a inclinar solo al acercar)
+    if (!now && useMapLayers.getState().view3d) useMapLayers.getState().set3d(false);
+  }, []);
   const rotated = !!center && Math.abs(((center.bearing + 180) % 360) - 180) > 1.5;      // la brújula solo se muestra cuando el mapa está girado
   const away = !me || !center || hav(center, me) > AWAY_METERS || center.zoom < 12.5;       // el botón solo hace falta cuando te alejaste (o aún no sabemos dónde estás)
   const locate = async () => {
@@ -281,7 +289,7 @@ export default function Mapa() {
         <View pointerEvents="none"><FeedStatus light /></View>
         <View pointerEvents="box-none" style={styles.rightCol}>
           {/* vista 3D (como en Mapas de Apple): inclina el mapa y levanta los edificios; se recuerda en el teléfono. Solo de cerca, donde los buses
-              ya tienen volumen: más lejos el mapa vuelve a plano solo (y el botón se esconde) y al acercarse vuelve el 3D */}
+              ya tienen volumen: más lejos el mapa vuelve a plano, el 3D se apaga y el botón se esconde; al acercarse sigue plano hasta tocarlo */}
           {/* solo de cerca (más lejos no se ve volumen), o si ya está encendido, para poder apagarlo */}
           {near3d ? <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(160)}>
           <Tap onPress={() => { void Haptics.selectionAsync(); layers.set3d(!layers.view3d); }} accessibilityRole="button" accessibilityState={{ selected: layers.view3d }}

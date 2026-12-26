@@ -133,6 +133,8 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 
 - **TransMilenio o SITP** (2026-12-26, app sin ver en teléfono; llega en la 1.1.3): en el mapa, «TransMilenio» debe dejar solo troncales (y el cable) y «SITP» zonales, duales y alimentadores; en «Cómo llegar», «TransMilenio» solo da troncales (los duales de estación a estación) y «SITP» solo buses de la calle. Ver que las tres fichas quepan en un iPhone pequeño. Ojo: algunas rutas que la gente llama alimentadores (3-2, 3-4… de Portal Usme) vienen como zonales en el GTFS: salen «SITP · Zonal».
 
+- **Animaciones y 3D** (2026-12-26, app sin ver en teléfono; 1.1.3): ¿se siente fluido al elegir fichas (fundido de color), abrir una opción de «Cómo llegar» (las de abajo bajan con resorte), ver llegadas que cambian de orden? ¿Se calienta? En Android: ¿el toque suave se siente bien y las ventanas suben desde abajo? 3D: encenderlo de cerca, alejar con los dedos (vuelve a plano y se apaga) y acercar otra vez: debe seguir plano hasta tocar «3D».
+
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.
 - ✅ (2026-11-24, sin probar) Sin conexión: la app guarda el mapa base de Bogotá (zoom 9–14). ✅ (2026-11-27) La web guarda lo visto y Bogotá a zoom 9–12 (probado en Chrome; falta Safari de iPhone).

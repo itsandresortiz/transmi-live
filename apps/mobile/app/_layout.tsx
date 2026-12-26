@@ -20,7 +20,8 @@ import Constants from "expo-constants";
 export const unstable_settings = { anchor: "(tabs)", initialRouteName: "(tabs)" };
 
 /** En Android las ventanas llevan un encabezado propio (título en la letra ancha y una X redonda) en vez de la barra blanca del sistema. */
-const ANDROID_HEADER = Platform.OS === "android" ? { header: ({ options }: { options: { title?: string } }) => <AppHeader title={options.title} /> } : {};
+// en Android las ventanas suben desde abajo como una hoja (como en iPhone), en vez del fundido del sistema
+const ANDROID_HEADER = Platform.OS === "android" ? { header: ({ options }: { options: { title?: string } }) => <AppHeader title={options.title} />, animation: "slide_from_bottom" as const } : {};
 
 export default function RootLayout() {
   const c = useColors();
