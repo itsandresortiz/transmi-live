@@ -1005,7 +1005,7 @@ export function searchPlanPlaces(state: TransitState, text: string, limit = 6): 
   return searchStopGroupsLite(state, q, limit);
 }
 /** «PORTAL 20 DE JULIO» → «Portal 20 de Julio»: algunos nombres vienen en mayúsculas sostenidas. */
-function tidyName(name: string): string {
+export function tidyName(name: string): string {
   if (name !== name.toUpperCase() || !/[A-ZÁÉÍÓÚÑ]{4}/.test(name)) return name;
   const small = new Set(["de", "del", "la", "las", "el", "los", "y", "con"]);
   return name.toLowerCase().split(" ").map((w, i) => (i > 0 && small.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");

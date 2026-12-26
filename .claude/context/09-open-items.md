@@ -135,6 +135,8 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 
 - **Animaciones y 3D** (2026-12-26, app sin ver en teléfono; 1.1.3): ¿se siente fluido al elegir fichas (fundido de color), abrir una opción de «Cómo llegar» (las de abajo bajan con resorte), ver llegadas que cambian de orden? ¿Se calienta? En Android: ¿el toque suave se siente bien y las ventanas suben desde abajo? 3D: encenderlo de cerca, alejar con los dedos (vuelve a plano y se apaga) y acercar otra vez: debe seguir plano hasta tocar «3D».
 
+- **Rediseño 1.1.3** (2026-12-26, visto en navegador, sin ver en teléfono): Inicio (carrusel y puntos, ¿la parada más cercana aparece rápido?, vidrio y sombras), Buscar (teclado, cambio de pestañas, lista larga de rutas fluida), «Cómo llegar» (barra y pasos con hoja encima del mapa) y Más; texto grande y Android. Capas de vidrio, animaciones y mapa no se ven en el navegador. La web conserva su diseño (ya tenía barra de tramos y pasos).
+
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.
 - ✅ (2026-11-24, sin probar) Sin conexión: la app guarda el mapa base de Bogotá (zoom 9–14). ✅ (2026-11-27) La web guarda lo visto y Bogotá a zoom 9–12 (probado en Chrome; falta Safari de iPhone).

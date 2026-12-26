@@ -19,7 +19,7 @@ import { useDemo } from "@/demo";
 import { shareAvailable, useShareRides } from "@/shareRide";
 import { CONFIG } from "@/config";
 import { usePlanner } from "@/planner/store";
-import { Tap, PAGE, Toggle } from "@/ui/kit";
+import { Card, Tap, PAGE, Toggle } from "@/ui/kit";
 import { useTestsMode } from "@/tests";
 import { GlassSegments } from "@/ui/GlassSegments";
 import { lift, radius, space, type, useColors } from "@/ui/theme";
@@ -103,24 +103,43 @@ export default function Mas() {
           </View>
         </Tap>
 
-        <Group title="SERVICIO" footer={!hasBuses ? downText().detail : late && ageMin != null ? `El último dato de los buses tiene ${ageMin} min.` : undefined}>
-          <Pressable onPress={secretTap} accessible={false}>
-          <View style={styles.row}>
-            <View style={[styles.tile, { backgroundColor: hasBuses && !late ? "#22c55e" : "#f59e0b" }]}><SymbolView name="dot.radiowaves.left.and.right" tintColor="#ffffff" size={17} /></View>
-            <View style={[styles.rowBody, { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line }]} accessible accessibilityLabel={hasBuses ? `${transit.fleet.size} buses en la calle` : downText().title}>
-              <Text style={[type.body, { color: c.text, flex: 1 }]}>{demo.on ? "Buses de ejemplo" : hasBuses ? "Buses en la calle" : "Datos en vivo"}</Text>
-              <Text style={[type.body, { color: c.muted, fontVariant: ["tabular-nums"] }]}>{hasBuses ? transit.fleet.size.toLocaleString("es-CO") : downText().short}</Text>
-            </View>
+        {/* el servicio de un vistazo: dos tarjetas con el número en grande */}
+        <View style={{ gap: space[2] }}>
+          <View style={styles.duo}>
+            <Pressable onPress={secretTap} style={{ flex: 1 }} accessible accessibilityLabel={demo.on ? "Buses de ejemplo" : hasBuses ? `${transit.fleet.size} buses en la calle${late ? ", datos con retraso" : ", en vivo"}` : downText().title}>
+              <Card style={styles.stat}>
+                <View style={styles.statTop}><SymbolView name="bus.fill" tintColor={c.accent} size={20} /><View style={[styles.statDot, { backgroundColor: demo.on ? "#8b5cf6" : hasBuses && !late ? "#22c55e" : "#f59e0b" }]} /></View>
+                <View>
+                  <Text style={[type.title, { color: c.text, fontVariant: ["tabular-nums"] }]} numberOfLines={1} adjustsFontSizeToFit>{hasBuses ? transit.fleet.size.toLocaleString("es-CO") : downText().short}</Text>
+                  <Text style={[type.caption, { color: c.muted }]} numberOfLines={1}>{demo.on ? "Buses de ejemplo" : hasBuses ? "Buses en la calle" : "Datos en vivo"}</Text>
+                </View>
+              </Card>
+            </Pressable>
+            <Tap onPress={() => router.push("/avisos")} accessibilityRole="button" accessibilityLabel={`Avisos del servicio: ${alerts || "ninguno"}`} style={{ flex: 1 }}>
+              <Card style={styles.stat}>
+                <View style={styles.statTop}><SymbolView name="bell.fill" tintColor={c.accent} size={20} /><SymbolView name="chevron.right" tintColor={c.muted} size={12} /></View>
+                <View>
+                  <Text style={[type.title, { color: c.text, fontVariant: ["tabular-nums"] }]} numberOfLines={1}>{alerts || "Ninguno"}</Text>
+                  <Text style={[type.caption, { color: c.muted }]} numberOfLines={1}>{alerts === 1 ? "Aviso del servicio" : "Avisos del servicio"}</Text>
+                </View>
+              </Card>
+            </Tap>
           </View>
-          </Pressable>
-          <Row last symbol="bell.fill" tint="#ef4444" title="Avisos del servicio" value={alerts ? String(alerts) : "Ninguno"} onPress={() => router.push("/avisos")} />
-        </Group>
+          {!hasBuses || (late && ageMin != null) ? <Text style={[type.caption, { color: c.muted, marginHorizontal: space[4] }]}>{!hasBuses ? downText().detail : `El último dato de los buses tiene ${ageMin} min.`}</Text> : null}
+        </View>
 
         <Group title="TUS COSAS">
           <Row symbol="star.fill" tint="#f59e0b" title="Favoritos" value={favs ? String(favs) : undefined} onPress={() => router.push("/favoritos")} />
           <Row symbol="location.fill" tint="#3b82f6" title="Cerca de mí" onPress={() => router.push("/cerca")} />
           <Row symbol="house.fill" tint="#10b981" title="Casa" value={saved.home?.name ?? "Agregar"} onPress={() => editPlace("home")} />
           <Row last symbol="briefcase.fill" tint="#6366f1" title="Trabajo" value={saved.work?.name ?? "Agregar"} onPress={() => editPlace("work")} />
+        </Group>
+
+        <Group bare title="APARIENCIA" footer="Automático usa la del teléfono.">
+          <View>
+            <GlassSegments variant="plain" value={appearance.mode} onChange={(m) => appearance.setMode(m)}
+              items={[{ key: "auto", label: "Automático" }, { key: "light", label: "Claro" }, { key: "dark", label: "Oscuro" }] as { key: AppearanceMode; label: string }[]} />
+          </View>
         </Group>
 
         <Group title="MAPA" footer={offline.enabled ? (offline.progress != null ? `Guardando el mapa de Bogotá: ${offline.progress} %.` : offline.mb != null ? `Mapa de Bogotá guardado en el teléfono (${offline.mb} MB): sin señal se siguen viendo las calles.` : "El mapa de Bogotá se guarda en el teléfono (unos 20 MB, una sola vez) para verlo sin señal.") : "Sin señal, solo se ven las zonas del mapa que ya habías mirado."}>
@@ -148,14 +167,7 @@ export default function Mas() {
         </Group>
         ) : null}
 
-        <Group bare title="APARIENCIA" footer="Automático usa la del teléfono.">
-          <View>
-            <GlassSegments variant="plain" value={appearance.mode} onChange={(m) => appearance.setMode(m)}
-              items={[{ key: "auto", label: "Automático" }, { key: "light", label: "Claro" }, { key: "dark", label: "Oscuro" }] as { key: AppearanceMode; label: string }[]} />
-          </View>
-        </Group>
-
-{tests || demo.on ? (
+        {tests || demo.on ? (
         <Group title="PRUEBAS" footer={demo.error ?? (demo.on ? "Estás viendo buses de ejemplo (lotes reales de una noche anterior). No son datos en vivo: apágalo para volver a los datos reales." : "Muestra buses de ejemplo para probar el mapa, las paradas y «Voy en este bus» cuando no hay servicio. No son datos en vivo.")}>
           <View style={styles.row}>
             <View style={[styles.tile, { backgroundColor: "#8b5cf6" }]}><SymbolView name="play.fill" tintColor="#ffffff" size={15} /></View>
@@ -168,7 +180,7 @@ export default function Mas() {
         ) : null}
 
         <Group title="AYUDA">
-          <Row symbol="exclamationmark.bubble.fill" tint="#8b5cf6" title="Reportar un problema o dar una idea" onPress={() => reportProblem({ what: "la app en general" })} link />
+          <Row symbol="exclamationmark.bubble.fill" tint="#8b5cf6" title="Reportar algo o dar una idea" onPress={() => reportProblem({ what: "la app en general" })} link />
           <Row last symbol="hand.raised.fill" tint="#64748b" title="Política de privacidad" onPress={() => void Linking.openURL("https://transmilive.com/privacidad.html")} link />
         </Group>
 
@@ -191,6 +203,10 @@ const styles = StyleSheet.create({
   heroSub: { color: "#ffffff", opacity: 0.72, fontSize: 14, fontWeight: "500" },
   heroBtn: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: space[2], backgroundColor: "#ffffff", paddingHorizontal: space[4], minHeight: 40, borderRadius: radius.pill },
   heroBtnText: { color: "#111114", fontSize: 15, fontWeight: "700" },
+  duo: { flexDirection: "row", gap: space[3] },
+  stat: { minHeight: 112, justifyContent: "space-between" },
+  statTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  statDot: { width: 9, height: 9, borderRadius: 5 },
   group: { gap: space[2] },
   groupCard: { borderRadius: radius.lg, borderCurve: "continuous", overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", paddingLeft: space[4], gap: space[3] },

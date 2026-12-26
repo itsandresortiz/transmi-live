@@ -3,6 +3,7 @@
 Formato: **Decisión** · contexto · alternativa descartada · por qué. (Más nuevas arriba.)
 
 ## 2026-12
+- **2026-12-26 · Inicio usa la ubicación solo si ya hay permiso.** La tarjeta «CERCA DE TI» sirve más que una lista fija, pero pedir permiso al abrir la app sin que nadie lo busque genera rechazo (y un «no» daña «Cerca de mí»). Descartado: pedirlo en Inicio. Se pide en «Cerca de mí», Buscar y «Cómo llegar».
 - **2026-12-16 · «Cómo llegar» sin bus en vivo: la espera sale del horario programado.** Contexto: el dueño quiere ver «llega en 9 min» como en otra app. Alternativa descartada: seguir con media frecuencia («aprox.»), que no dice cuándo pasa. Por qué: el horario del GTFS da la hora exacta programada y sus tiempos en bus cuadran con nuestro cálculo; se rotula «según horario» (nunca «en vivo»). Con datos en vivo, una ruta con buses reportando no usa el horario (sus buses mandan).
 - **2026-12-16 · (Reemplazada el mismo día: el dueño pidió el mapa a pantalla completa con la hoja encima.)** Mapa de «Cómo llegar» en la app dentro de la lista (250 pt). Contexto: la captura de referencia es un mapa grande con hoja encima. Alternativa descartada: rehacer la pestaña como mapa + hoja deslizable (mucho cambio sin poder probar en teléfono). Por qué: reusa el `TransitMap compact trip` ya probado en «Seguir este viaje»; si el dueño lo quiere a pantalla completa, es el siguiente paso.
 

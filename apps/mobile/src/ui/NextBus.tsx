@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { type LegDeparture, type RideLeg, nextDepartures } from "@transmi/application";
+import { type LegDeparture, type RideLeg, nextDepartures, tidyName } from "@transmi/application";
 import { transit } from "@/composition-root";
 import { hm } from "@/planner/format";
 import { Eta } from "@/ui/Eta";
@@ -24,7 +24,7 @@ export function NextBus({ leg, now, compact = false, shift = 0, prefix }: { leg:
   const lead = prefix ? `${prefix} ` : "";
   return (
     <View style={{ marginTop: compact ? 0 : space[2], gap: 2 }}>
-      {!compact ? <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{leg.shortName}{leg.headsign ? ` hacia ${leg.headsign}` : ""}</Text> : null}
+      {!compact ? <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{leg.shortName}{leg.headsign ? ` hacia ${tidyName(leg.headsign)}` : ""}</Text> : null}
       <View style={styles.nextRow}>
         {live ? <Eta at={d0.at} format={(t) => (t === "llegando" ? `${lead}ya está llegando` : `${lead}llega en ${t}`)} style={[type.caption, { color: tone, fontWeight: "700" }]} />
           : <Text style={[type.caption, { color: c.text, fontWeight: "700" }]}>{lead}{d0.at - now < 60 ? "sale ya" : `llega en ${Math.round((d0.at - now) / 60)} min`}</Text>}
@@ -34,6 +34,6 @@ export function NextBus({ leg, now, compact = false, shift = 0, prefix }: { leg:
     </View>
   );
 }
-const departureNote = (d: LegDeparture) => (d.kind === "live" ? "· en vivo" : d.kind === "schedule" ? `· según horario (${hm(d.at)})` : "· aprox.");
+const departureNote = (d: LegDeparture) => (d.kind === "live" ? "· en vivo" : d.kind === "schedule" ? `· programado ${hm(d.at)}` : "· aprox.");
 
 const styles = StyleSheet.create({ nextRow: { flexDirection: "row", alignItems: "center", gap: space[1], flexWrap: "wrap" } });

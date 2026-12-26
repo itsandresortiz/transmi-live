@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { downText } from "@/lastService";
 import { ActivityIndicator, Keyboard, PanResponder, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
@@ -10,7 +10,7 @@ import { router, useIsFocused } from "expo-router";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { SymbolView } from "@/ui/Symbol";
 import * as Haptics from "expo-haptics";
-import { TRAVEL_CHOICES, alertView, destinationNotices, type Itinerary, type PlanPlace, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
+import { TRAVEL_CHOICES, alertView, destinationNotices, type Itinerary, type PlanPlace, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, searchPlanPlaces, tidyName, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
 import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { placeText } from "@/trip";
 import { NextBus } from "@/ui/NextBus";
@@ -24,7 +24,8 @@ import { durText, hm, isRide, isWalk, meters, mins, transfersText } from "@/plan
 import { nowMode, sorted, usePlanner, type When } from "@/planner/store";
 import { useSaved } from "@/favorites";
 import { useRecents } from "@/recents";
-import { Card, Chip, PrimaryButton, RoundButton, Tap, PAGE, enterRow, smoothLayout } from "@/ui/kit";
+import { Card, Chip, PrimaryButton, RoundButton, Skeleton, Tap, PAGE, enterRow, smoothLayout } from "@/ui/kit";
+import { TripBar, legColor } from "@/ui/TripBar";
 import { TripBanner } from "@/ui/TripBanner";
 import { allowAlerts } from "@/notify";
 import { tipOnce } from "@/tips";
@@ -361,7 +362,12 @@ function Results() {
       </Card>
     </View>
   );
-  if (p.busy && !p.results) return <View style={styles.pad}><Card><Text style={[type.headline, { color: c.text }]}>Buscando cómo llegar…</Text><Text style={[type.body, { color: c.muted }]}>Combinando rutas y buses que van en vivo.</Text></Card></View>;
+  if (p.busy && !p.results) return (
+    // la forma de las tarjetas que vienen, latiendo, en vez de solo una frase
+    <View style={[styles.pad, { gap: space[3] }]} accessible accessibilityLabel="Buscando cómo llegar">
+      {[0, 1].map((i) => <Card key={i} style={{ gap: space[3] }}><Skeleton width="40%" height={28} /><Skeleton height={30} round={9} /><Skeleton width="70%" height={14} /></Card>)}
+    </View>
+  );
   if (!p.results) return null;
   if (!list.length) return (
     <View style={styles.pad}>
@@ -397,85 +403,97 @@ function Results() {
 }
 
 
+/** Un paso del viaje, igual que en el viaje que sigues (`app/trip.tsx`): a la izquierda el icono o la ruta y la línea que lleva al paso
+ *  siguiente, del color del bus; a la derecha qué hacer. */
+function Step({ icon, line, children }: { icon: ReactNode; line?: string; children: ReactNode }) {
+  return (
+    <View style={styles.step}>
+      <View style={styles.lane}>
+        <View style={styles.laneIcon}>{icon}</View>
+        {line ? <View style={[styles.laneLine, { backgroundColor: line }]} /> : null}
+      </View>
+      <View style={{ flex: 1, paddingBottom: line ? space[4] : 0 }}>{children}</View>
+    </View>
+  );
+}
+
 /** El paso del trasbordo: en qué estación, de qué vagón a cuál, cuánto caminas y qué bus tomas. */
-function TransferRow({ t }: { t: TransferPoint }) {
+function TransferStep({ t }: { t: TransferPoint }) {
   const c = useColors();
   const title = transferTitle(t), detail = transferDetail(t);
   return (
-    <View style={[styles.tpRow, { backgroundColor: c.cardAlt }]} accessible accessibilityLabel={`${title}. ${detail}`}>
-      <SymbolView name="arrow.triangle.swap" tintColor={c.accent} size={18} />
-      <View style={{ flex: 1 }}>
+    <Step line={c.line} icon={<View style={[styles.swapDot, { backgroundColor: c.accent + "22" }]}><SymbolView name="arrow.triangle.swap" tintColor={c.accent} size={14} /></View>}>
+      <View accessible accessibilityLabel={`${title}. ${detail}`}>
+        <Text style={[type.eyebrow, { color: c.accent }]}>TRASBORDO</Text>
         <Text style={[type.headline, { color: c.text }]}>{title}</Text>
         <Text style={[type.caption, { color: c.muted }]}>{detail}</Text>
       </View>
-    </View>
+    </Step>
   );
 }
 
 function TripCard({ it, open, onPress, now }: { it: Itinerary; open: boolean; onPress(): void; now: number }) {
   const c = useColors();
-  const first = it.legs.find(isRide);
+  const first = it.legs.find(isRide), firstAt = it.legs.findIndex(isRide);
   // dónde se cambia de bus: se dice en la tarjeta (sin abrirla) y como paso propio en el detalle
   const tps = useMemo(() => transfersOf(transit, it), [it]);
   const tpAt = new Map(tps.map((t) => [t.legIndex, t] as [number, TransferPoint]));
+  const chain = it.legs.map((l) => (isRide(l) ? `ruta ${l.shortName}` : `caminas ${mins(l.seconds)} min`)).join(", ");
   return (
     <Tap still onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: open }}
-      accessibilityLabel={`${durText(it.seconds)}, llegas ${hm(it.arriveAt)}, ${transfersText(it.transfers)}${tps.length ? `, trasbordo en ${tps.map((t) => t.station).join(" y en ")}` : ""}`}>
-      <Card style={open ? { borderWidth: 1.5, borderColor: c.accent } : undefined}>
+      accessibilityLabel={`${durText(it.seconds)}, llegas ${hm(it.arriveAt)}, ${chain}, ${transfersText(it.transfers)}${tps.length ? `, trasbordo en ${tps.map((t) => t.station).join(" y en ")}` : ""}`}>
+      <Card style={[{ gap: space[3], borderWidth: 1.5, borderColor: open ? c.accent : "transparent" }]}>
+        {/* cuánto tardas (izquierda) y a qué hora llegas (derecha), como en el viaje que sigues */}
         <View style={styles.tripTop}>
           <View style={{ flex: 1, gap: space[1] }}>
-            <View style={styles.tags}>{it.tags.map((t) => <View key={t} style={[styles.tag, { backgroundColor: t === "Más rápida" ? c.accent : c.cardAlt }]}><Text style={[type.caption, { color: t === "Más rápida" ? c.onAccent : c.text }]}>{t}</Text></View>)}</View>
-            <View style={styles.chain}>
-              {it.legs.map((l, i) => (
-                <View key={i} style={styles.chainItem}>
-                  {i > 0 ? <SymbolView name="chevron.right" tintColor={c.muted} size={10} /> : null}
-                  {isRide(l) ? (transit.routeById(l.routeId) ? <RouteBadge route={transit.routeById(l.routeId)!} /> : <Text style={[type.caption, { color: c.text }]}>{l.shortName}</Text>)
-                    : <View style={styles.walk}><SymbolView name="figure.walk" tintColor={c.muted} size={14} /><Text style={[type.caption, { color: c.muted }]}>{mins(l.seconds)} min</Text></View>}
-                </View>
-              ))}
-            </View>
+            {it.tags.length ? <View style={styles.tags}>{it.tags.map((t) => <View key={t} style={[styles.tag, { backgroundColor: t === "Más rápida" ? c.accent : c.cardAlt }]}><Text style={[type.caption, { color: t === "Más rápida" ? c.onAccent : c.text, fontWeight: "700" }]}>{t}</Text></View>)}</View> : null}
+            <Text style={[type.title, { color: c.text, fontSize: 26, fontVariant: ["tabular-nums"] }]}>{durText(it.seconds)}</Text>
           </View>
           <View style={{ alignItems: "flex-end" }}>
-            <Text style={[type.title, { color: c.text }]}>{durText(it.seconds)}</Text>
-            <Text style={[type.caption, { color: c.muted }]}>llegas {hm(it.arriveAt)}</Text>
+            <Text style={[type.eyebrow, { color: c.muted }]}>LLEGAS</Text>
+            <Text style={[type.headline, { color: c.text, fontVariant: ["tabular-nums"] }]}>{hm(it.arriveAt)}</Text>
           </View>
         </View>
-        <Text style={[type.caption, { color: c.muted, marginTop: space[2] }]}>
-          {first ? `${transfersText(it.transfers)} · ${meters(it.walkMeters)} a pie` : `Caminando · ${meters(it.walkMeters)}`}
+        <TripBar it={it} />
+        <Text style={[type.caption, { color: c.muted }]}>
+          {first ? `${transfersText(it.transfers)} · ${it.walkMeters < 10 ? "sin caminar" : `${meters(it.walkMeters)} a pie`}` : `Caminando · ${meters(it.walkMeters)}`}
         </Text>
-        {first ? <NextBus leg={first} now={now} /> : null}
-        {tps.length ? (
+        {first && !open ? <NextBus leg={first} now={now} /> : null}
+        {/* abierta, el trasbordo ya sale como paso */}
+        {tps.length && !open ? (
           <View style={styles.tpLine}>
             <SymbolView name="arrow.triangle.swap" tintColor={c.accent} size={14} />
             <Text style={[type.caption, { color: c.text, flex: 1, fontWeight: "600" }]} numberOfLines={2}>Trasbordo en {tps.map((t) => (t.boardStation !== t.station ? `${t.station} (sigue en ${t.boardStation})` : t.station)).join(" y en ")}</Text>
           </View>
         ) : null}
         {open ? (
-          <View style={{ marginTop: space[3], gap: space[3] }}>
-            <Text style={[type.eyebrow, { color: c.muted, marginTop: space[1] }]} accessibilityRole="header">PASO A PASO</Text>
+          <View style={[styles.steps, { borderTopColor: c.line }]}>
+            <Text style={[type.eyebrow, { color: c.muted, marginBottom: space[3] }]} accessibilityRole="header">PASO A PASO</Text>
             {it.legs.map((l, i) => isWalk(l) ? (
               // la caminata entre dos buses es el trasbordo: se dice dónde y entre qué vagones
-              tpAt.get(i + 1) ? <TransferRow key={i} t={tpAt.get(i + 1)!} /> :
-              <View key={i} style={styles.step}><SymbolView name="figure.walk" tintColor={c.muted} size={18} /><View style={{ flex: 1 }}><Text style={[type.headline, { color: c.text }]}>Camina {durText(l.seconds)} ({meters(l.meters)})</Text><Text style={[type.caption, { color: c.muted }]}>hasta {l.toName}</Text></View></View>
+              tpAt.get(i + 1) ? <TransferStep key={i} t={tpAt.get(i + 1)!} /> :
+              <Step key={i} line={c.line} icon={<SymbolView name="figure.walk" tintColor={c.muted} size={20} />}>
+                <Text style={[type.headline, { color: c.text }]}>Camina {durText(l.seconds)}</Text>
+                <Text style={[type.caption, { color: c.muted }]}>{meters(l.meters)} hasta {l.toName}</Text>
+              </Step>
             ) : (
-              <View key={i} style={{ gap: space[3] }}>
-              {tpAt.get(i) && i > 0 && !isWalk(it.legs[i - 1]!) ? <TransferRow t={tpAt.get(i)!} /> : null}
-              <Tap onPress={() => router.push({ pathname: "/stop/[id]", params: { id: l.board.id, route: l.routeId } })} accessibilityRole="button" accessibilityLabel={`Ver el bus ${l.shortName} en vivo y sus paradas`} style={styles.step}>
-                {transit.routeById(l.routeId) ? <RouteBadge route={transit.routeById(l.routeId)!} /> : null}
-                <View style={{ flex: 1 }}>
-                  <Text style={[type.headline, { color: c.text }]}>{l.headsign ? `${l.shortName} hacia ${l.headsign}` : `${SYSTEM_LABEL[l.system]} ${l.shortName}`}</Text>
-                  <Text style={[type.caption, { color: c.muted }]}>Sube en {l.board.name}</Text>
-                  {i === it.legs.findIndex(isRide) ? <NextBus leg={l} now={now} compact /> : <Text style={[type.caption, { color: c.muted }]}>Pasa cada ~{mins(l.headwaySeconds)} min · espera aprox. {durText(l.waitSeconds)}</Text>}
-                  <Text style={[type.caption, { color: c.muted }]}>{l.stops} {l.stops === 1 ? "parada" : "paradas"} · {durText(l.rideSeconds)}</Text>
-                  <Text style={[type.caption, { color: c.muted }]}>Baja en {l.alight.name}</Text>
-                  {l.lowFrequency ? <Text style={[type.caption, { color: "#d97706" }]}>Pasa con poca frecuencia (cada ~{mins(l.headwaySeconds)} min).</Text> : null}
-                  <Text style={[type.caption, { color: c.accent, marginTop: 2 }]}>Ver bus más cercano, seguirlo en vivo y sus paradas ›</Text>
-                </View>
-              </Tap>
+              <View key={i}>
+                {tpAt.get(i) && i > 0 && !isWalk(it.legs[i - 1]!) ? <TransferStep t={tpAt.get(i)!} /> : null}
+                <Tap still onPress={() => router.push({ pathname: "/stop/[id]", params: { id: l.board.id, route: l.routeId } })} accessibilityRole="button" accessibilityLabel={`${l.shortName}${l.headsign ? ` hacia ${l.headsign}` : ""}. Sube en ${l.board.name}, baja en ${l.alight.name}. Ver el bus en vivo y sus paradas`}>
+                  <Step line={legColor(l.system, c.dark)} icon={transit.routeById(l.routeId) ? <RouteBadge route={transit.routeById(l.routeId)!} /> : <SymbolView name="bus.fill" tintColor={c.muted} size={20} />}>
+                    <Text style={[type.headline, { color: c.text }]}>{l.headsign ? `Hacia ${tidyName(l.headsign)}` : `${SYSTEM_LABEL[l.system]} ${l.shortName}`}</Text>
+                    <Text style={[type.caption, { color: c.muted }]}>Sube en {l.board.name}</Text>
+                    {i === firstAt ? <NextBus leg={l} now={now} compact /> : <Text style={[type.caption, { color: c.muted }]}>Pasa cada ~{mins(l.headwaySeconds)} min · espera aprox. {durText(l.waitSeconds)}</Text>}
+                    <Text style={[type.caption, { color: c.muted }]}>{l.stops} {l.stops === 1 ? "parada" : "paradas"} · {durText(l.rideSeconds)}</Text>
+                    {l.lowFrequency ? <Text style={[type.caption, { color: "#d97706" }]}>Pasa con poca frecuencia (cada ~{mins(l.headwaySeconds)} min).</Text> : null}
+                    <Text style={[type.caption, { color: c.text, fontWeight: "700", marginTop: 2 }]}>Baja en {l.alight.name}</Text>
+                    <Text style={[type.caption, { color: c.accent, marginTop: 2 }]}>Ver el bus en vivo y sus paradas ›</Text>
+                  </Step>
+                </Tap>
               </View>
             ))}
-            <View style={styles.step}><SymbolView name="mappin.circle.fill" tintColor={c.accent} size={18} /><Text style={[type.headline, { color: c.text }]}>Llegas a las {hm(it.arriveAt)}</Text></View>
-            {first ? <PrimaryButton label="Seguir este viaje" symbol="bell.fill" a11y="Seguir este viaje: te avisamos cuándo subir, cuándo bajar y qué sigue" onPress={() => { void allowAlerts(); useTrip.getState().start(it, usePlanner.getState().dest); router.push("/trip"); }} /> : null}
+            <Step icon={<SymbolView name="mappin.circle.fill" tintColor={c.accent} size={22} />}><Text style={[type.headline, { color: c.text, minHeight: 30, lineHeight: 30 }]}>Llegas a las {hm(it.arriveAt)}</Text></Step>
+            {first ? <View style={{ marginTop: space[4] }}><PrimaryButton label="Seguir este viaje" symbol="bell.fill" a11y="Seguir este viaje: te avisamos cuándo subir, cuándo bajar y qué sigue" onPress={() => { void allowAlerts(); useTrip.getState().start(it, usePlanner.getState().dest); router.push("/trip"); }} /></View> : null}
           </View>
         ) : null}
       </Card>
@@ -502,18 +520,19 @@ const styles = StyleSheet.create({
   tripTop: { flexDirection: "row", gap: space[3] },
   tags: { flexDirection: "row", gap: space[2], flexWrap: "wrap" },
   tag: { paddingHorizontal: space[2], minHeight: 22, borderRadius: radius.pill, justifyContent: "center" },
-  chain: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space[1] },
-  chainItem: { flexDirection: "row", alignItems: "center", gap: space[1] },
-  walk: { flexDirection: "row", alignItems: "center", gap: 2 },
-  step: { flexDirection: "row", alignItems: "flex-start", gap: space[3] },
-  tpLine: { flexDirection: "row", alignItems: "center", gap: space[2], marginTop: space[1] },
+  steps: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space[3] },
+  step: { flexDirection: "row", alignItems: "stretch", gap: space[3] },
+  lane: { width: 56, alignItems: "center" },
+  laneIcon: { minHeight: 30, alignItems: "center", justifyContent: "center" },
+  laneLine: { flex: 1, width: 3, borderRadius: 2, marginVertical: 4, minHeight: 12 },
+  swapDot: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  tpLine: { flexDirection: "row", alignItems: "center", gap: space[2] },
   sheet: { position: "absolute", left: 0, right: 0, bottom: 0, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderCurve: "continuous", ...lift(-2, 16, 0.18) },
   grab: { alignItems: "center", paddingTop: space[2], paddingBottom: space[1] },
   grabTap: { paddingHorizontal: space[8], paddingVertical: space[2] },
   handle: { width: 40, height: 5, borderRadius: 3 },
   feed: { position: "absolute", left: space[4], right: space[4], alignItems: "flex-start" },
   mapBtn: { position: "absolute", right: space[4] },
-  tpRow: { flexDirection: "row", alignItems: "flex-start", gap: space[3], padding: space[3], borderRadius: radius.md, borderCurve: "continuous" },
 });
 
 /** ¿Es el mismo lugar por el nombre? (OpenStreetMap suele traer el mismo centro comercial que Catastro: se muestra una vez). */

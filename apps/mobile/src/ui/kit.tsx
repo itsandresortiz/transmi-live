@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AppState, Platform, Pressable, StyleSheet, Switch, Text, View, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { FadeInDown, LinearTransition, interpolateColor, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { FadeInDown, LinearTransition, interpolateColor, useAnimatedStyle, useDerivedValue, useSharedValue, withRepeat, withSpring, withTiming } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { SymbolView, type SFSymbol } from "@/ui/Symbol";
@@ -46,6 +46,16 @@ export function Card({ children, style, dark = false }: { children: ReactNode; s
   return (
     <View style={[styles.card, { backgroundColor: dark ? c.ink : c.card, shadowColor: c.shadow }, style]}>{children}</View>
   );
+}
+
+/** Bloque gris que late mientras llega el contenido (en vez de la frase «Cargando…»). Quieto con «Reducir movimiento». */
+export function Skeleton({ width = "100%", height = 16, round = 8, style }: { width?: ViewStyle["width"]; height?: number; round?: number; style?: StyleProp<ViewStyle> }) {
+  const c = useColors();
+  const { reduceMotion } = useAccessibility();
+  const o = useSharedValue(1);
+  useEffect(() => { o.value = reduceMotion ? 1 : withRepeat(withTiming(0.45, { duration: 700 }), -1, true); }, [reduceMotion, o]);
+  const anim = useAnimatedStyle(() => ({ opacity: o.value }));
+  return <Animated.View accessible={false} style={[{ width, height, borderRadius: round, borderCurve: "continuous", backgroundColor: c.cardAlt }, style, anim]} />;
 }
 
 /** Sobre el mapa (`scheme="light"`) se usa el vidrio «claro» de iOS: deja ver el mapa a través y lo refracta, en vez del esmerilado casi blanco. */

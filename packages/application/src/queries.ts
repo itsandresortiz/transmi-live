@@ -222,7 +222,10 @@ export function searchStopGroups(state: TransitState, query: string, limit = 40)
   const trunkish = (g: StopGroup) => (g.stops.some((s) => state.labelOf(s).wagon || state.labelOf(s).platform) ? 0 : 1);
   // y antes que todo, lo que se llama igual a lo buscado: «portal suba» trae el portal y también el paradero «Portal Suba» / «Portal de Suba»
   // (con «Cómo llegar» se piden pocos resultados y las otras estaciones de Suba lo dejaban por fuera)
-  const fit = (g: StopGroup) => { const t = bare(normalize(g.title)); return t === qb || t === bare(rest ?? "\u0000") ? 0 : t.startsWith(qb) ? 1 : 2; };
+  const fit = (g: StopGroup) => { const t = bare(normalize(g.title));
+    // «suba» a secas trae de primeras el Portal Suba (antes quedaba después de las estaciones «Suba - …», fuera de los primeros resultados)
+    if (!trunkish(g) && /^(?:portal|terminal) /.test(t) && t.replace(/^\S+ /, "") === qb) return 0;
+    return t === qb || t === bare(rest ?? "\u0000") ? 0 : t.startsWith(qb) ? 1 : 2; };
   groups.sort((a, b) => fit(a) - fit(b) || trunkish(a) - trunkish(b) || b.stops.length - a.stops.length || a.title.localeCompare(b.title, "es"));
   return groups.slice(0, limit);
 }

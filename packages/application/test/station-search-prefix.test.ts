@@ -27,6 +27,15 @@ describe("buscar «estación …»", () => {
   it("con o sin artículo junta los vagones que vienen con nombres distintos", () => {
     expect([...searchPlanPlaces(world(), "estacion la campiña", 6)[0]!.stopIds ?? []].sort()).toEqual(["w2", "w3"]);
   });
+  it("«suba» a secas da primero el Portal Suba y no las estaciones «Suba - …»", () => {
+    const st = world(), net = st.network;
+    net.stops.set("s1", { id: "s1", code: "", name: "Suba - Calle 95 A - 4", position: { lat: 4.69, lon: -74.07 } });
+    net.stops.set("ps", { id: "ps", code: "", name: "Portal Suba T1", position: { lat: 4.746, lon: -74.094 } });
+    const sh = net.shapes.get("T")![0]!;
+    net.shapes.set("T", [{ ...sh, stopIds: [...sh.stopIds, "s1", "ps"] }]);
+    st.setNetwork(net);
+    expect(searchPlanPlaces(st, "suba", 6)[0]!.name).toBe("Portal Suba");
+  });
   it("los avisos de la estación de destino salen arriba de los resultados", () => {
     const st = world(), d = searchPlanPlaces(st, "estacion sena", 1)[0]!;
     expect(destinationNotices(st, d, []).map((x) => x.alert.title)).toEqual(["SENA solo hacia el norte"]);

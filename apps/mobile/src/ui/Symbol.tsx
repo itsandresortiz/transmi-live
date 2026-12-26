@@ -15,7 +15,7 @@ const ANDROID: Record<string, IonName> = {
   bell: "notifications-outline", "bell.fill": "notifications", "bell.badge.fill": "notifications", "bell.slash": "notifications-off",
   "briefcase.fill": "briefcase", "cablecar.fill": "train", "building.2.fill": "business", bus: "bus", "bus.fill": "bus",
   "checkmark.circle.fill": "checkmark-circle", "chevron.down": "chevron-down", "chevron.left": "chevron-back", "chevron.right": "chevron-forward", "chevron.up": "chevron-up",
-  "circle.fill": "ellipse", "clock.arrow.circlepath": "time-outline", "dot.radiowaves.left.and.right": "radio", "ellipsis.circle": "ellipsis-horizontal-circle",
+  "circle.fill": "ellipse", "creditcard.fill": "card", "clock.arrow.circlepath": "time-outline", "dot.radiowaves.left.and.right": "radio", "ellipsis.circle": "ellipsis-horizontal-circle",
   "exclamationmark.bubble.fill": "chatbubble-ellipses", "exclamationmark.triangle.fill": "warning", "moon.zzz.fill": "moon", "figure.walk": "walk", "hand.raised.fill": "hand-left",
   house: "home-outline", "house.fill": "home", "info.circle": "information-circle", "info.circle.fill": "information-circle",
   "location.fill": "navigate", "location.slash.fill": "navigate-outline", "location.north.fill": "navigate", "location.north.line.fill": "navigate",

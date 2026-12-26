@@ -3,14 +3,14 @@ import { FlatList, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SymbolView, type SFSymbol } from "@/ui/Symbol";
 import { router } from "expo-router";
-import { describeStopGroup, findBuses, looksLikeBus, placeToPlan, searchRoutes, searchStopGroups, type PlanPlace } from "@transmi/application";
+import { describeStopGroup, findBuses, looksLikeBus, matchParts, placeToPlan, searchRoutes, searchStopGroups, type PlanPlace } from "@transmi/application";
 import { SYSTEM_LABEL, systemFullLabel, routeCodes, routeTitle, routeVariant, stopLabelText, type Route } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { useTransitVersion } from "@/hooks";
 import { useSaved } from "@/favorites";
-import { Card, PAGE, Tap } from "@/ui/kit";
+import { PAGE, Tap } from "@/ui/kit";
+import { ListHead, ListRow, type ListRowProps } from "@/ui/ListRow";
 import { GlassSegments } from "@/ui/GlassSegments";
-import { RouteBadge } from "@/ui/RouteBadge";
 import { usePlaceIndex } from "@/lugaresOficiales";
 import { geocode } from "@/geocode";
 import { locateMe } from "@/location";
@@ -19,17 +19,20 @@ import { useRecents } from "@/recents";
 import type { RecentSearch } from "@transmi/application";
 import { lift, SYSTEM_COLOR, radius, space, type, useColors } from "@/ui/theme";
 
-type Kind = "rutas" | "paradas";
+type Kind = "todo" | "rutas" | "paradas" | "lugares";
+const PLACEHOLDER: Record<Kind, string> = { todo: "Ruta, parada, lugar o bus", rutas: "Número o nombre de la ruta", paradas: "Parada, estación o código", lugares: "Lugar o dirección" };
+/** Lo que se pinta en la lista: títulos de grupo, filas y textos de ayuda. */
+type Item = { key: string } & ({ t: "head"; title: string; action?: string; onAction?(): void; a11y?: string } | { t: "row"; row: ListRowProps } | { t: "note"; text: string; link?: { label: string; a11y: string; go(): void } });
 /** Una parada, estación o portal en la lista: a cuál abrir, cómo se llama y una línea que dice qué es. */
 interface StopRow { key: string; id: string; /** Todos sus vagones o paradas, si es una estación. */ ids?: string[]; name: string; detail: string; symbol: SFSymbol; tint: string }
 const ICON: Record<"Estación" | "Portal" | "Paradero", SFSymbol> = { Estación: "tram.fill", Portal: "building.2.fill", Paradero: "signpost.right.fill" };
 
-/** Buscador: un solo campo para rutas y para paradas, estaciones y portales (por nombre o por el código del paradero). */
+/** Buscador: un solo campo para rutas, paradas, lugares y buses. «Todo» mezcla lo mejor de cada grupo; las otras pestañas muestran la lista completa. */
 export default function Buscar() {
   const c = useColors();
   const version = useTransitVersion();
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<Kind>("rutas");
+  const [kind, setKind] = useState<Kind>("todo");
   const saved = useSaved();
   const q = query.trim();
 
@@ -57,19 +60,19 @@ export default function Buscar() {
   const placeIx = usePlaceIndex();
   const [near, setNear] = useState<{ lat: number; lon: number } | null>(null);
   useEffect(() => { if (q.length === 3 && !near) void locateMe().then((m) => setNear(m ?? null)).catch(() => undefined); }, [q, near]);
-  const official = useMemo(() => (placeIx && q.length >= 3 && !busQuery ? placeIx.search(q, near, 3).map((pl) => placeToPlan(transit, pl)) : []), [placeIx, q, near, busQuery]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const official = useMemo(() => (placeIx && q.length >= 3 && !busQuery ? placeIx.search(q, near, 8).map((pl) => placeToPlan(transit, pl)) : []), [placeIx, q, near, busQuery]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [remote, setRemote] = useState<PlanPlace[]>([]);
   const seq = useRef(0);
   useEffect(() => {
     setRemote([]);
     if (q.length < 4 || busQuery) return;
     const id = ++seq.current, ctl = new AbortController();
-    const t = setTimeout(() => { void geocode(q, near, ctl.signal).then((r) => { if (id === seq.current) setRemote(r.slice(0, 3)); }).catch(() => undefined); }, 450);
+    const t = setTimeout(() => { void geocode(q, near, ctl.signal).then((r) => { if (id === seq.current) setRemote(r); }).catch(() => undefined); }, 450);
     return () => { clearTimeout(t); ctl.abort(); };
   }, [q, busQuery]);   // eslint-disable-line react-hooks/exhaustive-deps
   const places = useMemo(() => {
     const out: PlanPlace[] = [...official];
-    for (const r of remote) if (out.length < 4 && !out.some((o) => Math.abs(o.position.lat - r.position.lat) + Math.abs(o.position.lon - r.position.lon) < 0.0008)) out.push(r);
+    for (const r of remote) if (out.length < 12 && !out.some((o) => Math.abs(o.position.lat - r.position.lat) + Math.abs(o.position.lon - r.position.lon) < 0.0008)) out.push(r);
     return out;
   }, [official, remote]);
   const goTo = (place: PlanPlace) => {
@@ -79,102 +82,75 @@ export default function Buscar() {
   // lo que se abre desde aquí queda en «Recientes» (solo en este teléfono), para volver con un toque sin escribirlo otra vez
   const openRoute = (id: string) => { useRecents.getState().addSearch({ k: "route", id }); router.push({ pathname: "/route/[id]", params: { id } }); };
   const openStop = (id: string, ids?: readonly string[]) => { useRecents.getState().addSearch(ids && ids.length > 1 ? { k: "stop", id, ids } : { k: "stop", id }); router.push({ pathname: "/stop/[id]", params: { id } }); };
+  const recentPlaces = useRecents((r) => r.places);
   const recentSearches = useRecents((r) => r.searches);
   const recent = useMemo(() => recentSearches.flatMap((x) => recentRow(x)).slice(0, 6), [recentSearches, version]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const loading = !transit.network.routes.size;
-  const count = (n: number) => (q.length >= 2 && n ? ` (${n})` : "");
-  const header = (
-    <View>
-      {/* arriba y fijo: antes quedaba debajo de «Recientes» e iba bajando con cada búsqueda */}
-      {kind === "rutas" && q.length < 2 ? (
-        <View style={styles.hintWrap}>
-          <Tap onPress={() => router.push("/enbus")} accessibilityRole="button" accessibilityLabel="¿En qué bus vas? Encontrarlo con mi ubicación" style={styles.rowWrap0}>
-            <Card style={[styles.row, { borderWidth: 1.5, borderColor: c.accent }]}>
-              <View style={[styles.ico, { backgroundColor: c.accent }]}><SymbolView name="bus.fill" tintColor="#ffffff" size={16} /></View>
-              <View style={styles.rowText}><Text style={[type.headline, { color: c.text }]}>¿En qué bus vas?</Text><Text style={[type.caption, { color: c.muted }]}>Lo encontramos con tu ubicación, aunque no salga en el mapa</Text></View>
-              <SymbolView name="chevron.right" tintColor={c.muted} size={14} />
-            </Card>
-          </Tap>
-        </View>
-      ) : null}
-      {busQuery ? (
-        <View style={styles.hintWrap}>
-          <Text style={[type.eyebrow, { color: c.muted }]}>BUSES</Text>
-          {buses.length ? buses.map((v) => {
-            const r = transit.routeOf(v), head = transit.sequenceForDisplay(v)?.shape.headsign;
-            return (
-              <Tap key={v.id} onPress={() => router.push({ pathname: "/bus/[id]", params: { id: v.id } })} accessibilityRole="button" accessibilityLabel={`Bus ${v.plate ?? v.label}, ruta ${r?.shortName ?? ""}`} style={styles.rowWrap0}>
-                <Card style={styles.row}>
-                  {r ? <RouteBadge route={r} /> : <View style={[styles.ico, { backgroundColor: SYSTEM_COLOR[v.system] }]}><SymbolView name="bus.fill" tintColor="#ffffff" size={16} /></View>}
-                  <View style={styles.rowText}>
-                    <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{[v.label, v.plate].filter(Boolean).join(" · ")}</Text>
-                    <Text style={[type.caption, { color: c.muted }]} numberOfLines={1}>{head ? `Hacia ${head}` : r ? routeTitle(r) : SYSTEM_LABEL[v.system]}</Text>
-                  </View>
-                  <SymbolView name="chevron.right" tintColor={c.muted} size={14} />
-                </Card>
-              </Tap>
-            );
-          }) : (
-            <>
-              <Text style={[type.caption, { color: c.muted }]}>{loading ? "Cargando…" : `Ningún bus con «${q}» está enviando su ubicación ahora. Puede que haya terminado su recorrido o que TransMilenio no esté recibiendo su señal.`}</Text>
-              {loading ? null : <Tap onPress={() => router.push("/enbus")} accessibilityRole="button" accessibilityLabel="Voy en ese bus: seguirme con mi ubicación"><Text style={[type.headline, { color: c.accent }]}>¿Vas en ese bus? Te seguimos con tu ubicación ›</Text></Tap>}
-            </>
-          )}
-        </View>
-      ) : null}
-      {q.length < 2 && recent.length ? (
-        <View style={styles.hintWrap}>
-          <View style={styles.recentHead}>
-            <Text style={[type.eyebrow, { color: c.muted }]} accessibilityRole="header">RECIENTES</Text>
-            <Tap onPress={() => useRecents.getState().clearSearches()} accessibilityRole="button" accessibilityLabel="Borrar las búsquedas recientes"><Text style={[type.caption, { color: c.accent, fontSize: 14 }]}>Borrar</Text></Tap>
-          </View>
-          {recent.map((x) => (
-            <Tap key={x.key} onPress={() => (x.item.k === "route" ? openRoute(x.item.id) : x.item.k === "stop" ? openStop(x.item.id, x.item.ids) : goTo(x.item.place))} accessibilityRole="button" accessibilityLabel={`${x.title}, ${x.sub}`} style={styles.rowWrap0}>
-              <Card style={styles.row}>
-                {x.route ? <RouteBadge route={x.route} /> : <View style={[styles.ico, { backgroundColor: x.tint ?? c.accent }]}><SymbolView name={x.symbol} tintColor="#ffffff" size={16} /></View>}
-                <View style={styles.rowText}>
-                  <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{x.title}</Text>
-                  <Text style={[type.caption, { color: c.muted }]} numberOfLines={1}>{x.sub}</Text>
-                </View>
-                <SymbolView name={x.item.k === "place" ? "arrow.triangle.turn.up.right.diamond.fill" : "chevron.right"} tintColor={x.item.k === "place" ? c.accent : c.muted} size={x.item.k === "place" ? 18 : 14} />
-              </Card>
-            </Tap>
-          ))}
-        </View>
-      ) : null}
-      {places.length ? (
-        <View style={styles.hintWrap}>
-          <Text style={[type.eyebrow, { color: c.muted }]}>LUGARES · CÓMO LLEGAR</Text>
-          {places.map((pl, i) => (
-            <Tap key={`${pl.name}${i}`} onPress={() => goTo(pl)} accessibilityRole="button" accessibilityLabel={`Cómo llegar a ${pl.name}${pl.detail ? `, ${pl.detail}` : ""}`} style={styles.rowWrap0}>
-              <Card style={styles.row}>
-                <View style={[styles.ico, { backgroundColor: c.accent }]}><SymbolView name="mappin" tintColor="#ffffff" size={16} /></View>
-                <View style={styles.rowText}>
-                  <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{pl.name}</Text>
-                  {pl.detail ? <Text style={[type.caption, { color: c.muted }]} numberOfLines={1}>{pl.detail}</Text> : null}
-                </View>
-                <SymbolView name="arrow.triangle.turn.up.right.diamond.fill" tintColor={c.accent} size={18} />
-              </Card>
-            </Tap>
-          ))}
-        </View>
-      ) : null}
-      {kind === "paradas" && q.length < 2 ? (
-        <View style={styles.hintWrap}>
-          <Text style={[type.caption, { color: c.muted }]}>Escribe el nombre de la parada, estación o portal, o el código que sale en el paradero.</Text>
-          <Tap onPress={() => router.push("/cerca")} accessibilityRole="button" accessibilityLabel="Ver las paradas cerca de mí" style={styles.rowWrap0}>
-            <Card style={styles.row}>
-              <View style={[styles.ico, { backgroundColor: c.accent }]}><SymbolView name="location.fill" tintColor="#ffffff" size={16} /></View>
-              <View style={styles.rowText}><Text style={[type.headline, { color: c.text }]}>Paradas cerca de mí</Text><Text style={[type.caption, { color: c.muted }]}>Con los buses que vienen</Text></View>
-              <SymbolView name="chevron.right" tintColor={c.muted} size={14} />
-            </Card>
-          </Tap>
-          {stops.length ? <Text style={[type.eyebrow, { color: c.muted, marginTop: space[2] }]}>TUS PARADAS</Text> : null}
-        </View>
-      ) : null}
-    </View>
-  );
+  const items = useMemo<Item[]>(() => {
+    const out: Item[] = [];
+    // un grupo: título y filas pegadas (la primera y la última llevan las esquinas redondas)
+    const group = (title: string, rows: (ListRowProps & { key: string })[], more?: { action: string; onAction(): void; a11y?: string }) => {
+      if (!rows.length) return;
+      if (title) out.push({ key: "h" + title, t: "head", title, ...more });
+      rows.forEach(({ key, ...row }, i) => out.push({ key: title + key, t: "row", row: { ...row, first: i === 0, last: i === rows.length - 1 } }));
+    };
+    const routeRow = (r: Route) => {
+      const codes = routeCodes(r), sub = [systemFullLabel(r.system), codes.length > 1 ? codes.join(" y ") : "", routeVariant(r) ?? ""].filter(Boolean).join(" · ");
+      return { key: r.id, route: r, title: r.longName ? routeTitle(r) : SYSTEM_LABEL[r.system], sub, match: q, onPress: () => openRoute(r.id), a11y: `Ruta ${r.shortName}, ${sub}${r.longName ? `, ${routeTitle(r)}` : ""}` };
+    };
+    const stopRow = (s: StopRow) => ({ key: s.key, symbol: s.symbol, tint: s.tint, title: s.name, sub: s.detail, match: q, onPress: () => openStop(s.id, s.ids) });
+    const placeRow = (pl: PlanPlace, i: number) => ({ key: `${pl.name}${i}`, title: pl.name.split(" · ")[0]!, sub: pl.detail, match: q, go: "trip" as const, onPress: () => goTo(pl), a11y: `Cómo llegar a ${pl.name}${pl.detail ? `, ${pl.detail}` : ""}` });
+    const enBus = { key: "enbus", symbol: "bus.fill" as SFSymbol, title: "¿En qué bus vas?", sub: "Lo encontramos con tu ubicación", onPress: () => router.push("/enbus"), a11y: "¿En qué bus vas? Encontrarlo con mi ubicación" };
+    const cerca = { key: "cerca", symbol: "location.fill" as SFSymbol, tint: "#3b82f6", title: "Paradas cerca de mí", sub: "Con los buses que vienen", onPress: () => router.push("/cerca") };
+
+    if (q.length < 2) {
+      if (kind === "todo") group("", [enBus, cerca]);
+      if (kind === "rutas") group("", [enBus]);
+      if (kind === "paradas") group("", [cerca]);
+      if (kind === "todo") {
+        group("RECIENTES", recent.map((x) => ({ key: x.key, route: x.route, symbol: x.symbol, tint: x.tint, title: x.title, sub: x.sub, go: x.item.k === "place" ? "trip" as const : "open" as const, onPress: () => (x.item.k === "route" ? openRoute(x.item.id) : x.item.k === "stop" ? openStop(x.item.id, x.item.ids) : goTo(x.item.place)) })),
+          { action: "Borrar", onAction: () => useRecents.getState().clearSearches(), a11y: "Borrar las búsquedas recientes" });
+      }
+      if (kind === "todo" || kind === "paradas") group("TUS PARADAS", stops.map(stopRow));
+      if (kind === "paradas" && !stops.length) out.push({ key: "np", t: "note", text: "Escribe el nombre de la parada, estación o portal, o el código que sale en el paradero." });
+      if (kind === "lugares") {
+        group("RECIENTES", recentPlaces.map((p, i) => ({ ...placeRow(p, i), match: undefined })), { action: "Borrar", onAction: () => useRecents.getState().clearPlaces(), a11y: "Borrar los lugares recientes" });
+        out.push({ key: "nl", t: "note", text: "Escribe un lugar («cc andino») o una dirección («calle 72 # 10-34») y te decimos cómo llegar." });
+      }
+      // un solo número o letra ya filtra las rutas («7», «B»)
+      if (kind === "rutas" || (kind === "todo" && q)) { if (loading) out.push({ key: "nc", t: "note", text: "Cargando rutas…" }); else group(q ? "RUTAS" : "TODAS LAS RUTAS", (kind === "rutas" ? routes : routes.slice(0, 5)).map(routeRow), kind === "todo" && routes.length > 5 ? { action: `Ver las ${routes.length}`, onAction: () => setKind("rutas"), a11y: `Ver las ${routes.length} rutas` } : undefined); }
+      return out;
+    }
+
+    if (busQuery && kind === "todo") {
+      group("BUSES", buses.map((v) => {
+        const r = transit.routeOf(v), head = transit.sequenceForDisplay(v)?.shape.headsign;
+        return { key: v.id, route: r, symbol: "bus.fill" as SFSymbol, tint: SYSTEM_COLOR[v.system], title: [v.label, v.plate].filter(Boolean).join(" · "), sub: head ? `Hacia ${head}` : r ? routeTitle(r) : SYSTEM_LABEL[v.system], match: q, onPress: () => router.push({ pathname: "/bus/[id]", params: { id: v.id } }), a11y: `Bus ${v.plate ?? v.label}, ruta ${r?.shortName ?? ""}` };
+      }));
+      if (!buses.length && !loading) out.push({ key: "nb", t: "note", text: `Ningún bus con «${q}» está enviando su ubicación ahora. Puede que haya terminado su recorrido o que TransMilenio no esté recibiendo su señal.`, link: { label: "¿Vas en ese bus? Te seguimos con tu ubicación ›", a11y: "Voy en ese bus: seguirme con mi ubicación", go: () => router.push("/enbus") } });
+    }
+    const all = kind === "todo";
+    const more = (n: number, max: number, to: Kind, what: string) => (all && n > max ? { action: n >= 40 ? "Ver todas" : `Ver las ${n}`, onAction: () => setKind(to), a11y: `Ver las ${n} ${what}` } : undefined);
+    const addRoutes = () => { if (all || kind === "rutas") group("RUTAS", (all ? routes.slice(0, 4) : routes).map(routeRow), more(routes.length, 4, "rutas", "rutas")); };
+    const addStops = (list = stops) => { if (all || kind === "paradas") group("PARADAS Y ESTACIONES", (all ? list.slice(0, 5) : list).map(stopRow), more(list.length, 5, "paradas", "paradas")); };
+    const addPlaces = () => { if (all || kind === "lugares") group("LUGARES · CÓMO LLEGAR", (all ? places.slice(0, 4) : places).map(placeRow), all && places.length > 4 ? { action: "Ver más", onAction: () => setKind("lugares"), a11y: "Ver más lugares" } : undefined); };
+    // si se escribió el número de una ruta, las rutas van de primeras; si es un nombre («suba», «andino»), primero paradas y lugares
+    const code = q.toLowerCase().replace(/\s+/g, "");
+    if (routes[0] && routeCodes(routes[0]).some((x) => x.toLowerCase().startsWith(code))) {
+      // con «b1» también coinciden códigos de paraderos («304B10»): en «Todo» solo salen las paradas que lo llevan en el nombre
+      addRoutes(); addStops(all ? stops.filter((s) => matchParts(s.name, q).some((x) => x.hit)) : stops); addPlaces();
+    } else { addStops(); addPlaces(); addRoutes(); }
+    if (!out.length) {
+      const elsewhere = kind === "rutas" ? stops.length + places.length : kind === "paradas" ? routes.length + places.length : kind === "lugares" ? routes.length + stops.length : 0;
+      out.push({ key: "none", t: "note", text: loading ? "Cargando rutas y paradas…" : `No encontramos «${q}»${all ? ". Prueba con otro nombre, un número de ruta o el código del paradero." : " aquí."}`, link: elsewhere ? { label: "Buscar en todo ›", a11y: "Buscar en todo", go: () => setKind("todo") } : undefined });
+    }
+    return out;
+  }, [version, q, kind, routes, stops, places, buses, recent, recentPlaces, loading, busQuery]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // al cambiar de pestaña o de búsqueda, la lista vuelve arriba
+  const list = useRef<FlatList<Item>>(null);
+  useEffect(() => { list.current?.scrollToOffset({ offset: 0, animated: false }); }, [q, kind]);
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: c.bg }]} edges={["top"]}>
@@ -182,68 +158,31 @@ export default function Buscar() {
       <View style={[styles.search, { backgroundColor: c.card, shadowColor: c.shadow }]}>
         <SymbolView name="magnifyingglass" tintColor={c.muted} size={17} />
         <TextInput selectionColor={c.accent} cursorColor={c.accent} underlineColorAndroid="transparent"
-          value={query} onChangeText={setQuery} placeholder={kind === "rutas" ? "Ruta, lugar, dirección o bus" : "Parada, estación, código o lugar"} placeholderTextColor={c.muted}
-          autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" returnKeyType="search"
-          accessibilityLabel={kind === "rutas" ? "Buscar una ruta" : "Buscar una parada, estación o portal"} style={[type.body, styles.input, { color: c.text }]}
+          value={query} onChangeText={setQuery} placeholder={PLACEHOLDER[kind]} placeholderTextColor={c.muted}
+          autoCorrect={false} autoCapitalize="none" returnKeyType="search"
+          accessibilityLabel="Buscar una ruta, parada, estación, lugar o bus" style={[type.body, styles.input, { color: c.text }]}
         />
+        {/* X propia: la del sistema solo existe en iPhone */}
+        {query ? <Tap onPress={() => setQuery("")} haptic={false} accessibilityRole="button" accessibilityLabel="Borrar lo escrito"><SymbolView name="xmark.circle.fill" tintColor={c.muted} size={18} /></Tap> : null}
       </View>
       <View style={styles.segments}>
         <GlassSegments<Kind> variant="plain" value={kind} onChange={setKind}
-          items={[{ key: "rutas", label: `Rutas${count(routes.length)}` }, { key: "paradas", label: `Paradas${count(stops.length)}` }]} />
+          items={[{ key: "todo", label: "Todo" }, { key: "rutas", label: "Rutas" }, { key: "paradas", label: "Paradas" }, { key: "lugares", label: "Lugares" }]} />
       </View>
-
-      {kind === "rutas" ? (
-        <FlatList<Route>
-          key="rutas"
-          data={routes}
-          ListHeaderComponent={header}
-          keyExtractor={(r) => r.id}
-          keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[PAGE, { paddingBottom: space[10] * 3 }]}
-          ListEmptyComponent={<Text style={[type.body, styles.empty, { color: c.muted }]}>{loading ? "Cargando rutas…" : stops.length && q.length >= 2 ? `No hay rutas con «${q}». Mira en Paradas: hay ${stops.length}.` : "No encontramos esa ruta."}</Text>}
-          renderItem={({ item: r }) => {
-            const codes = routeCodes(r);
-            const sub = [systemFullLabel(r.system), codes.length > 1 ? codes.join(" y ") : "", routeVariant(r) ?? ""].filter(Boolean).join(" · ");
-            return (
-              <Tap onPress={() => openRoute(r.id)} accessibilityRole="button"
-                accessibilityLabel={`Ruta ${r.shortName}, ${sub}${r.longName ? `, ${routeTitle(r)}` : ""}`} style={styles.rowWrap}>
-                <Card style={styles.row}>
-                  <RouteBadge route={r} />
-                  <View style={styles.rowText}>
-                    <Text style={[type.headline, { color: c.text }]} numberOfLines={2}>{r.longName ? routeTitle(r) : SYSTEM_LABEL[r.system]}</Text>
-                    <Text style={[type.caption, { color: c.muted }]} numberOfLines={1}>{sub}</Text>
-                  </View>
-                  <SymbolView name="chevron.right" tintColor={c.muted} size={14} />
-                </Card>
-              </Tap>
-            );
-          }}
-          initialNumToRender={16} windowSize={9}
-        />
-      ) : (
-        <FlatList<StopRow>
-          key="paradas"
-          data={stops}
-          keyExtractor={(s) => s.key}
-          keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[PAGE, { paddingBottom: space[10] * 3 }]}
-          ListHeaderComponent={header}
-          ListEmptyComponent={q.length >= 2 ? <Text style={[type.body, styles.empty, { color: c.muted }]}>{loading ? "Cargando paradas…" : routes.length ? `No hay paradas con «${q}». Mira en Rutas: hay ${routes.length}.` : `No encontramos «${q}». Prueba con otro nombre o con el código del paradero.`}</Text> : undefined}
-          renderItem={({ item: s }) => (
-            <Tap onPress={() => openStop(s.id, s.ids)} accessibilityRole="button" accessibilityLabel={`${s.name}, ${s.detail}`} style={styles.rowWrap}>
-              <Card style={styles.row}>
-                <View style={[styles.ico, { backgroundColor: s.tint }]}><SymbolView name={s.symbol} tintColor="#ffffff" size={16} /></View>
-                <View style={styles.rowText}>
-                  <Text style={[type.headline, { color: c.text }]} numberOfLines={2}>{s.name}</Text>
-                  <Text style={[type.caption, { color: c.muted }]} numberOfLines={1}>{s.detail}</Text>
-                </View>
-                <SymbolView name="chevron.right" tintColor={c.muted} size={14} />
-              </Card>
-            </Tap>
+      <FlatList<Item>
+        ref={list} data={items} keyExtractor={(x) => x.key}
+        keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[PAGE, { paddingHorizontal: space[5], paddingTop: space[1], paddingBottom: space[10] * 3 }]}
+        renderItem={({ item: x }) => x.t === "head" ? <ListHead title={x.title} action={x.action} onAction={x.onAction} a11y={x.a11y} />
+          : x.t === "row" ? <ListRow {...x.row} />
+          : (
+            <View style={styles.note}>
+              <Text style={[type.body, { color: c.muted, textAlign: "center" }]}>{x.text}</Text>
+              {x.link ? <Tap onPress={x.link.go} accessibilityRole="button" accessibilityLabel={x.link.a11y}><Text style={[type.headline, { color: c.accent, textAlign: "center" }]}>{x.link.label}</Text></Tap> : null}
+            </View>
           )}
-          initialNumToRender={14} windowSize={9}
-        />
-      )}
+        initialNumToRender={14} windowSize={9}
+      />
     </SafeAreaView>
   );
 }
@@ -270,13 +209,6 @@ const styles = StyleSheet.create({
   title: { paddingHorizontal: space[5], paddingTop: space[2] },
   search: { flexDirection: "row", alignItems: "center", gap: space[2], marginHorizontal: space[5], marginTop: space[4], marginBottom: space[3], minHeight: 48, borderRadius: radius.lg, borderCurve: "continuous", paddingHorizontal: space[4], shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, ...lift(4, 14, 0.07) },
   input: { flex: 1, minHeight: 48 },
+  note: { gap: space[3], marginTop: space[6], marginHorizontal: space[3] },
   segments: { marginHorizontal: space[5], marginBottom: space[3] },
-  hintWrap: { marginHorizontal: space[5], marginBottom: space[3], gap: space[3] },
-  rowWrap: { marginHorizontal: space[5], marginBottom: space[3] },
-  rowWrap0: {},
-  recentHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  row: { flexDirection: "row", alignItems: "center", gap: space[3], padding: space[3] },
-  rowText: { flex: 1, gap: 2 },
-  ico: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  empty: { textAlign: "center", marginTop: space[10], marginHorizontal: space[5] },
 });

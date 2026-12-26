@@ -321,7 +321,7 @@ function NextBus({ leg, nowS, compact = false }: { leg: RideLeg; nowS: number; c
     </div>
   );
 }
-const departureNote = (d: LegDeparture) => (d.kind === "live" ? "· en vivo" : d.kind === "schedule" ? `· según horario (${hm(d.at)})` : "· aprox.");
+const departureNote = (d: LegDeparture) => (d.kind === "live" ? "· en vivo" : d.kind === "schedule" ? `· programado ${hm(d.at)}` : "· aprox.");
 
 /** «llega en 3 min 20 s (en vivo)»: la cuenta regresiva avanza sola cada segundo. */
 function liveLine(l: RideLeg, nowS: number): string {

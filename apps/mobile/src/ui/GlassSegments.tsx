@@ -51,7 +51,7 @@ export function GlassSegments<K extends string>({ items, value, onChange, varian
   const bubbleView = (
     <Animated.View pointerEvents="none" style={[styles.bubble, { opacity: ready ? 1 : 0 }, bubble]}>
       {glass ? <GlassView glassEffectStyle="regular" colorScheme="auto" isInteractive style={styles.fill} />
-        : <View style={[styles.fill, { backgroundColor: plain ? c.card : "rgba(0,0,0,0.12)" }]} />}
+        : <View style={[styles.fill, { backgroundColor: plain ? (c.dark ? "#48484c" : c.card) : "rgba(0,0,0,0.12)" }]} />}
     </Animated.View>
   );
   const options = items.map((it) => {

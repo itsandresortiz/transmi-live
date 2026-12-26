@@ -21,3 +21,8 @@ export async function locateMe(): Promise<{ lat: number; lon: number } | null> {
     return p ? { lat: p.coords.latitude, lon: p.coords.longitude } : null;
   } catch { return null; }
 }
+
+/** Dónde estás, solo si ya habías dado el permiso (nunca lo pide): para Inicio, donde nadie pidió ubicarse. */
+export async function locateQuietly(): Promise<{ lat: number; lon: number } | null> {
+  try { return (await Location.getForegroundPermissionsAsync()).granted ? await locateMe() : null; } catch { return null; }
+}
