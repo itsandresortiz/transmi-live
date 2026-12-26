@@ -16,13 +16,13 @@ const Z_BOTTOM = 0.32, Z_ROOF = 2.95, Z_BELT = 1.28, Z_WIN_TOP = 2.48;
 /** Ruedas: 1 m de diámetro, 32 cm de ancho; guardabarros algo más grande que la rueda. */
 const WHEEL_R = 0.5, WHEEL_W = 0.32, ARCH_R = 0.6;
 /** Redondeo de todas las aristas de la carrocería. */
-const BEVEL = 0.09;
+const BEVEL = 0.17;
 /** Frente: hasta dónde es vertical (parachoques y faros) y cuánto se echa atrás el parabrisas al subir. */
-const NOSE_V = 1.0, NOSE_BACK = 0.32, NOSE_TOP = 2.5;
+const NOSE_V = 1.0, NOSE_BACK = 0.7, NOSE_TOP = 2.5;
 
 /** Colores fijos (sRGB). */
 const GLASS = "#1d2530", GLASS_DOOR = "#141a22", TIRE = "#17191d", RIM = "#c3c8cf", HUB = "#6d737c", TRIM = "#202328",
-  WELL = "#0e0f12", HEAD = "#fff4d6", TAIL = "#d0202c", SIGN = "#ffb21e", MIRROR = "#1a1c20", BELLOWS_A = "#2a2d33", BELLOWS_B = "#17191c";
+  WELL = "#0e0f12", HEAD = "#fff4d6", TAIL = "#d0202c", SIGN = "#ffb21e", SIGN_BOX = "#0b0c0f", STRIPE = "#f4f5f7", MIRROR = "#1a1c20", BELLOWS_A = "#2a2d33", BELLOWS_B = "#17191c";
 
 export type Group = "body" | "roof" | "fixed" | "shade";
 export const GROUPS: Group[] = ["body", "roof", "fixed", "shade"];
@@ -75,7 +75,7 @@ function busBody(p: Parts, a0: number, a1: number, o: { nose: boolean; tail: boo
   s.quadraticCurveTo(u0, v1, u0, v1 - rTail);
   s.lineTo(u0, v0 + rBottom);
   s.quadraticCurveTo(u0, v0, u0 + rBottom, v0);
-  const ext = new THREE.ExtrudeGeometry(s, { depth: W - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 2, curveSegments: 5 });
+  const ext = new THREE.ExtrudeGeometry(s, { depth: W - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 4, curveSegments: 7 });
   // (u, v, w) → (X = w − ancho/2, Y = u, Z = v): rotación propia (sin espejo)
   ext.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, -(H - b), 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1));
   p.body.push(tint(ext, 1));
@@ -92,7 +92,7 @@ function busBody(p: Parts, a0: number, a1: number, o: { nose: boolean; tail: boo
   }
 
   // ventanas de los lados: paños oscuros con marcos (la carrocería se ve entre paño y paño), y las puertas hasta abajo
-  const wFrom = o.windowsFrom ?? a0 + (o.tail ? 0.55 : 0.25), wTo = o.windowsTo ?? a1 - (o.nose ? 0.75 : 0.25);
+  const wFrom = o.windowsFrom ?? a0 + (o.tail ? 0.55 : 0.25), wTo = o.windowsTo ?? a1 - (o.nose ? 0.95 : 0.25);
   const winH = Z_WIN_TOP - Z_BELT, winZ = (Z_WIN_TOP + Z_BELT) / 2;
   for (const sd of [-1, 1] as const) {
     const x = sd * (H + 0.004);
@@ -119,17 +119,17 @@ function busBody(p: Parts, a0: number, a1: number, o: { nose: boolean; tail: boo
     // parabrisas: sigue la inclinación del frente
     const zA = NOSE_V + 0.08, zB = NOSE_TOP - 0.12, tilt = Math.atan2(NOSE_BACK, NOSE_TOP - NOSE_V);
     const len = (zB - zA) / Math.cos(tilt), yMid = a1 - NOSE_BACK * ((zA + zB) / 2 - NOSE_V) / (NOSE_TOP - NOSE_V) + 0.01;
-    const ws = new THREE.BoxGeometry(W - 0.26, 0.03, len).rotateX(tilt);
+    const ws = new THREE.BoxGeometry(W - 0.4, 0.03, len).rotateX(tilt);
     p.fixed.push(tint(at(ws, 0, yMid, (zA + zB) / 2), GLASS));
-    // letrero de ruta (luz ámbar) arriba del parabrisas
-    const sz = NOSE_TOP + 0.13, sy = a1 - NOSE_BACK - 0.02;
-    p.fixed.push(tint(at(new THREE.BoxGeometry(1.35, 0.03, 0.17).rotateX(tilt), 0, sy + 0.025, sz), SIGN));
-    p.fixed.push(tint(at(new THREE.BoxGeometry(W - 0.5, 0.03, 0.26).rotateX(tilt), 0, sy + 0.015, sz), GLASS));
+    // letrero electrónico: una franja negra sobre el parabrisas, con las letras de luz ámbar solo al frente (como en la calle)
+    const sy = a1 - NOSE_BACK - 0.24, sTop = Z_ROOF + 0.04;
+    p.fixed.push(tint(rbox(2.0, 0.52, 0.44, 0.06, 0, sy, sTop - 0.22), SIGN_BOX));
+    for (const x of [-0.82, -0.68, -0.54, -0.28, -0.14, 0, 0.14, 0.28, 0.5, 0.64, 0.78]) p.fixed.push(tint(box(0.09, 0.02, 0.17, -x, sy + 0.262, sTop - 0.2), SIGN));
     // faros, parachoques y espejos
     for (const sd of [-1, 1]) {
-      p.fixed.push(tint(box(0.42, 0.06, 0.17, sd * (H - 0.38), a1 + 0.004, 0.78), HEAD));
-      p.fixed.push(tint(box(0.07, 0.07, 0.36, sd * (H + 0.06), a1 - 0.22, 2.05), MIRROR));
-      p.fixed.push(tint(box(0.12, 0.1, 0.42, sd * (H + 0.07), a1 - 0.2, 1.72), MIRROR));
+      p.fixed.push(tint(at(new THREE.CapsuleGeometry(0.075, 0.42, 4, 10).rotateZ(Math.PI / 2 - sd * 0.12), sd * (H - 0.46), a1 - 0.02, 0.82), HEAD));
+      p.fixed.push(tint(rbox(0.2, 0.06, 0.06, 0.02, sd * (H + 0.02), a1 - 0.86, 2.12), MIRROR));
+      p.fixed.push(tint(rbox(0.17, 0.13, 0.5, 0.06, sd * (H + 0.14), a1 - 0.8, 1.86), MIRROR));
     }
     p.fixed.push(tint(rbox(W - 0.04, 0.2, 0.3, 0.06, 0, a1 - 0.06, Z_BOTTOM + 0.15), TRIM));
   }
@@ -139,8 +139,9 @@ function busBody(p: Parts, a0: number, a1: number, o: { nose: boolean; tail: boo
     p.fixed.push(tint(rbox(W - 0.04, 0.2, 0.3, 0.06, 0, a0 + 0.06, Z_BOTTOM + 0.15), TRIM));
   }
   // techo más claro: una placa apenas levantada y más angosta que la carrocería
-  const r0 = a0 + (o.tail ? 0.45 : 0.15), r1 = a1 - (o.nose ? NOSE_BACK + 0.55 : 0.15);
-  p.roof.push(tint(rbox(W - 0.34, r1 - r0, 0.12, 0.05, 0, (r0 + r1) / 2, Z_ROOF - 0.03), 0.94));
+  const r0 = a0 + (o.tail ? 0.45 : 0.15), r1 = a1 - (o.nose ? NOSE_BACK + 1.15 : 0.15);
+  p.roof.push(tint(rbox(W - 0.6, r1 - r0, 0.12, 0.05, 0, (r0 + r1) / 2, Z_ROOF - 0.03), 0.97));
+  for (const sd of [-1, 1]) p.fixed.push(tint(rbox(0.06, r1 - r0 - 0.4, 0.03, 0.012, sd * (H - 0.23), (r0 + r1) / 2, Z_ROOF + 0.004), STRIPE));      // franjas blancas, como en el dibujo de arriba
 }
 
 /** Sombra de contacto: dos rectángulos redondeados sobre el suelo, uno más amplio y tenue (borde suave) y otro del tamaño del bus. */
@@ -162,16 +163,20 @@ function groundShade(p: Parts, len: number) {
 
 /** Aire acondicionado sobre el techo. */
 const roofUnit = (p: Parts, y: number) => {
-  p.roof.push(tint(rbox(1.85, 2.7, 0.34, 0.12, 0, y, Z_ROOF + 0.17), 1));
-  p.fixed.push(tint(box(1.1, 1.5, 0.02, 0, y, Z_ROOF + 0.345), "#6f7680"));      // rejilla
+  p.roof.push(tint(rbox(1.3, 2.7, 0.34, 0.14, 0, y, Z_ROOF + 0.17), 1));
+  for (let i = 0; i < 6; i++) p.fixed.push(tint(rbox(0.84, 0.1, 0.03, 0.012, 0, y - 0.9 + i * 0.36, Z_ROOF + 0.343), "#3d424b"));      // rejilla
 };
+
+/** Claraboya. */
+const roofHatch = (p: Parts, y: number) => { p.roof.push(tint(rbox(0.66, 0.5, 0.1, 0.04, 0, y, Z_ROOF + 0.05), 0.86)); };
 
 /** Padrón (alimentador, zonal, dual): ~12 × 2,55 m, puertas a la derecha. */
 export function standardBus(): Parts {
   const p: Parts = { body: [], roof: [], fixed: [], shade: [] }, L = BUS_DIMENSIONS.std;
   groundShade(p, L);
-  busBody(p, -L / 2, L / 2, { nose: true, tail: true, axles: [L / 2 - 2.75, -L / 2 + 3.2], doorSide: 1, doors: [[L / 2 - 1.55, L / 2 - 0.45], [-0.7, 0.55]] });
-  roofUnit(p, -L * 0.1);
+  busBody(p, -L / 2, L / 2, { nose: true, tail: true, axles: [L / 2 - 2.75, -L / 2 + 3.2], doorSide: 1, doors: [[L / 2 - 1.95, L / 2 - 0.9], [-0.7, 0.55]] });
+  roofUnit(p, -L * 0.16);
+  roofHatch(p, -L * 0.37);
   return p;
 }
 /** Articulado de la troncal: ~18,3 m (11,2 + fuelle 0,9 + 6,2), puertas altas a la izquierda (las estaciones están al lado izquierdo). */
@@ -179,7 +184,7 @@ export function articulatedBus(): Parts {
   const p: Parts = { body: [], roof: [], fixed: [], shade: [] };
   const { front: F, gap: G, rear: R } = BUS_DIMENSIONS, L = F + G + R, f0 = L / 2 - F, r1 = -L / 2 + R;
   groundShade(p, L);
-  busBody(p, f0, L / 2, { nose: true, tail: false, axles: [L / 2 - 2.75, f0 + 1.9], doorSide: -1, doors: [[L / 2 - 1.6, L / 2 - 0.45], [f0 + 4.6, f0 + 5.95]] });
+  busBody(p, f0, L / 2, { nose: true, tail: false, axles: [L / 2 - 2.75, f0 + 1.9], doorSide: -1, doors: [[L / 2 - 1.95, L / 2 - 0.9], [f0 + 4.6, f0 + 5.95]] });
   busBody(p, -L / 2, r1, { nose: false, tail: true, axles: [-L / 2 + 1.9], doorSide: -1, doors: [[r1 - 2.2, r1 - 0.85]] });
   // fuelle de acordeón: pliegues alternados (claros y oscuros) sobre un núcleo oscuro
   const mid = (f0 + r1) / 2, n = 9;
@@ -188,7 +193,8 @@ export function articulatedBus(): Parts {
     const y = r1 + 0.04 + ((G - 0.08) * (i + 0.5)) / n, big = i % 2 === 0;
     p.fixed.push(tint(box(big ? W - 0.1 : W - 0.22, 0.05, big ? Z_ROOF - 0.52 : Z_ROOF - 0.64, 0, y, (Z_ROOF + 0.48) / 2), big ? BELLOWS_A : BELLOWS_B));
   }
-  roofUnit(p, f0 + F * 0.42);
+  roofUnit(p, f0 + F * 0.36); roofUnit(p, -L / 2 + R * 0.5);
+  roofHatch(p, f0 + F * 0.1);
   return p;
 }
 

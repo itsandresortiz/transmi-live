@@ -7,7 +7,7 @@ import type { Feature, FeatureCollection, Polygon } from "geojson";
 
 /** Desde este zoom se ven los buses con volumen (más lejos, el dibujo plano de siempre: a 12 m de largo un bus con volumen se pierde). */
 export const BUS_3D_MIN_ZOOM = 16.5;
-/** Hasta cuántos buses en pantalla se dibujan con todo el detalle (ruedas redondas con rin, techo en tres capas: ~40–65 piezas por bus).
+/** Hasta cuántos buses en pantalla se dibujan con todo el detalle (ruedas redondas con rin, techo curvo, ventanas con marcos, luces, espejos y letrero: ~65–100 piezas por bus).
  *  Con más, van con menos piezas (~20–30) para no cargar el teléfono. */
 export const BUS_3D_DETAIL_MAX = 14;
 
@@ -32,13 +32,16 @@ export interface BusVolumeProps { id: string; /** color */ c: string; /** base (
 
 /** Medidas en metros. Padrón (alimentador, zonal, dual): ~12 × 2,55 m. Articulado de la troncal: ~18,3 m (11,2 + fuelle 0,9 + 6,2). */
 export const BUS_DIMENSIONS = { width: 2.55, std: 12, front: 11.2, gap: 0.9, rear: 6.2 } as const;
+/** Pintura de los duales: hasta dónde llega el gris del frente, como parte del largo del cuerpo (corte en diagonal: más largo del lado
+ *  izquierdo). La misma proporción que el dibujo de arriba (`busTop.ts`). */
+export const DUAL_CUT = { left: 0.56, right: 0.4 } as const;
 /** Alturas (m). La carrocería va baja (30 cm del suelo, como un bus de verdad). */
 const Z = { bodyBase: 0.3, belt: 1.3, windshieldBase: 1.05, glassTop: 2.3, roof1: 2.6, roof2: 2.82, roofTop: 2.95, acTop: 3.2 } as const;
 /** Ruedas: 1 m de diámetro, asoman 10 cm a cada lado. Una pieza de `fill-extrusion` solo tiene paredes verticales, así que el círculo de
  *  la rueda se arma con rebanadas a distintas alturas, cada una del largo de la cuerda del círculo a esa altura (redonda vista de lado). */
 const WHEEL_OUT = 0.1, WHEEL_W = 0.4, WHEEL_R = 0.5, HUB = "#9aa1ab";
 const chord = (y: number) => 2 * Math.sqrt(Math.max(0, WHEEL_R * WHEEL_R - (y - WHEEL_R) ** 2));
-const WHEEL_SLICES_FULL: [number, number][] = [[0, 0.08], [0.08, 0.2], [0.2, 0.36], [0.36, 0.64], [0.64, 0.8], [0.8, 0.92], [0.92, 1]];
+const WHEEL_SLICES_FULL: [number, number][] = [[0, 0.1], [0.1, 0.28], [0.28, 0.72], [0.72, 0.9], [0.9, 1]];
 const WHEEL_SLICES_LITE: [number, number][] = [[0, 0.18], [0.18, 0.82], [0.82, 1]];
 /** Desde este zoom se ofrece el botón «3D»: el mismo en que los buses ya se ven con volumen (más lejos, todo en 3D con buses planos no
  *  se veía bien). */
@@ -53,7 +56,7 @@ export const VIEW_3D_OFF_ZOOM = BUS_3D_MIN_ZOOM;
 export function deep3d(was: boolean, zoom: number): boolean {
   return was ? zoom >= VIEW_3D_OFF_ZOOM : zoom >= VIEW_3D_MIN_ZOOM;
 }
-const WHEEL = "#1b1f27", BELLOWS = "#1b1f27";
+const WHEEL = "#1b1f27", BELLOWS = "#1b1f27", LAMP = "#fff4d6", TAIL = "#ff3b3b", MIRROR = "#15171c", SIGN_BOX = "#0b0c0f", SIGN_LIGHT = "#ffb21e", STRIPE = "#f4f5f7";
 
 /** Mezcla dos colores #rrggbb (t = 0 da `a`, t = 1 da `b`). */
 export function mixHex(a: string, b: string, t: number): string {
@@ -72,6 +75,8 @@ function parseHex(h: string): [number, number, number] | null {
 /** Arma las piezas de todos los buses. `dark`: apariencia oscura (vidrios un poco más claros para que se distingan del fondo).
  *  `detail` (por defecto sí): ruedas redondas con rin y techo en tres capas; sin él, menos piezas por bus (para cuando hay muchos en pantalla).
  *
+ *  Con detalle lleva además ventanas con marcos, luces, espejos, franjas del techo y rejilla del aire; el letrero ámbar va siempre.
+ *
  *  El bus no es una caja: la nariz y la cola van redondeadas vistas desde arriba, el techo se curva (tres capas cada vez más angostas), el
  *  frente se inclina hacia atrás al subir (parabrisas), lleva parachoques oscuros y las ruedas son redondas con su rin. */
 export function busVolumes(buses: readonly BusVolumeInput[], opts: { dark?: boolean; detail?: boolean } = {}): FeatureCollection<Polygon, BusVolumeProps> {
@@ -86,7 +91,7 @@ export function busVolumes(buses: readonly BusVolumeInput[], opts: { dark?: bool
     const put = (pts: [number, number][], c: string, b: number, h: number) => features.push(ringFeature(bus.id, bus.lon, bus.lat, kx, ky, fe, fn, pts, c, b, h));
     const color = bus.stale ? mixHex(bus.color, opts.dark ? "#3a3d44" : "#c9ccd2", 0.6) : bus.color;
     const top = bus.roof ? (bus.stale ? mixHex(bus.roof, opts.dark ? "#3a3d44" : "#c9ccd2", 0.6) : bus.roof) : null;
-    const roof = mixHex(color, "#ffffff", 0.2), ac = mixHex(color, "#ffffff", 0.36), bumper = mixHex(color, "#000000", 0.4);
+    const roof = mixHex(color, "#ffffff", 0.1), ac = mixHex(color, "#ffffff", 0.24), bumper = mixHex(color, "#000000", 0.4), grille = mixHex(color, "#000000", 0.35);
     const W = BUS_DIMENSIONS.width, H = W / 2;
     /** Un cuerpo de `a0` (cola) a `a1` (nariz), con cada extremo redondeado `rB` / `rF` m visto desde arriba. */
     const body = (a0: number, a1: number, rF: number, rB: number, nose: boolean, tail: boolean, axles: number[]) => {
@@ -97,35 +102,62 @@ export function busVolumes(buses: readonly BusVolumeInput[], opts: { dark?: bool
         if (detail) put(rect(ax - 0.19, ax + 0.19, x + side * 0.16 - 0.06, x + side * 0.16 + 0.06), HUB, 0.33, 0.67);
       }
       const f = nose ? 1 : 0, t = tail ? 1 : 0;      // cuánto se echan atrás las capas de arriba en cada extremo (solo en nariz y cola de verdad)
-      // dos colores (duales): la parte de adelante va gris; como las piezas solo suben en vertical, la diagonal de la calle se aproxima
-      // con un corte más atrás en el techo que en el costado
-      const len = a1 - a0, cutB = nose && top ? a1 - len * 0.22 : a1, cutR = nose && top ? a1 - len * 0.4 : a1;
-      const split = (b0: number, b1: number, w: number, cut: number, back: string, z0: number, z1: number, r0 = rF, r1 = rB) => {
-        if (cut >= b1) { put(pill(b0, b1, w, r0, r1), back, z0, z1); return; }
-        put(pill(b0, cut, w, 0.05, r1), back, z0, z1); put(pill(cut, b1, w, r0, 0.05), top!, z0, z1);
+      // dos colores (duales): el frente va gris hasta una línea en diagonal vista desde arriba, igual en el costado y en el techo
+      const len = a1 - a0, cl = a1 - len * DUAL_CUT.left, cr = a1 - len * DUAL_CUT.right, two = nose && !!top;
+      const split = (b0: number, b1: number, w: number, z0: number, z1: number, back: string, front: string, r0 = rF, r1 = rB) => {
+        const p = pill(b0, b1, w, r0, r1);
+        if (!two) { put(p, back, z0, z1); return; }
+        put(clipSide(p, cl, cr, H, false), back, z0, z1); put(clipSide(p, cl, cr, H, true), front, z0, z1);
       };
-      split(a0, a1, H, cutB, color, Z.bodyBase, Z.belt);                                                                     // carrocería
-      put(pill(a0 + 0.04 * t, a1 - 0.14 * f, H - 0.05, rF, rB), glass, Z.belt, Z.glassTop);                                // vidrios, un poco hundidos
-      split(a0 + 0.1 * t, a1 - 0.34 * f, H, cutR, roof, Z.glassTop, Z.roof1);                                              // techo: tres capas que se
-      split(a0 + 0.22 * t, a1 - 0.6 * f, H - 0.14, cutR, roof, Z.roof1, Z.roof2);                                          // angostan (borde curvo) y se
-      if (detail) split(a0 + 0.4 * t, a1 - 0.9 * f, H - 0.34, cutR, roof, Z.roof2, Z.roofTop, Math.max(0.2, rF - 0.2), Math.max(0.2, rB - 0.2));   // echan atrás (frente inclinado)
+      const topRoof = top ? mixHex(top, "#ffffff", 0.15) : roof;
+      split(a0, a1, H, Z.bodyBase, Z.belt, color, top ?? color);                                                          // carrocería
+      // vidrios, un poco hundidos; adelante se echan atrás al subir (parabrisas inclinado): con detalle, en tres escalones
+      const steps: [number, number, number][] = nose && detail ? [[Z.belt, 1.63, 0.12], [1.63, 1.97, 0.3], [1.97, Z.glassTop, 0.48]] : [[Z.belt, Z.glassTop, 0.3]];
+      for (const [z0, z1, back] of steps) put(pill(a0 + 0.04 * t, a1 - back * f, H - 0.07, rF, rB), glass, z0, z1);
+      split(a0 + 0.1 * t, a1 - 0.62 * f, H, Z.glassTop, Z.roof1, color, top ?? color);                                     // sobre las ventanas, el color entero;
+      split(a0 + 0.18 * t, a1 - 0.72 * f, H - 0.1, Z.roof1, Z.roof2, roof, topRoof);                                       // luego el techo, en capas que se angostan
+      if (detail) {                                                                                                        // (borde curvo) y se echan atrás
+        split(a0 + 0.32 * t, a1 - 0.86 * f, H - 0.26, Z.roof2, Z.roofTop, roof, topRoof, Math.max(0.2, rF - 0.2), Math.max(0.2, rB - 0.2));
+        // marcos entre las ventanas (la carrocería sigue hasta el techo)
+        const w0 = a0 + (tail ? 0.75 : 0.35), w1 = a1 - (nose ? 1.5 : 0.35), n = Math.max(2, Math.round((w1 - w0) / 1.75));
+        for (const side of [-1, 1]) for (let i = 0; i <= n; i++) {
+          const y = w0 + ((w1 - w0) * i) / n, x = side * (H - 0.045);
+          put(rect(y - 0.07, y + 0.07, x - 0.045, x + 0.045), two && y > (side < 0 ? cl : cr) ? top! : color, Z.belt, Z.glassTop);
+        }
+        // franjas blancas a los lados del techo, como en el dibujo de arriba
+        for (const side of [-1, 1]) put(rect(a0 + 0.6, a1 - (nose ? 2.1 : 0.5), side * (H - 0.4) - 0.035, side * (H - 0.4) + 0.035), STRIPE, Z.roofTop, Z.roofTop + 0.015);
+      }
       if (nose) {
         put(pill(a1 - 0.5, a1 + 0.03, H - 0.22, Math.max(0.2, rF - 0.15), 0.05), glass, Z.windshieldBase, Z.belt + 0.01);  // parabrisas: baja más que los vidrios de los lados
-        put(pill(a1 - 0.4, a1 + 0.025, H - 0.03, rF, 0.05), bumper, Z.bodyBase, 0.5);                              // parachoques
+        put(pill(a1 - 0.4, a1 + 0.025, H - 0.03, rF, 0.05), top ? mixHex(top, "#000000", 0.4) : bumper, Z.bodyBase, 0.5);                              // parachoques
+        if (detail) for (const side of [-1, 1]) put(rect(a1 - 0.42, a1 + 0.045, side * (H - 0.5) - 0.24, side * (H - 0.5) + 0.24), LAMP, 0.62, 0.8);      // luces
+        // letrero electrónico: una franja negra sobre el parabrisas, con la luz ámbar delgada solo al frente (como en la calle)
+        put(rect(a1 - 1.12, a1 - 0.6, -0.98, 0.98), SIGN_BOX, Z.glassTop, Z.roofTop + 0.03);
+        if (detail) put(rect(a1 - 0.66, a1 - 0.585, -0.78, -0.42), SIGN_LIGHT, 2.52, 2.72);
+        put(rect(a1 - 0.66, a1 - 0.585, -0.28, 0.78), SIGN_LIGHT, 2.52, 2.72);
+        if (detail) for (const side of [-1, 1]) put(rect(a1 - 0.98, a1 - 0.8, side * (H + 0.06) - 0.17, side * (H + 0.06) + 0.17), MIRROR, 1.6, 2.15);      // espejos
       }
-      if (tail) put(pill(a0 - 0.025, a0 + 0.4, H - 0.03, 0.05, rB), bumper, Z.bodyBase, 0.5);
+      if (tail) {
+        put(pill(a0 - 0.025, a0 + 0.4, H - 0.03, 0.05, rB), bumper, Z.bodyBase, 0.5);
+        if (detail) for (const side of [-1, 1]) put(rect(a0 - 0.04, a0 + 0.4, side * (H - 0.5) - 0.13, side * (H - 0.5) + 0.13), TAIL, 0.72, 1.12);      // luces de atrás
+      }
+    };
+    /** Aire acondicionado sobre el techo, con su rejilla. */
+    const acUnit = (y: number) => {
+      put(pill(y - 1.3, y + 1.3, 0.7, 0.3, 0.3), ac, Z.roofTop - (detail ? 0 : 0.13), Z.acTop);
+      if (detail) for (let i = 0; i < 4; i++) put(rect(y - 0.86 + i * 0.5, y - 0.68 + i * 0.5, -0.46, 0.46), grille, Z.acTop, Z.acTop + 0.015);
     };
     if (!bus.long) {
       const L = BUS_DIMENSIONS.std;
       body(-L / 2, L / 2, 0.8, 0.5, true, true, [L / 2 - 2.6, -L / 2 + 3.1]);
-      put(pill(-L * 0.08 - 1.3, -L * 0.08 + 1.3, 0.7, 0.3, 0.3), ac, Z.roofTop - (detail ? 0 : 0.13), Z.acTop);            // aire acondicionado
+      acUnit(-L * 0.16);
     } else {
       const { front: F, gap: G, rear: R } = BUS_DIMENSIONS, L = F + G + R;
       const f0 = L / 2 - F, r1 = -L / 2 + R;
       body(f0, L / 2, 0.8, 0.12, true, false, [L / 2 - 2.5, f0 + 2.2]);
       put(rect(r1 - 0.15, f0 + 0.15, -(H - 0.18), H - 0.18), BELLOWS, 0.5, Z.roof1 + 0.2);                                   // fuelle
       body(-L / 2, r1, 0.12, 0.5, false, true, [-L / 2 + 2.2]);
-      put(pill(f0 + F * 0.42 - 1.3, f0 + F * 0.42 + 1.3, 0.7, 0.3, 0.3), ac, Z.roofTop - (detail ? 0 : 0.13), Z.acTop);
+      acUnit(f0 + F * 0.36); acUnit(-L / 2 + R * 0.5);
     }
   }
   return { type: "FeatureCollection", features };
@@ -141,6 +173,16 @@ function pill(a0: number, a1: number, h: number, rF: number, rB: number): [numbe
   arc(a1 - f, h - f, f, 0);         // nariz → adelante-derecha
   arc(a0 + b, h - b, b, 90);        // atrás-derecha
   arc(a0 + b, -h + b, b, 180);      // atrás-izquierda
+  return out;
+}
+/** La parte de una figura convexa que queda adelante (`front`) o atrás de la diagonal que va de `cl` (borde izquierdo, x = −h) a `cr` (derecho). */
+function clipSide(pts: [number, number][], cl: number, cr: number, h: number, front: boolean): [number, number][] {
+  const d = ([a, x]: [number, number]) => (a - (cl + ((cr - cl) * (x + h)) / (2 * h))) * (front ? 1 : -1), out: [number, number][] = [];
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length]!, dp = d(p), dq = d(q);
+    if (dp >= 0) out.push(p);
+    if (dp * dq < 0) { const k = dp / (dp - dq); out.push([p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]); }
+  });
   return out;
 }
 /** Una pieza con la forma `pts` (en metros: adelante, derecha) alrededor de (lon, lat). (fe, fn) es el vector «adelante» en (este, norte);

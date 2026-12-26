@@ -44,4 +44,5 @@ export * from "./portal-platforms";
 export * from "./walk-streets";
 export * from "./text-format";
 export * from "./match-parts";
+export * from "./bus-approach";
 export * from "./recents";

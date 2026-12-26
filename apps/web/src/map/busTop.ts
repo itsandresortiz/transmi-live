@@ -1,7 +1,7 @@
-/** Un bus visto desde arriba, mirando hacia ARRIBA (norte): techo, parabrisas al frente, puertas del lado derecho y, en los articulados, el fuelle.
+/** Un bus visto desde arriba, mirando hacia ARRIBA (norte), con volumen: carrocería con brillo, parabrisas, luces y, en los articulados, el fuelle.
  *  Lo dibuja la web con canvas y de él salen también las imágenes de la app (tools/bus-sprites.ts): así se ven iguales en los dos. */
-export const TOP_W = 19, TOP_H = 34, TOP_LONG_H = 53;      // tamaño del lienzo (unidades), con margen para la sombra
-const BW = 11, L_STD = 26, FRONT = 24, GAP = 2.4, REAR = 18.6, L_LONG = FRONT + GAP + REAR;
+export const TOP_W = 19, TOP_H = 42, TOP_LONG_H = 66;      // tamaño del lienzo (unidades), con margen para la sombra
+const BW = 11;
 
 function rounded(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   c.beginPath(); c.moveTo(x + r, y);
@@ -9,57 +9,83 @@ function rounded(c: CanvasRenderingContext2D, x: number, y: number, w: number, h
   c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
 }
 
-/** Dibuja un cuerpo del bus con sus detalles; `front` lleva parabrisas y espejos, `rear` la luneta. */
-function body(c: CanvasRenderingContext2D, y: number, h: number, front: boolean, rear: boolean, doors: number) {
-  const x = -BW / 2;
-  // techo: un panel más claro con dos claraboyas
-  c.fillStyle = "rgba(255,255,255,.17)"; rounded(c, x + 1.5, y + (front ? 5.8 : 1.6), BW - 3, h - (front ? 5.8 : 1.6) - (rear ? 3.6 : 1.6), 1.6); c.fill();
-  c.fillStyle = "rgba(0,0,0,.16)";
-  const vy0 = y + (front ? 8.6 : 3.6), vy1 = y + h - (rear ? 6 : 4.4);
-  for (const t of [0.0, 0.5, 1.0]) { const yy = vy0 + (vy1 - vy0) * t; if (yy + 2 < y + h - 2) c.fillRect(-2.2, yy, 4.4, 1.7); }
-  if (front) {
-    c.fillStyle = "rgba(18,24,34,.9)"; rounded(c, x + 1.5, y + 1.1, BW - 3, 4.1, 1.3); c.fill();       // parabrisas
-    c.fillStyle = "rgba(255,255,255,.3)"; c.fillRect(x + 2.4, y + 1.7, BW - 4.8, 0.7);                 // reflejo
-    c.fillStyle = "#1b1f27";                                                                          // espejos
-    rounded(c, x - 1.3, y + 5.2, 1.7, 2.8, 0.7); c.fill(); rounded(c, -x - 0.4, y + 5.2, 1.7, 2.8, 0.7); c.fill();
+/** Medidas del dibujo, con el cuerpo de 100 de ancho: `front` el cuerpo de adelante; `rear` y `gap`, el de atrás y el fuelle (articulados). */
+export interface BusArt { front: number; rear?: number; gap?: number; /** desenfoque de la sombra */ shadow: number; /** letrero más alto, para que quepa el número */ sign?: number }
+const MAP_SHORT: BusArt = { front: 310, shadow: 27 }, MAP_LONG: BusArt = { front: 285, gap: 26, rear: 215, shadow: 27 };      // caben en el lienzo de siempre
+/** El bus grande de Inicio en la app: con el mismo dibujo, con los vagones algo más largos. */
+export const HERO_SHORT: BusArt = { front: 330, shadow: 13, sign: 8 }, HERO_LONG: BusArt = { front: 300, gap: 28, rear: 225, shadow: 13, sign: 8 };
+export const artLength = (a: BusArt) => a.front + (a.gap ?? 0) + (a.rear ?? 0);
+
+/** Dibuja el bus mirando hacia ABAJO, desde y = 0 (cola) y centrado en x = 0: carrocería curva con brillo a lado y lado, franjas blancas,
+ *  aire acondicionado con rejilla, claraboyas, parabrisas, espejos y luces. `px`: píxeles por unidad (la sombra se mide en píxeles).
+ *  `roof`: segundo color de la pintura (duales: el frente gris, cortado en diagonal, y el resto rojo, como en la calle). */
+export function drawBusArt(c: CanvasRenderingContext2D, color: string, art: BusArt, px: number, roof?: string): void {
+  const F = art.front, L = artLength(art), split = L - F, NOSE = [14, 14, 24, 24], long = !!art.rear;
+  const path = (x: number, y: number, w: number, h: number, r: number | number[]) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
+  const n = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  const mix = (a: string, b: string, t: number) => `rgb(${[0, 1, 2].map((i) => Math.round(n(a, i) * (1 - t) + n(b, i) * t)).join(",")})`;
+  const light = (h: string, t: number) => mix(h, "#ffffff", t), dark = (h: string, t: number) => mix(h, "#000000", t);
+  /** Brillo de lado a lado: el techo es curvo. */
+  const skin = (h: string) => {
+    const g = c.createLinearGradient(-50, 0, 50, 0);
+    for (const [at, col] of [[0, dark(h, 0.34)], [0.07, dark(h, 0.08)], [0.2, light(h, 0.24)], [0.36, h], [0.68, h], [0.84, light(h, 0.12)], [0.94, dark(h, 0.1)], [1, dark(h, 0.4)]] as const) g.addColorStop(at, col);
+    return g;
+  };
+  const shell = (y: number, h: number, r: number[]) => {
+    c.save(); c.shadowColor = "rgba(0,0,0,.36)"; c.shadowBlur = art.shadow * px; c.shadowOffsetX = art.shadow * 0.25 * px; c.shadowOffsetY = art.shadow * 0.35 * px;
+    c.fillStyle = color; path(-50, y, 100, h, r); c.fill(); c.restore();
+    c.fillStyle = skin(color); path(-50, y, 100, h, r); c.fill();
+  };
+  const vent = (y: number, h: number) => {
+    c.fillStyle = "rgba(0,0,0,.16)"; path(-21, y + 1.5, 42, h, 7); c.fill();
+    const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, light(color, 0.2)); g.addColorStop(1, dark(color, 0.1));
+    c.fillStyle = g; path(-21, y, 42, h, 7); c.fill();
+    c.strokeStyle = "rgba(255,255,255,.26)"; c.lineWidth = 0.8; path(-20.6, y + 0.4, 41.2, h - 0.8, 6.6); c.stroke();
+    c.fillStyle = "rgba(0,0,0,.36)"; for (let i = 0; i < 6; i++) { path(-14, y + 8 + i * ((h - 16) / 5.4), 28, 2.4, 1.2); c.fill(); }
+  };
+  const hatch = (y: number, h: string) => {
+    c.fillStyle = "rgba(0,0,0,.13)"; path(-13, y + 1, 26, 19, 4); c.fill(); c.fillStyle = light(h, 0.13); path(-13, y, 26, 19, 4); c.fill();
+    c.strokeStyle = "rgba(0,0,0,.18)"; c.lineWidth = 0.7; path(-13, y, 26, 19, 4); c.stroke();
+  };
+  const stripes = (y0: number, y1: number) => { c.strokeStyle = "rgba(255,255,255,.86)"; c.lineWidth = 1.8; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 41.5, y0); c.lineTo(s * 41.5, y1); c.stroke(); } };
+
+  c.save();
+  if (long) {
+    const R = art.rear!, G = art.gap!;
+    shell(0, R, [18, 18, 10, 10]); stripes(12, R - 8); vent(R * 0.5 - 34, 68);
+    const g = c.createLinearGradient(-44, 0, 44, 0); for (const [at, col] of [[0, "#0c0d10"], [0.3, "#3a3d44"], [0.7, "#2a2c32"], [1, "#0c0d10"]] as const) g.addColorStop(at, col);
+    c.fillStyle = g; c.fillRect(-44, R - 2, 88, G + 6);                                                     // fuelle
+    c.fillStyle = "rgba(0,0,0,.5)"; for (let y = R + 2; y < R + G - 1; y += 4.4) c.fillRect(-44, y, 88, 1.4);
   }
-  if (rear) { c.fillStyle = "rgba(18,24,34,.72)"; rounded(c, x + 2.2, y + h - 2.8, BW - 4.4, 1.5, 0.7); c.fill(); }
-  // puertas: marcas claras en el costado derecho (se maneja por la derecha)
-  c.fillStyle = "rgba(255,255,255,.92)";
-  for (let i = 0; i < doors; i++) c.fillRect(BW / 2 - 1.5, y + (front ? 8 : 3) + ((h - (front ? 12 : 7)) * (i + 0.5)) / doors - 2.2, 1.7, 4.4);
+  c.fillStyle = "#15171c"; for (const s of [-1, 1]) { c.save(); c.translate(s * 53, L - 34); c.rotate(s * 0.22); path(-5, -9, 10, 19, 4.5); c.fill(); c.restore(); }      // espejos
+  shell(split, F, NOSE);
+  if (roof) {
+    // la diagonal: más larga del lado izquierdo del bus (que aquí, mirando hacia abajo, queda a la derecha)
+    c.save(); path(-50, split, 100, F, NOSE); c.clip(); c.beginPath(); c.moveTo(-50, L - F * 0.4); c.lineTo(50, L - F * 0.56); c.lineTo(50, L + 2); c.lineTo(-50, L + 2); c.closePath();
+    c.fillStyle = skin(roof); c.fill(); c.restore();
+  }
+  stripes(split + 12, L - 72);
+  if (long) { hatch(split + F * 0.07, color); vent(split + F * 0.36 - 34, 68); } else { hatch(split + F * 0.1, color); vent(split + F * 0.34 - 34, 68); }
+  // letrero electrónico: franja negra delgada sobre el parabrisas (en el bus grande la app escribe ahí el número de la ruta)
+  c.fillStyle = "#0b0c0f"; path(-39, L - 63 - (art.sign ?? 0), 78, 18 + (art.sign ?? 0), 5); c.fill();
+  c.strokeStyle = "rgba(255,255,255,.22)"; c.lineWidth = 0.8; path(-38.6, L - 62.6 - (art.sign ?? 0), 77.2, 17.2 + (art.sign ?? 0), 4.7); c.stroke();
+  // parabrisas: vidrio negro que abraza el frente, con el reflejo del cielo
+  const glass = () => { c.beginPath(); c.moveTo(-39, L - 42); c.quadraticCurveTo(0, L - 47, 39, L - 42); c.lineTo(43, L - 17); c.quadraticCurveTo(0, L - 5, -43, L - 17); c.closePath(); };
+  c.save(); glass(); const w = c.createLinearGradient(-30, L - 46, 26, L - 8); w.addColorStop(0, "#4b525e"); w.addColorStop(0.42, "#171a20"); w.addColorStop(1, "#07080a");
+  c.fillStyle = w; c.fill(); c.clip(); c.fillStyle = "rgba(255,255,255,.13)"; c.beginPath(); c.moveTo(-20, L - 50); c.lineTo(-4, L - 50); c.lineTo(-18, L); c.lineTo(-36, L); c.closePath(); c.fill(); c.restore();
+  c.strokeStyle = "rgba(255,255,255,.2)"; c.lineWidth = 0.9; glass(); c.stroke();
+  // frente: sombra en la nariz y luces
+  c.save(); path(-50, split, 100, F, NOSE); c.clip(); const nose = c.createLinearGradient(0, L - 14, 0, L); nose.addColorStop(0, "rgba(0,0,0,0)"); nose.addColorStop(1, "rgba(0,0,0,.3)"); c.fillStyle = nose; c.fillRect(-50, L - 14, 100, 14); c.restore();
+  c.save(); c.shadowColor = "rgba(255,246,214,.95)"; c.shadowBlur = 7 * px; c.strokeStyle = "#fffdf4"; c.lineWidth = 3.6; c.lineCap = "round";
+  for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 45, L - 11); c.quadraticCurveTo(s * 41, L - 4.5, s * 29, L - 3); c.stroke(); } c.restore();
+  c.restore();
 }
 
-/** `ratio` es cuántos píxeles tiene cada unidad (la sombra se mide en píxeles). `roof`: segundo color de la pintura (duales: la parte de
- *  adelante gris, cortada en diagonal, y el resto rojo, como en la calle). */
+/** El bus del mapa: el mismo dibujo, mirando hacia ARRIBA y centrado en el lienzo. `ratio` es cuántos píxeles tiene cada unidad. */
 export function drawTopBus(c: CanvasRenderingContext2D, color: string, long: boolean, ratio = 1, roof?: string): void {
-  const L = long ? L_LONG : L_STD, top = -L / 2, x = -BW / 2;
-  c.save();
-  c.shadowColor = "rgba(0,0,0,.38)"; c.shadowBlur = 3.4 * ratio; c.shadowOffsetX = 1.1 * ratio; c.shadowOffsetY = 1.5 * ratio;
-  c.fillStyle = color;      // sin borde blanco: el bus se separa del mapa con su sombra y un filo oscuro muy fino
-  if (!long) { rounded(c, x, top, BW, L, 3.4); c.fill(); }
-  else { rounded(c, x, top, BW, FRONT, 3.4); c.fill(); rounded(c, x, top + FRONT + GAP, BW, REAR, 3.4); c.fill(); }
-  c.restore();
-  c.save(); c.lineWidth = 0.55; c.strokeStyle = "rgba(0,0,0,.32)";
-  if (!long) { rounded(c, x, top, BW, L, 3.4); c.stroke(); }
-  else { rounded(c, x, top, BW, FRONT, 3.4); c.stroke(); rounded(c, x, top + FRONT + GAP, BW, REAR, 3.4); c.stroke(); }
-  c.restore();
-  c.save();
-  if (roof) {
-    // la diagonal: más larga del lado izquierdo (el gris baja por ese costado), recortada a la forma del cuerpo de adelante
-    const Lf = long ? FRONT : L;
-    c.save(); rounded(c, x, top, BW, Lf, 3.4); c.clip();
-    c.fillStyle = roof; c.beginPath(); c.moveTo(x, top); c.lineTo(-x, top); c.lineTo(-x, top + Lf * 0.3); c.lineTo(x, top + Lf * 0.48); c.closePath(); c.fill();
-    c.restore();
-  }
-  if (!long) body(c, top, L, true, true, 2);
-  else {
-    body(c, top, FRONT, true, false, 2);
-    body(c, top + FRONT + GAP, REAR, false, true, 2);
-    // fuelle: negro con pliegues
-    c.fillStyle = "#1b1f27"; c.fillRect(x + 1.1, top + FRONT - 0.5, BW - 2.2, GAP + 1);
-    c.strokeStyle = "rgba(255,255,255,.35)"; c.lineWidth = 0.5;
-    for (const t of [0.3, 0.55, 0.8]) { const yy = top + FRONT - 0.5 + (GAP + 1) * t; c.beginPath(); c.moveTo(x + 1.6, yy); c.lineTo(-x - 1.6, yy); c.stroke(); }
-  }
+  const art = long ? MAP_LONG : MAP_SHORT, k = BW / 100;
+  c.save(); c.rotate(Math.PI); c.scale(k, k); c.translate(0, -artLength(art) / 2);
+  drawBusArt(c, color, art, ratio * k, roof);
   c.restore();
 }
 

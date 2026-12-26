@@ -33,11 +33,16 @@ describe("busVolumes", () => {
   });
   it("el articulado de la troncal mide ~18 m y lleva fuelle oscuro", () => {
     const fc = busVolumes([{ id: "t", lon: -74.07, lat: 4.6, heading: 0, color: "#e11d2e", long: true }]);
-    const bodies = fc.features.filter((f) => f.properties.c === "#e11d2e");
+    const bodies = fc.features.filter((f) => f.properties.c === "#e11d2e" && f.properties.b === 0.3);      // la parte de abajo de cada vagón
     expect(bodies).toHaveLength(2);
     const e = extent(bodies.map((f) => f.geometry.coordinates[0]!));
     expect(e.ns).toBeCloseTo(BUS_DIMENSIONS.front + BUS_DIMENSIONS.gap + BUS_DIMENSIONS.rear, 1);
     expect(fc.features.some((f) => f.properties.c === "#1b1f27" && f.properties.b === 0.5)).toBe(true);
+  });
+  it("todos llevan el letrero ámbar, también sin el detalle fino", () => {
+    const bus = { id: "a", lon: -74.07, lat: 4.6, heading: 0, color: "#1f6fd1" };
+    for (const detail of [true, false]) expect(busVolumes([bus], { detail }).features.some((f) => f.properties.c === "#ffb21e")).toBe(true);
+    expect(busVolumes([{ ...bus, long: true }]).features.length).toBeLessThan(110);      // tope de piezas por bus: cada una cuesta en el teléfono
   });
   it("un bus con dato viejo se destiñe y uno sin posición no se dibuja", () => {
     const fc = busVolumes([{ id: "v", lon: -74.07, lat: 4.6, heading: null, color: "#e11d2e", stale: true }, { id: "x", lon: NaN, lat: 4.6, heading: 0, color: "#000000" }]);

@@ -1,5 +1,5 @@
 /**
- * Genera las imágenes de los buses para la app: vistos desde arriba (apps/mobile/assets/sprites-top, para el mapa)
+ * Genera las imágenes de los buses para la app: vistos desde arriba (apps/mobile/assets/sprites-top, para el mapa, y sprites-hero, grandes, para Inicio)
  * y en 3/4 desde atrás (apps/mobile/assets/sprites-rear, para la escena del viaje; dibujo en tools/bus-rear-draw.js).
  * Usa el mismo dibujo que la web (apps/web/src/map/busTop.ts), renderizado en un navegador.
  * Uso: npx tsx tools/bus-sprites.ts
@@ -23,7 +23,7 @@ async function main() {
   const browser = await chromium.launch(), page = await browser.newPage();
   await page.setContent("<canvas id=c></canvas>");
   await page.addScriptTag({ content: js });
-  for (const [system, color] of Object.entries(COLORS)) for (const long of [false, true]) {
+  for (const [system, color] of Object.entries(COLORS)) for (const long of system === "troncal" ? [false, true] : [false]) {      // solo los rojos de TransMilenio tienen dos vagones
     const roof = ROOFS[system];
     const url = await page.evaluate(({ color, long, RATIO, roof }) => {
       // @ts-expect-error BT lo define el script
@@ -36,6 +36,21 @@ async function main() {
       return cv.toDataURL("image/png");
     }, { color, long, RATIO, roof });
     writeFileSync(`${OUT}/top-${system}-${long ? "l" : "s"}.png`, Buffer.from(url.split(",")[1]!, "base64"));
+  }
+  // los mismos, grandes y mirando hacia la persona (escena de Inicio, StopHero.tsx); solo la troncal es articulada
+  const HERO = "apps/mobile/assets/sprites-hero";
+  mkdirSync(HERO, { recursive: true });
+  for (const [system, color] of Object.entries(COLORS)) {
+    const url = await page.evaluate(({ color, long, roof }) => {
+      // @ts-expect-error BT lo define el script
+      const { drawBusArt, artLength, HERO_SHORT, HERO_LONG } = BT;
+      const cv = document.getElementById("c") as HTMLCanvasElement, art = long ? HERO_LONG : HERO_SHORT, k = 2.4;
+      cv.width = Math.round(148 * k); cv.height = Math.round((artLength(art) + 28) * k);      // 24 de margen a los lados y 14 arriba y abajo
+      const c = cv.getContext("2d")!; c.scale(k, k); c.translate(74, 14);
+      drawBusArt(c, color, art, k, roof);
+      return cv.toDataURL("image/png");
+    }, { color, long: system === "troncal", roof: ROOFS[system] });
+    writeFileSync(`${HERO}/hero-${system}.png`, Buffer.from(url.split(",")[1]!, "base64"));
   }
   // buses en 3/4 desde atrás (escena de «Voy en este bus»)
   const REAR = "apps/mobile/assets/sprites-rear";

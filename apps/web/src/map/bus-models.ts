@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { type CustomLayerInterface, type CustomRenderMethodInput, LngLat, type Map as MLMap } from "maplibre-gl";
-import { mixHex } from "@transmi/application";
+import { BUS_DIMENSIONS, DUAL_CUT, mixHex } from "@transmi/application";
 import { GROUPS, type Group, type Parts, articulatedBus, standardBus } from "./bus-geometry";
 import type { BusDraw } from "./BusCanvas";
 
@@ -16,9 +16,33 @@ import type { BusDraw } from "./BusCanvas";
  *  (al día o con dato viejo): ~16 dibujos por cuadro sin importar cuántos buses haya. Por bus solo cambia su matriz (posición y rumbo)
  *  y su color. Este archivo (y three.js) se carga aparte, solo cuando alguien enciende el 3D y se acerca. */
 
+/* ---------- pintura ---------- */
+
+/** Pintura de la carrocería y el techo. Además del color de cada bus lleva: un segundo color al frente, cortado en diagonal (duales: gris
+ *  adelante y rojo atrás), y un brillo suave en las aristas de arriba, como el del dibujo visto desde arriba. El brillo se calcula con la
+ *  forma del bus y no con la cámara: la de esta capa viene de MapLibre y no trae su posición. `noseY`: dónde va la punta del bus (m). */
+export function paintMaterial(noseY: number, stale: boolean): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, ...(stale ? { transparent: true, opacity: 0.5 } : {}) });
+  const f = (v: number) => v.toFixed(4), len = BUS_DIMENSIONS.front, h = BUS_DIMENSIONS.width / 2;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 frontColor;\nvarying vec3 vFront;\nvarying vec3 vAt;\nvarying vec3 vN;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFront = frontColor * color.rgb;\nvAt = position;\nvN = normal;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vFront;\nvarying vec3 vAt;\nvarying vec3 vN;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        float cutY = mix(${f(noseY - len * DUAL_CUT.left)}, ${f(noseY - len * DUAL_CUT.right)}, clamp((vAt.x + ${f(h)}) / ${f(2 * h)}, 0.0, 1.0));
+        if (vFront.r >= 0.0 && vAt.y > cutY) diffuseColor.rgb = vFront;
+        vec3 nn = normalize(vN);
+        float edge = smoothstep(0.35, 0.8, nn.z) * (1.0 - smoothstep(0.86, 0.99, nn.z));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), edge * 0.3);
+        diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(0.35, 1.3, vAt.z));`);
+  };
+  m.customProgramCacheKey = () => `bus-paint-${f(noseY)}`;
+  return m;
+}
+
 /* ---------- la capa ---------- */
 
-type Kit = Record<Group, THREE.InstancedMesh> & { geo: Record<Group, THREE.BufferGeometry>; stale: boolean; cap: number };
+type Kit = Record<Group, THREE.InstancedMesh> & { geo: Record<Group, THREE.BufferGeometry>; stale: boolean; noseY: number; front: THREE.InstancedBufferAttribute; cap: number };
 interface Placed { lon: number; lat: number; z: number; pitch: number; t: number; gen: number }
 
 const toMercX = (lon: number) => (lon + 180) / 360;
@@ -67,16 +91,18 @@ export class BusModelLayer implements CustomLayerInterface {
     this.sun.position.set(0.45, 0.7, 1);       // sol alto del noreste
     this.scene.add(this.ambient, this.sun, this.root);
     const std = standardBus(), art = articulatedBus();
-    for (const stale of [false, true]) for (const parts of [std, art]) this.kits.push(this.makeKit(parts, stale));
+    for (const stale of [false, true]) for (const [parts, len] of [[std, BUS_DIMENSIONS.std], [art, BUS_DIMENSIONS.front + BUS_DIMENSIONS.gap + BUS_DIMENSIONS.rear]] as const) this.kits.push(this.makeKit(parts, stale, len / 2));
   }
 
-  private makeKit(parts: Parts, stale: boolean): Kit {
+  private makeKit(parts: Parts, stale: boolean, noseY: number): Kit {
     const geo = Object.fromEntries(GROUPS.map((g) => [g, mergeGeometries(parts[g])!])) as Record<Group, THREE.BufferGeometry>;
-    const kit = { geo, stale, cap: 0 } as Kit;
+    const kit = { geo, stale, noseY, cap: 0 } as Kit;
     this.grow(kit, 16);
     return kit;
   }
-  private material(stale: boolean, g: Group): THREE.Material {
+  private material(kit: Kit, g: Group): THREE.Material {
+    const stale = kit.stale;
+    if (g === "body" || g === "roof") return paintMaterial(kit.noseY, stale);
     // sombra de contacto bajo el bus: un velo oscuro sobre el suelo (sin ella el bus parece flotar)
     if (g === "shade") return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: stale ? 0.5 : 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     return new THREE.MeshLambertMaterial({ vertexColors: true, ...(stale ? { transparent: true, opacity: 0.5 } : {}) });
@@ -85,15 +111,22 @@ export class BusModelLayer implements CustomLayerInterface {
   private grow(kit: Kit, need: number) {
     if (kit.cap >= need) return;
     const cap = Math.max(16, 1 << Math.ceil(Math.log2(need)));
+    // el color del frente de cada bus (el mismo para carrocería y techo); al agrandar se conserva lo ya puesto en esta pasada
+    const front = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+    if (kit.front) front.array.set(kit.front.array);
+    kit.front = front;
+    for (const g of ["body", "roof"] as const) kit.geo[g].setAttribute("frontColor", front);
     for (const g of GROUPS) {
       const old = kit[g] as THREE.InstancedMesh | undefined;
       if (old) { this.root.remove(old); old.dispose(); (old.material as THREE.Material).dispose(); }
-      const m = new THREE.InstancedMesh(kit.geo[g], this.material(kit.stale, g), cap);
+      const m = new THREE.InstancedMesh(kit.geo[g], this.material(kit, g), cap);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.frustumCulled = false;       // la caja que la contiene cambia con cada bus: se deja a la tarjeta gráfica
       m.count = 0;
       m.setColorAt(0, this.col.set(1, 1, 1));
       m.renderOrder = kit.stale ? 1 : 0;
+      // lo ya puesto en esta pasada se conserva (si no, esos buses desaparecían un cuadro al crecer la lista)
+      if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array); if (old.instanceColor) m.instanceColor!.array.set(old.instanceColor.array); }
       kit[g] = m;
       this.root.add(m);
     }
@@ -163,9 +196,9 @@ export class BusModelLayer implements CustomLayerInterface {
       for (const g of GROUPS) kit[g].setMatrixAt(i, this.tmp);
       const paint = bus.stale ? mixHex(bus.color, dark ? "#3a3d44" : "#c9ccd2", 0.55) : bus.color;
       kit.body.setColorAt(i, this.col.set(paint));
-      // el modelo pinta el techo de un solo color: en los duales (gris adelante y rojo atrás, en diagonal) va una mezcla de los dos
-      const roofPaint = bus.roof ? mixHex(mixHex(paint, "#ffffff", 0.3), bus.stale ? mixHex(bus.roof, dark ? "#3a3d44" : "#c9ccd2", 0.55) : bus.roof, 0.5) : mixHex(paint, "#ffffff", 0.3);
-      kit.roof.setColorAt(i, this.col.set(roofPaint));
+      kit.roof.setColorAt(i, this.col.set(mixHex(paint, "#ffffff", 0.12)));
+      if (bus.roof) this.col.set(bus.stale ? mixHex(bus.roof, dark ? "#3a3d44" : "#c9ccd2", 0.55) : bus.roof).toArray(kit.front.array, i * 3);
+      else kit.front.array.fill(-1, i * 3, i * 3 + 3);      // −1 = de un solo color
       kit.fixed.setColorAt(i, this.col.set(1, 1, 1)); kit.shade.setColorAt(i, this.col);
       sig += x * 1.31 + y * 0.77 + z * 0.13 + deg * 0.011 + pitch + (bus.stale ? 7 : 0) + this.colorKey(bus.color + (bus.roof ?? "")) * (i + 1);
     }
@@ -178,6 +211,7 @@ export class BusModelLayer implements CustomLayerInterface {
         const m = kit[g];
         if (m.count !== n) changed = true;
         m.count = n; m.visible = n > 0;
+        if (n && g === "body") kit.front.needsUpdate = true;
         if (n) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
       }
     });
