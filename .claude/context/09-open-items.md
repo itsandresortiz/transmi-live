@@ -154,7 +154,7 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 - **Ícono nuevo y arranque** (2026-12-26, visto en navegador, sin ver en teléfono; necesita compilar): en iPhone, con pantalla de inicio clara, oscura y teñida; en Android, con forma redonda y con íconos temáticos. Al abrir, que no haya salto entre la imagen fija y la animación. Falta: subir a mano el ícono de 512 en Play Console. ✅ La web ya lo usa.
 - **Cuándo vuelve a pasar** (2026-12-26, app sin ver en teléfono): una parada con rutas solo de lunes a viernes, mirada en fin de semana o festivo; de madrugada, y una ruta cuyo servicio ya terminó. Los widgets conservan sus textos propios.
 
-- **Fuegos artificiales de Año Nuevo** (2026-12-26, web vista en navegador, app sin ver en teléfono; 1.1.3 debe estar aprobada en las tiendas **antes del 31-dic**): en Más, 8 toques en «Buses en la calle» → Mapa → botón de destellos. Ver que vaya fluido, que un toque en el mapa los apague y que la 1.ª vez no se demoren en aparecer las imágenes.
+- **Fuegos artificiales de Año Nuevo** (2026-12-26, web vista en navegador, app sin ver en teléfono; 1.1.3 debe estar aprobada en las tiendas **antes del 31-dic**): en Más, 8 toques en «Buses en la calle» → Mapa → botón de destellos. Ver que vaya fluido, que un toque en el mapa los apague y que la 1.ª vez no se demoren en aparecer las imágenes. La vibración debe ir al tiempo con cada explosión y parar al apagarlos (iPhone y Android).
 
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.

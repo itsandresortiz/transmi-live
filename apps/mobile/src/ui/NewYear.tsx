@@ -121,7 +121,12 @@ export function NewYear({ top, bottom }: { top: number; bottom: number }) {
     const secs = reduceMotion ? 6 : SHOW_S, off = () => useStore.setState({ on: false, stopping: false });
     t.value = withTiming(secs, { duration: secs * 1000, easing: Easing.linear });
     const ids = [setTimeout(off, secs * 1000)];
-    if (!reduceMotion) ids.push(setTimeout(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined), GREETING.at * 1000));
+    // cada explosión se siente en la mano: suave las pequeñas, un poco más las grandes y la más fuerte la del saludo (iPhone y Android)
+    const buzz = (at: number, style: Haptics.ImpactFeedbackStyle) => { ids.push(setTimeout(() => { if (!useStore.getState().stopping) void Haptics.impactAsync(style).catch(() => undefined); }, at * 1000)); };
+    if (!reduceMotion) {
+      for (const f of FIREWORKS) buzz(f.at, f.r >= 0.36 ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
+      buzz(GREETING.at, Haptics.ImpactFeedbackStyle.Heavy);
+    }
     // al salir del mapa a media función también se termina (si no, al volver empezaría otra vez)
     return () => { ids.forEach(clearTimeout); off(); };
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
