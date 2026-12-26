@@ -7,7 +7,7 @@ import * as Haptics from "expo-haptics";
 import { StatusBar } from "expo-status-bar";
 import { SymbolView } from "@/ui/Symbol";
 import { router, useIsFocused, usePathname } from "expo-router";
-import { deep3d, hav, rideAhead, upcomingAtStop } from "@transmi/application";
+import { hav, rideAhead, upcomingAtStop } from "@transmi/application";
 import { SERVICE_GROUPS, SERVICE_GROUP_LABEL, routeTitle, type ServiceGroup } from "@transmi/domain";
 import { toGeo } from "@transmi/domain";
 import { transit } from "@/composition-root";
@@ -142,17 +142,15 @@ export default function Mapa() {
     if (hav(me, BOGOTA) < 60_000) setTimeout(() => map.current?.flyTo(me.lat, me.lon, 15.6), 250);
   }, [me, focused, focus.stopId, focus.routeId, focus.followBusId, focus.busIds.length, focus.locate]);
 
-  // el botón 3D sale con la misma regla (y el mismo margen) con que el mapa decide 3D o plano: así no aparece con los buses aún planos
+  // el botón 3D sale cuando el propio mapa dice que es de cerca (`deep`; antes se decidía aquí otra vez y podían no coincidir): así no aparece con los buses aún planos
   // ni desaparece y vuelve a salir al acercar (antes miraba otro umbral según estuviera encendido o no)
   const [near3d, setNear3d] = useState(false);
-  const nearNow = useRef(false);
-  const onView = useCallback((v: { lat: number; lon: number; zoom: number; bearing: number }) => {
+  const onView = useCallback((v: { lat: number; lon: number; zoom: number; bearing: number; deep: boolean }) => {
     zoomNow.current = v.zoom; setCenter(v);
-    const was = nearNow.current, now = deep3d(was, v.zoom);
-    nearNow.current = now; setNear3d(now);
+    setNear3d(v.deep);
     // al alejarse hasta donde el mapa vuelve a plano, el 3D se apaga del todo: al acercarse otra vez el mapa sigue plano hasta que se toque
     // el botón (el dueño, 2026-12-26: «cuando hago zoom se pone 3D solo»; antes se volvía a inclinar solo al acercar)
-    if (!now && useMapLayers.getState().view3d) useMapLayers.getState().set3d(false);
+    if (!v.deep && useMapLayers.getState().view3d) useMapLayers.getState().set3d(false);
   }, []);
   const rotated = !!center && Math.abs(((center.bearing + 180) % 360) - 180) > 1.5;      // la brújula solo se muestra cuando el mapa está girado
   const away = !me || !center || hav(center, me) > AWAY_METERS || center.zoom < 12.5;       // el botón solo hace falta cuando te alejaste (o aún no sabemos dónde estás)

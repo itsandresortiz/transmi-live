@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUS_3D_MIN_ZOOM, BUS_DIMENSIONS, busVolumes, deep3d, mixHex, signalVolumes, stationVolumes } from "../src/map-volumes";
+import { BUS_3D_MIN_ZOOM, BUS_DIMENSIONS, busVolumes, deep3d, mixHex, signalVolumes, stationVolumes, zoomKeepingTilt } from "../src/map-volumes";
 
 const M_LAT = 110_540, M_LON = 111_320 * Math.cos((4.6 * Math.PI) / 180);
 /** Extensión de un conjunto de anillos en metros (este-oeste y norte-sur). */
@@ -105,6 +105,18 @@ describe("stationVolumes", () => {
     expect(ps.length).toBe(3);                                         // piso y dos barandas
     expect(ps.every((p) => p.h <= 2.1 && !p.g && p.c !== "#00a650")).toBe(true);
   });
+});
+
+describe("zoomKeepingTilt", () => {
+  // así calcula el mapa del iPhone el acercamiento a partir de la altura de la cámara y su inclinación
+  const height = (zoom: number, pitch: number) => Math.cos((pitch * Math.PI) / 180) / 2 ** zoom;
+  const zoomAt = (h: number, pitch: number) => Math.log2(Math.cos((pitch * Math.PI) / 180) / h);
+  it("sin compensar, encender el 3D lo apagaba solo; compensado, el acercamiento no cambia", () => {
+    expect(deep3d(true, zoomAt(height(16.9, 0), 58))).toBe(false);      // el error: 16,9 pasaba a ~16
+    for (const [z, a, b] of [[16.9, 0, 58], [17.4, 58, 0], [18, 30, 58]] as const)
+      expect(zoomAt(height(zoomKeepingTilt(z, a, b), a), b)).toBeCloseTo(z, 6);
+  });
+  it("sin cambio de inclinación no toca el acercamiento", () => { expect(zoomKeepingTilt(17, 58, 58)).toBe(17); });
 });
 
 describe("deep3d", () => {

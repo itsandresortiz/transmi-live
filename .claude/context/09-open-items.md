@@ -139,6 +139,8 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 
 - **Buses nuevos, Inicio y tiquete** (2026-12-26, visto en navegador, sin ver en teléfono; 1.1.3): en Inicio los buses deben bajar suave y, al llegar uno, seguir de largo y entrar el siguiente; que no caliente. En el mapa, ¿estorba que sean ~30 % más largos en los portales? 3D de cerca en la app: fluidez con ~14 buses detallados. ✅ «Voy en este bus» ya usa el bus nuevo: ver en teléfono que quede sobre su carril (iPhone y Android). En «Cómo llegar», opción abierta con texto grande.
 
+- **3D que se devolvía solo: causa corregida** (2026-12-26, sin ver en teléfono; 1.1.3): en iPhone, acercar hasta que salga el botón, tocar «3D» y no tocar nada: debe quedarse en 3D sin alejarse. Repetir siguiendo un bus, y apagarlo con el botón.
+
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.
 - ✅ (2026-11-24, sin probar) Sin conexión: la app guarda el mapa base de Bogotá (zoom 9–14). ✅ (2026-11-27) La web guarda lo visto y Bogotá a zoom 9–12 (probado en Chrome; falta Safari de iPhone).

@@ -25,6 +25,7 @@
 - Mapa: en 3D, toda capa plana nueva (línea o relleno) va **debajo** de edificios, árboles y estaciones con volumen. En la app, con `beforeId={UNDER_3D}`; en la web, la baja sola `layFlatUnder3D`. Si no, se pinta encima de los árboles.
 - Mapa (web y app): `["zoom"]` solo puede ir como entrada de un `step`/`interpolate` **de arriba del todo**; dentro de `*`, `match`, etc. la capa no se dibuja (en la web se pierde sin cerrar nada; en la app puede cerrarla). Tras tocar estilos de la web, abrirla con Playwright y mirar la consola.
 - App/mapa: todo `camera.easeTo` lleva `easing` («linear» para seguir algo, «ease» para un gesto): sin él, en Android la cámara salta.
+- App/mapa: para inclinar la cámara usar `tiltTo` (de `TransitMap`), no `easeTo({ pitch })` suelto: en iPhone inclinar cambia el acercamiento si no se compensa.
 - App/mapa: **no agregar ni quitar capas en caliente** (cierra la app): capas siempre montadas, cambiar `visibility`. No pasar un solo punto a `fitBounds` (cierra la app): usar `flyTo`.
 - App: efectos de cristal solo sobre contenido (mapa); sobre el mapa usar `Glass scheme="light"` (significa «sobre el mapa»: sigue al mapa claro u oscuro) y los colores de `useOnMap()` para el texto, nunca `#111114` fijo. Botones principales: `PrimaryButton`. Cerrar = **X** (icono), no la palabra «Cerrar».
 - Swift: no escribir en una misma condición `a < b, c > d` (se interpreta como genérico y no compila): calcular cada comparación en una variable.
@@ -35,6 +36,7 @@
 - App: un efecto que lanza una animación no debe depender del estado que él mismo cambia (p. ej. `phase`): al cambiarlo, React limpia el efecto y cancela sus esperas (así se quedó trabada la pantalla de arranque el 2026-12-18). Usar una marca `useRef` y limpiar solo al desmontar.
 - App: movimiento de listas con `enterRow(i)` (entrada en cascada) y `smoothLayout` (reacomodo con resorte) de `kit.tsx`; toques con `tick()` (iPhone y Android), no `Haptics.selectionAsync()` suelto. Web: clase `vk` en el contenedor y las filas `.row`/`.tcard` entran solas en cascada.
 - App: el modelo visual es la pantalla del viaje iniciado (`app/trip.tsx`), la preferida del dueño (2026-12-26): rótulo pequeño en rojo, dato grande, estado en píldora teñida, línea de tiempo del color de la ruta. No cambiarla sin que lo pida. Listas: filas agrupadas con `ListRow`/`ListHead`, no una tarjeta por fila; mientras carga, `Skeleton`.
+- App: los tramos de un viaje se muestran con la tira de `TripBar` (a pie 8 › 599 › BA900), no con barras de bloques (el dueño, 2026-12-26).
 - App: para ver las pantallas sin teléfono se pueden armar con esbuild + `react-native-web` en una carpeta temporal (mapa, navegación y animaciones reemplazados por piezas falsas) y tomar capturas con Playwright; no instalar nada de eso en `apps/mobile`.
 - App: interruptores con `Toggle` (de `kit.tsx`), no con `Switch` directo (en iOS 26 queda descentrado).
 - Texto que no cabe (`Marquee`, app y web): corre solo hacia la izquierda como una cinta, nunca de ida y vuelta (el dueño, 2026-12-21: «al rebotar no se lee»).

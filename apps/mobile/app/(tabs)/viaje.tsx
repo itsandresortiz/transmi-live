@@ -438,25 +438,26 @@ function TripCard({ it, open, onPress, now }: { it: Itinerary; open: boolean; on
   // dónde se cambia de bus: se dice en la tarjeta (sin abrirla) y como paso propio en el detalle
   const tps = useMemo(() => transfersOf(transit, it), [it]);
   const tpAt = new Map(tps.map((t) => [t.legIndex, t] as [number, TransferPoint]));
+  const transferWalks = new Set(tps.map((t) => t.legIndex - 1));
   const chain = it.legs.map((l) => (isRide(l) ? `ruta ${l.shortName}` : `caminas ${mins(l.seconds)} min`)).join(", ");
   return (
     <Tap still onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: open }}
       accessibilityLabel={`${durText(it.seconds)}, llegas ${hm(it.arriveAt)}, ${chain}, ${transfersText(it.transfers)}${tps.length ? `, trasbordo en ${tps.map((t) => t.station).join(" y en ")}` : ""}`}>
       <Card style={[{ gap: space[3], borderWidth: 1.5, borderColor: open ? c.accent : "transparent" }]}>
-        {/* abierta, es un tiquete: sales, cuánto tardas y llegas. Cerrada, cuánto tardas (izquierda) y a qué hora llegas (derecha) */}
-        {open ? <TicketHead it={it} /> : <View style={styles.tripTop}>
-          <View style={{ flex: 1, gap: space[1] }}>
-            {it.tags.length ? <View style={styles.tags}>{it.tags.map((t) => <View key={t} style={[styles.tag, { backgroundColor: t === "Más rápida" ? c.accent : c.cardAlt }]}><Text style={[type.caption, { color: t === "Más rápida" ? c.onAccent : c.text, fontWeight: "700" }]}>{t}</Text></View>)}</View> : null}
-            <Text style={[type.title, { color: c.text, fontSize: 26, fontVariant: ["tabular-nums"] }]}>{durText(it.seconds)}</Text>
+        {/* como en el viaje iniciado: rótulo pequeño, el dato grande (cuánto tardas), a qué hora llegas y la tira de tramos */}
+        <View style={styles.tripTop}>
+          <View style={{ flex: 1 }}>
+            {it.tags.length ? <Text style={[type.eyebrow, { color: it.tags.includes("Más rápida") ? c.accent : c.muted }]}>{it.tags.join(" · ").toUpperCase()}</Text> : null}
+            <Text style={[type.title, { color: c.text, fontSize: 28, lineHeight: 34, fontVariant: ["tabular-nums"] }]}>{durText(it.seconds)}</Text>
           </View>
           <View style={{ alignItems: "flex-end" }}>
             <Text style={[type.eyebrow, { color: c.muted }]}>LLEGAS</Text>
-            <Text style={[type.headline, { color: c.text, fontVariant: ["tabular-nums"] }]}>{hm(it.arriveAt)}</Text>
+            <Text style={[type.headline, { color: c.text, lineHeight: 34, fontVariant: ["tabular-nums"] }]}>{hm(it.arriveAt)}</Text>
           </View>
-        </View>}
-        <TripBar it={it} />
+        </View>
+        <TripBar it={it} transfers={transferWalks} />
         <Text style={[type.caption, { color: c.muted }]}>
-          {first ? `${transfersText(it.transfers)} · ${it.walkMeters < 10 ? "sin caminar" : `${meters(it.walkMeters)} a pie`}` : `Caminando · ${meters(it.walkMeters)}`}
+          {open ? `Sales ${hm(it.departAt)} · ` : ""}{first ? `${transfersText(it.transfers)} · ${it.walkMeters < 10 ? "sin caminar" : `${meters(it.walkMeters)} a pie`}` : `Caminando · ${meters(it.walkMeters)}`}
         </Text>
         {first && !open ? <NextBus leg={first} now={now} /> : null}
         {/* abierta, el trasbordo ya sale como paso */}
@@ -502,32 +503,6 @@ function TripCard({ it, open, onPress, now }: { it: Itinerary; open: boolean; on
   );
 }
 
-/** Cabecera de la opción abierta, como un tiquete: hora de salida, duración en el medio y hora de llegada. */
-function TicketHead({ it }: { it: Itinerary }) {
-  const c = useColors();
-  // «a. m.» va en el rótulo: así las dos horas y la duración caben en una línea en teléfonos angostos
-  const [from, ...fromHalf] = hm(it.departAt).split(" "), [to, ...toHalf] = hm(it.arriveAt).split(" ");
-  const time = [type.title, { color: c.text, fontVariant: ["tabular-nums"] as "tabular-nums"[] }];
-  return (
-    <View style={{ gap: space[2] }}>
-      {it.tags.length ? <View style={styles.tags}>{it.tags.map((t) => <View key={t} style={[styles.tag, { backgroundColor: t === "Más rápida" ? c.accent : c.cardAlt }]}><Text style={[type.caption, { color: t === "Más rápida" ? c.onAccent : c.text, fontWeight: "700" }]}>{t}</Text></View>)}</View> : null}
-      <View>
-        <View style={[styles.ticketRow, { justifyContent: "space-between" }]}>
-          <Text style={[type.eyebrow, { color: c.muted }]}>SALES · {fromHalf.join(" ").toUpperCase()}</Text>
-          <Text style={[type.eyebrow, { color: c.muted }]}>LLEGAS · {toHalf.join(" ").toUpperCase()}</Text>
-        </View>
-        <View style={styles.ticketRow}>
-          <Text style={time}>{from}</Text>
-          <View style={[styles.ticketDot, { borderColor: c.accent }]} /><View style={[styles.ticketLine, { backgroundColor: c.line }]} />
-          <View style={[styles.tag, { backgroundColor: c.accent }]}><Text style={[type.caption, { color: c.onAccent, fontWeight: "700", fontVariant: ["tabular-nums"] }]}>{durText(it.seconds)}</Text></View>
-          <View style={[styles.ticketLine, { backgroundColor: c.line }]} /><View style={[styles.ticketDot, { borderColor: c.accent, backgroundColor: c.accent }]} />
-          <Text style={time}>{to}</Text>
-        </View>
-      </View>
-    </View>
-  );
-}
-
 /** El corte del tiquete: una muesca a cada lado y la línea punteada. */
 function TicketCut() {
   const c = useColors(), hole = { backgroundColor: c.bg, borderColor: c.accent };
@@ -557,11 +532,6 @@ const styles = StyleSheet.create({
   timeBtn: { paddingHorizontal: space[3], paddingVertical: space[2], borderRadius: radius.md },
   pickerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space[3] },
   tripTop: { flexDirection: "row", gap: space[3] },
-  tags: { flexDirection: "row", gap: space[2], flexWrap: "wrap" },
-  tag: { paddingHorizontal: space[2], minHeight: 22, borderRadius: radius.pill, justifyContent: "center" },
-  ticketRow: { flexDirection: "row", alignItems: "center", gap: space[2] },
-  ticketLine: { flex: 1, height: 2, borderRadius: 1 },
-  ticketDot: { width: 9, height: 9, borderRadius: 5, borderWidth: 2 },
   // el corte sale hasta el borde de la tarjeta (margen interior + borde de 1,5) y cada muesca tapa el borde
   cut: { height: 22, marginHorizontal: -(space[4] + 1.5), flexDirection: "row", alignItems: "center" },
   notch: { width: 11, height: 22, overflow: "hidden" },

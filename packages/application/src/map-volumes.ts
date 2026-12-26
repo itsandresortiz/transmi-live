@@ -56,6 +56,13 @@ export const VIEW_3D_OFF_ZOOM = BUS_3D_MIN_ZOOM;
 export function deep3d(was: boolean, zoom: number): boolean {
   return was ? zoom >= VIEW_3D_OFF_ZOOM : zoom >= VIEW_3D_MIN_ZOOM;
 }
+
+/** El acercamiento que hay que pedirle al mapa del iPhone para que, al cambiar la inclinación de `from` a `to` grados, el que se ve no cambie.
+ *  Allá la cámara conserva su altura, no el acercamiento: al inclinarla 58° se alejaba sola 0,92 y el 3D, que se apaga de lejos, volvía a plano. */
+export function zoomKeepingTilt(zoom: number, from: number, to: number): number {
+  const cos = (deg: number) => Math.cos((Math.min(80, Math.max(0, deg)) * Math.PI) / 180);
+  return zoom + Math.log2(cos(from) / cos(to));
+}
 const WHEEL = "#1b1f27", BELLOWS = "#1b1f27", LAMP = "#fff4d6", TAIL = "#ff3b3b", MIRROR = "#15171c", SIGN_BOX = "#0b0c0f", SIGN_LIGHT = "#ffb21e", STRIPE = "#f4f5f7";
 
 /** Mezcla dos colores #rrggbb (t = 0 da `a`, t = 1 da `b`). */

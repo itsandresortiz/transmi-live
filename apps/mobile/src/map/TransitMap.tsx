@@ -1,5 +1,5 @@
 import { type ComponentProps, forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
-import { Alert, StyleSheet } from "react-native";
+import { Alert, Platform, StyleSheet } from "react-native";
 import * as Location from "expo-location";
 import { Camera, GeoJSONSource, Images, Layer, Map, UserLocation, type CameraRef, type MapRef } from "@maplibre/maplibre-react-native";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
@@ -9,7 +9,7 @@ import { nowMs } from "@/clock";
 import { useTransitVersion } from "@/hooks";
 import { useColors } from "@/ui/theme";
 import { useAccessibility } from "@/accessibility";
-import { BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, deep3d, STATION_3D_MIN_ZOOM, busVolumes, platformTag, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
+import { BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, deep3d, zoomKeepingTilt, STATION_3D_MIN_ZOOM, busVolumes, platformTag, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
 import { TRUNK_LINES } from "@transmi/domain";
 import { useSemaforos } from "./semaforos";
 import { useTestsMode } from "@/tests";
@@ -61,7 +61,7 @@ interface Props {
   /** Velocidad de los buses en las calles (capa de tráfico). */
   showTraffic?: boolean;
   /** Avisa dónde quedó el centro del mapa y su zoom cada vez que termina de moverse. */
-  onView?(v: { lat: number; lon: number; zoom: number; bearing: number }): void;
+  onView?(v: { lat: number; lon: number; zoom: number; bearing: number; deep: boolean }): void;
   /** Vista 3D: cámara inclinada, se puede inclinar con dos dedos, edificios con volumen y sombra de los cerros. */
   view3d?: boolean;
   /** Mapa pequeño dentro de otra pantalla: sin brújula. */
@@ -89,14 +89,17 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   // vuelve a plano y al acercarse otra vez, a 3D (antes quedaba todo en 3D con buses planos y se veía raro de lejos)
   const [deep, setDeep] = useState(() => deep3d(false, lastView.zoom));
   const view3d = want3d && deep;
-  const deepZoom = useRef(lastView.zoom), deepLock = useRef(0);
+  const deepZoom = useRef(lastView.zoom), deepLock = useRef(0), deepNow = useRef(deep);
+  // el acercamiento y la inclinación de este momento, y hasta cuándo se está inclinando la cámara
+  const zoomRef = useRef(lastView.zoom), pitchRef = useRef(view3d ? lastView.pitch || PITCH_3D : 0), tiltUntil = useRef(0);
   useTransitVersion();
 
   useImperativeHandle(ref, () => ({
     resetNorth: () => camera.current?.easeTo({ center: lastCenter.current, bearing: 0, duration: 350, easing: "ease" }),      // sin «easing», Android salta en vez de girar
     flyTo: (lat, lon, zoom = 15.5) => { if (Number.isFinite(lat) && Number.isFinite(lon)) camera.current?.flyTo({ center: [lon, lat], zoom, duration: 900 }); },
     // a velocidad pareja (sin acelerar ni frenar en cada paso): pasos seguidos se ven como un solo movimiento
-    glideTo: (lat, lon, zoom, ms) => { if (Number.isFinite(lat) && Number.isFinite(lon)) camera.current?.easeTo({ center: [lon, lat], zoom, duration: ms, easing: "linear" }); },
+    glideTo: (lat, lon, zoom, ms) => { if (Date.now() < tiltUntil.current) return;      // siguiendo un bus: un paso a mitad de la inclinación la dejaba a medias
+      if (Number.isFinite(lat) && Number.isFinite(lon)) camera.current?.easeTo({ center: [lon, lat], zoom, duration: ms, easing: "linear" }); },
     fit: (pts, padding = 60, bottomExtra = 220) => {
       const ok = pts.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
       if (!ok.length) return;
@@ -301,9 +304,21 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   // mientras se acerca o se aleja con los dedos (no solo al soltar): si no, al alejar se veía el mapa inclinado con los buses ya planos.
   // `user`: lo movió la persona (no la cámara al inclinarse): eso decide siempre; lo demás no, justo después de inclinar o enderezar
   const decideDeep = (zoom: number, user: boolean) => {
-    if (Math.abs(zoom - deepZoom.current) >= 0.05 && (user || Date.now() >= deepLock.current)) { deepZoom.current = zoom; setDeep((was) => deep3d(was, zoom)); }
+    if (Math.abs(zoom - deepZoom.current) >= 0.05 && (user || Date.now() >= deepLock.current)) { deepZoom.current = zoom; deepNow.current = deep3d(deepNow.current, zoom); setDeep(deepNow.current); }
   };
-  const onRegionMoving = useCallback((e: { nativeEvent: { zoom: number; userInteraction?: boolean } }) => decideDeep(e.nativeEvent.zoom, e.nativeEvent.userInteraction !== false), []);   // eslint-disable-line react-hooks/exhaustive-deps
+  /** Inclina o endereza la cámara sin moverla ni acercarla o alejarla (en iPhone hay que compensar: ver `zoomKeepingTilt`). */
+  const tiltTo = (pitch: number, ms: number) => {
+    const duration = reduceMotion ? 0 : ms;
+    tiltUntil.current = Date.now() + duration;
+    const zoom = Platform.OS === "ios" ? zoomKeepingTilt(zoomRef.current, pitchRef.current, pitch) : zoomRef.current;
+    camera.current?.easeTo({ center: lastCenter.current, zoom, pitch, duration, easing: "ease" });      // sin «easing», Android salta
+  };
+  const onRegionMoving = useCallback((e: { nativeEvent: { zoom: number; pitch?: number; center?: [number, number]; userInteraction?: boolean } }) => {
+    const { zoom, pitch, center, userInteraction } = e.nativeEvent;
+    zoomRef.current = zoom; pitchRef.current = pitch ?? pitchRef.current;
+    if (center && Number.isFinite(center[0]) && Number.isFinite(center[1])) lastCenter.current = [center[0], center[1]];
+    decideDeep(zoom, userInteraction !== false);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const view3dNow = useRef(view3d);
   view3dNow.current = view3d;
   const onRegion = useCallback((e: { nativeEvent: { bounds: [number, number, number, number]; zoom: number; bearing?: number; center?: [number, number]; pitch?: number; userInteraction?: boolean } }) => {
@@ -312,16 +327,17 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     // 3D o plano según el acercamiento, pero solo cuando el acercamiento cambió de verdad y no justo después de inclinar o enderezar:
     // el movimiento de la propia cámara al cambiar de 3D a plano no debe volver a decidir (se quedaba cambiando de 3D a 2D sin parar)
     decideDeep(zoom, !!userInteraction);
+    // con el mapa inclinado el recuadro visible se alarga hacia el horizonte: el centro de verdad es el de la cámara
+    lastCenter.current = center && Number.isFinite(center[0]) && Number.isFinite(center[1]) ? [center[0], center[1]] : [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
+    zoomRef.current = zoom; pitchRef.current = pitch ?? 0;
     // la orden de enderezar (o inclinar) que llega a mitad de un pellizco la cancela el propio gesto, y el mapa se quedaba inclinado con
     // los buses planos (captura del dueño, 2026-12-22): al soltar, si la inclinación no cuadra con lo que toca, se corrige
     const tilt = pitch ?? 0;
-    if (!view3dNow.current && tilt > 1) camera.current?.easeTo({ center: lastCenter.current, pitch: 0, duration: reduceMotion ? 0 : 450, easing: "ease" });
-    else if (view3dNow.current && tilt < 1 && !userInteraction) camera.current?.easeTo({ center: lastCenter.current, pitch: PITCH_3D, duration: reduceMotion ? 0 : 450, easing: "ease" });
-    // con el mapa inclinado el recuadro visible se alarga hacia el horizonte: el centro de verdad es el de la cámara
-    lastCenter.current = center && Number.isFinite(center[0]) && Number.isFinite(center[1]) ? [center[0], center[1]] : [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2];
+    if (!view3dNow.current && tilt > 1) tiltTo(0, 450);
+    else if (view3dNow.current && tilt < 1 && !userInteraction) tiltTo(PITCH_3D, 450);
     if (!compact) { lastView.center = lastCenter.current; lastView.zoom = zoom; lastView.pitch = pitch ?? 0; }
-    onView?.({ lat: lastCenter.current[1], lon: lastCenter.current[0], zoom, bearing: bearing ?? 0 });
-  }, [onView, reduceMotion]);
+    onView?.({ lat: lastCenter.current[1], lon: lastCenter.current[0], zoom, bearing: bearing ?? 0, deep: deepNow.current });
+  }, [onView, reduceMotion]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // 3D: se inclina o se endereza la cámara sin moverla de sitio (el primer render ya sale con la inclinación guardada)
   const was3d = useRef(view3d);
@@ -329,12 +345,13 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     if (was3d.current === view3d) return;
     was3d.current = view3d;
     deepLock.current = Date.now() + 1500;
-    camera.current?.easeTo({ center: lastCenter.current, pitch: view3d ? PITCH_3D : 0, duration: reduceMotion ? 0 : 650, easing: "ease" });      // sin «easing», Android salta
+    tiltTo(view3d ? PITCH_3D : 0, 650);
   }, [view3d]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  const startPitch = view3d ? (lastView.pitch > 1 ? lastView.pitch : PITCH_3D) : 0;
   return (
     <Map ref={mapRef} key={c.dark ? "oscuro" : "claro"} style={StyleSheet.absoluteFill} mapStyle={c.dark ? MAP_STYLE.dark : MAP_STYLE.light} logo={false} attribution attributionPosition={attributionPosition} compass={false} touchPitch={view3d} onRegionDidChange={onRegion} onRegionIsChanging={want3d ? onRegionMoving : undefined} onDidFinishLoadingMap={() => undefined}>
-      <Camera ref={camera} initialViewState={compact ? { center: BOGOTA, zoom: 11.6 } : { center: lastView.center, zoom: lastView.zoom, pitch: view3d ? (lastView.pitch > 1 ? lastView.pitch : PITCH_3D) : 0 }} minZoom={9} maxZoom={19} />
+      <Camera ref={camera} initialViewState={compact ? { center: BOGOTA, zoom: 11.6 } : { center: lastView.center, zoom: Platform.OS === "ios" ? zoomKeepingTilt(lastView.zoom, 0, startPitch) : lastView.zoom, pitch: startPitch }} minZoom={9} maxZoom={19} />
       {/* vista 3D: edificios con volumen. Siempre montadas (no se agregan ni quitan capas en caliente): se
           muestran u ocultan con `visibility`. Van debajo de los nombres de calles del mapa base y de todo lo de TransMi LIVE. */}
       <Layer id="edificios-3d" type="fill-extrusion" source="openmaptiles" source-layer="building" minzoom={BUILD_MIN_Z} beforeId={c.dark ? "highway_name_other" : "highway-name-path"} filter={BUILDINGS_3D_FILTER as never}
