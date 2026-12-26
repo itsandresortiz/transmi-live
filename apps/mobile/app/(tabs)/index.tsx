@@ -7,7 +7,7 @@ import { router } from "expo-router";
 import { transit } from "@/composition-root";
 import { useAccessibility } from "@/accessibility";
 import { useNow, useTransitVersion } from "@/hooks";
-import { dayWord, lastBusSoon, liveLevel, nearestStops, nextService, passHeadsign, savedRouteFamilies, searchAlerts, siblingStops, upcomingAtStop, routesAtStop } from "@transmi/application";
+import { dayWord, lastBusSoon, liveLevel, nearestStops, nextService, passHeadsign, savedRouteFamilies, searchAlerts, shapeToward, siblingStops, upcomingAtStop, routesAtStop } from "@transmi/application";
 import type { Route } from "@transmi/domain";
 import { clockOfDay, downText } from "@/lastService";
 import { stopKind, stopTag } from "@/stopname";
@@ -38,7 +38,7 @@ const greeting = () => {
 /** «Sábado, 26 de dic», en hora de Bogotá. */
 const today = () => { const t = new Date().toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "short", timeZone: "America/Bogota" }); return t.charAt(0).toUpperCase() + t.slice(1); };
 
-/** Lo que viene a una parada (o a todos los vagones de una estación), por ruta (cada una sale una vez, con el sentido del bus más cercano). */
+/** Lo que viene a una parada (o a todos los vagones de una estación), por ruta y sentido (en una estación la misma ruta suele venir hacia los dos lados: son dos filas, cada una con su destino). */
 function busesAt(ids: readonly string[]): HeroBus[] {
   const best = new Map<string, HeroBus>();
   for (const id of ids) for (const u of upcomingAtStop(transit, id, nowSec(), 3)) {
@@ -46,7 +46,8 @@ function busesAt(ids: readonly string[]): HeroBus[] {
     const ends = transit.network.shapes.get(u.route.id)?.find((x) => x.direction === u.direction && x.stopIds.includes(id));
     if (ends && ends.stopIds.indexOf(id) === ends.stopIds.length - 1) continue;
     // por nombre y no por código: TransMilenio publica algunas rutas con un código por sentido y salían dos veces
-    const b: HeroBus = { key: `${u.route.system}|${u.route.shortName}`, route: u.route as Route, headsign: u.headsign, at: u.buses.map((x) => x.etaAt).sort((p, q) => p - q) };
+    const sh = ends ?? transit.network.shapes.get(u.route.id)?.find((x) => x.direction === u.direction), toward = sh ? shapeToward(transit, sh) : u.headsign;
+    const b: HeroBus = { key: `${u.route.system}|${u.route.shortName}|${toward}`, route: u.route as Route, headsign: toward, at: u.buses.map((x) => x.etaAt).sort((p, q) => p - q) };
     if (!b.at.length) continue;
     const cur = best.get(b.key);
     if (!cur || b.at[0]! < cur.at[0]!) best.set(b.key, b);
@@ -54,14 +55,14 @@ function busesAt(ids: readonly string[]): HeroBus[] {
   return [...best.values()].sort((a, b) => a.at[0]! - b.at[0]!).slice(0, 3);
 }
 
-/** Sin buses en camino: las próximas horas del horario (cada ruta una vez) o, si hoy ya no pasa ninguno, las del primer día que haya servicio. */
+/** Sin buses en camino: las próximas horas del horario (cada ruta y sentido una vez) o, si hoy ya no pasa ninguno, las del primer día que haya servicio. */
 function scheduledAt(ids: readonly string[]): HeroScheduled[] {
   const now = nowSec(), next = nextService(transit, ids, now * 1000), seen = new Set<string>(), out: HeroScheduled[] = [];
   for (const x of next?.passes ?? []) {
-    const route = transit.routeById(x.routeId), key = route ? `${route.system}|${route.shortName}` : "", word = dayWord(x.at, now);
+    const route = transit.routeById(x.routeId), toward = passHeadsign(transit, x), key = route ? `${route.system}|${route.shortName}|${toward}` : "", word = dayWord(x.at, now);
     if (!route || seen.has(key)) continue;
     seen.add(key);
-    out.push({ key, route, headsign: passHeadsign(transit, x), time: x.time, wait: next!.state === "today" ? Math.max(0, x.at - now) : undefined,
+    out.push({ key, route, headsign: toward, time: x.time, wait: next!.state === "today" ? Math.max(0, x.at - now) : undefined,
       day: next!.state === "today" ? undefined : { word, why: word === "hoy" ? "Aún no empieza" : next!.state === "off" ? "Hoy no pasa" : "Hoy ya terminó" } });
     if (out.length === 4) break;
   }

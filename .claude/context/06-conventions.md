@@ -26,6 +26,10 @@
 - Mapa (web y app): `["zoom"]` solo puede ir como entrada de un `step`/`interpolate` **de arriba del todo**; dentro de `*`, `match`, etc. la capa no se dibuja (en la web se pierde sin cerrar nada; en la app puede cerrarla). Tras tocar estilos de la web, abrirla con Playwright y mirar la consola.
 - App/mapa: todo `camera.easeTo` lleva `easing` («linear» para seguir algo, «ease» para un gesto): sin él, en Android la cámara salta.
 - App/mapa: para inclinar la cámara usar `tiltTo` (de `TransitMap`), no `easeTo({ pitch })` suelto: en iPhone inclinar cambia el acercamiento si no se compensa.
+- App/mapa: mientras la cámara vuela (`flyTo`, `fit`) no se le da otra orden (enderezar el 3D, etc.): la cancela a medio camino. Ver `flyUntil` en `TransitMap.tsx`.
+- App: ubicación que se pide sola (al enfocar una pantalla o cada cierto tiempo) va con `locateQuietly()` y los `watchPositionAsync` con `mayShowUserSettingsDialog: false`; `locateMe()` solo cuando la persona hizo algo (en Android abre una ventana del sistema si la ubicación está apagada).
+- App: los relojes de una animación larga (no los adornos) llevan `reduceMotion: ReduceMotion.Never`; si no, con «Reducir movimiento» saltan al final.
+- El destino de una ruta se saca con `shapeToward` (hoy el GTFS no trae `headsign` en ninguna) y el de una pasada del horario con `passHeadsign`; el sentido del horario es el código de su primera parada, no «0»/«1».
 - App/mapa: **no agregar ni quitar capas en caliente** (cierra la app): capas siempre montadas, cambiar `visibility`. No pasar un solo punto a `fitBounds` (cierra la app): usar `flyTo`.
 - App: efectos de cristal solo sobre contenido (mapa); sobre el mapa usar `Glass scheme="light"` (significa «sobre el mapa»: sigue al mapa claro u oscuro) y los colores de `useOnMap()` para el texto, nunca `#111114` fijo. Botones principales: `PrimaryButton`. Cerrar = **X** (icono), no la palabra «Cerrar».
 - Swift: no escribir en una misma condición `a < b, c > d` (se interpreta como genérico y no compila): calcular cada comparación en una variable.

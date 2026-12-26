@@ -21,7 +21,7 @@ import { etaText } from "@/format";
 import { stopText } from "@/stopname";
 import { RouteBadge } from "@/ui/RouteBadge";
 import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
-import { locateMe } from "@/location";
+import { locateMe, locateQuietly } from "@/location";
 import { FeedStatus } from "@/ui/FeedStatus";
 import { Glass, RoundButton, Tap, Toggle } from "@/ui/kit";
 import { GlassSegments } from "@/ui/GlassSegments";
@@ -33,6 +33,7 @@ import { stopNewYear, useNewYear, useNewYearShow } from "@/ui/NewYear";
 
 /** El mapa se centra en tu ubicación solo la primera vez que se abre en cada sesión (después respeta por dónde lo dejaste). */
 let centeredOnce = false;
+let askedPlace = false;
 const BOGOTA = { lat: 4.65, lon: -74.08 };
 const AWAY_METERS = 150;      // más lejos de esto, aparece el botón para volver
 
@@ -128,11 +129,13 @@ export default function Mapa() {
     if (!focused) return;
     let sub: Location.LocationSubscription | undefined, gone = false;
     void (async () => {
-      const first = await locateMe();
+      // el permiso y la ventana de «Activa la ubicación» salen una sola vez, al abrir el mapa; al volver de una ficha se ubica sin preguntar
+      const first = await (askedPlace ? locateQuietly() : locateMe());
+      askedPlace = true;
       if (gone) return;
       if (!first) { const p = await Location.getForegroundPermissionsAsync().catch(() => null); if (p && !p.granted) setDenied(true); return; }
       setDenied(false); setMe(first);
-      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, distanceInterval: 15, timeInterval: 4000 }, (p) => { if (!gone) setMe({ lat: p.coords.latitude, lon: p.coords.longitude }); }).catch(() => undefined);
+      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false, distanceInterval: 15, timeInterval: 4000 }, (p) => { if (!gone) setMe({ lat: p.coords.latitude, lon: p.coords.longitude }); }).catch(() => undefined);
       if (gone) sub?.remove();
     })();
     return () => { gone = true; sub?.remove(); };

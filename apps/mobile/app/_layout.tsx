@@ -64,7 +64,8 @@ export default function RootLayout() {
         <Stack.Screen name="card" options={{ presentation: "modal", headerShown: true, ...ANDROID_HEADER, title: "Mi tarjeta", headerTintColor: "#e11d2e" }} />
       </Stack>
       <NewYearLayer />
-      <Launch />
+      {/* se quita al terminar: oculta seguía contando el tiempo y repintándose cinco veces por segundo */}
+      {launched ? null : <Launch />}
     </>
   );
 }

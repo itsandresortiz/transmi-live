@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { type ImageSourcePropType, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import Animated, { Easing, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { AppState, type ImageSourcePropType, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import Animated, { Easing, ReduceMotion, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { StatusBar } from "expo-status-bar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -33,9 +33,9 @@ const HAPPY = [require("../../assets/fuegos/feliz-a.png"), require("../../assets
 /** Medidas de `feliz-*.png` y de cada cifra de `cifras-*.png` (once casillas: 0–9 y «!»). */
 const HAPPY_W = 1046, HAPPY_H = 265, DIGIT_W = 160, DIGIT_H = 230;
 
-interface Store { on: boolean; stopping: boolean; year: number | null; /** Último día en que salieron (`undefined`: aún leyéndolo del teléfono). */ last: string | null | undefined; begin(): void }
+interface Store { on: boolean; /** Cuenta las funciones: cada una se monta de cero (repetirla a mitad de otra la dejaba encendida pero invisible). */ run: number; stopping: boolean; year: number | null; /** Último día en que salieron (`undefined`: aún leyéndolo del teléfono). */ last: string | null | undefined; begin(): void }
 const SEEN = "tm.fuegos.v1";
-const useStore = create<Store>((set) => ({ on: false, stopping: false, year: newYearOf(nowMs()), last: undefined, begin: () => { const day = fireworksDay(nowMs()); set({ on: true, stopping: false, last: day }); void AsyncStorage.setItem(SEEN, day).catch(() => undefined); } }));
+const useStore = create<Store>((set) => ({ on: false, run: 0, stopping: false, year: newYearOf(nowMs()), last: undefined, begin: () => { const day = fireworksDay(nowMs()); set((s) => ({ on: true, run: s.run + 1, stopping: false, last: day })); void AsyncStorage.setItem(SEEN, day).catch(() => undefined); } }));
 export const stopNewYear = () => { if (useStore.getState().on) useStore.setState({ stopping: true }); };
 /** `shown`: si va el botón para repetirlos (esos días, o en el modo de pruebas del dueño para verlos antes). */
 export function useNewYear(): { on: boolean; shown: boolean; play(): void } {
@@ -61,6 +61,8 @@ export function useNewYearShow(focused: boolean, idle: boolean): void {
   }, [free, year, last, launched]);
 }
 
+/** Pieza apagada: siempre el mismo objeto, así no se repinta en cada cuadro mientras no le toca. */
+const OFF = { opacity: 0, transform: [{ translateY: 0 }, { scale: 0.001 }] }, OFF_FLASH = { opacity: 0, transform: [{ scale: 0.001 }] }, OFF_ROCKET = { opacity: 0, transform: [{ translateY: 0 }, { scaleY: 1 }] };
 const spread = (t: number, k: number) => { "worklet"; return t <= 0 ? 0 : 1 - Math.exp(-k * t); };
 const clamp = (x: number) => { "worklet"; return x < 0 ? 0 : x > 1 ? 1 : x; };
 
@@ -72,7 +74,7 @@ function Shade({ t, at, life, x, y, rx, ry, strength, fade = life * 0.45 }: { t:
 function Rocket({ t, at, x, y, from }: { t: SharedValue<number>; at: number; x: number; y: number; from: number }) {
   const style = useAnimatedStyle(() => {
     const u = (t.value - at) / ROCKET_S + 1;
-    if (u <= 0 || u >= 1) return { opacity: 0, transform: [{ translateY: 0 }, { scaleY: 1 }] };
+    if (u <= 0 || u >= 1) return OFF_ROCKET;
     const e = 1 - (1 - u) * (1 - u);
     return { opacity: clamp(u * 6) * clamp((1 - u) * 8 + 0.3), transform: [{ translateY: (from - y) * (1 - e) }, { scaleY: 1 - 0.45 * u }] };
   });
@@ -84,10 +86,10 @@ function Burst({ t, f, x, y, r }: { t: SharedValue<number>; f: Firework; x: numb
   // las estelas (a) van dando paso a las chispas sueltas (b), que titilan y se apagan
   const move = (u: number) => { "worklet"; return [{ translateY: 0.055 * u * u * r * (willow ? 2.4 : 1.2) }, { scale: Math.max(0.001, spread(u, k)) }]; };
   const mid = willow ? 1.5 : 0.75, wide = willow ? 0.9 : 0.5;
-  const trails = useAnimatedStyle(() => { const u = t.value - at; return u <= 0 || u >= life ? { opacity: 0, transform: [{ translateY: 0 }, { scale: 0.001 }] } : { opacity: 1 - clamp((u - mid + wide / 2) / wide), transform: move(u) }; });
-  const sparks = useAnimatedStyle(() => { const u = t.value - at; if (u <= 0 || u >= life) return { opacity: 0, transform: [{ translateY: 0 }, { scale: 0.001 }] };
+  const trails = useAnimatedStyle(() => { const u = t.value - at; return u <= 0 || u >= life ? OFF : { opacity: 1 - clamp((u - mid + wide / 2) / wide), transform: move(u) }; });
+  const sparks = useAnimatedStyle(() => { const u = t.value - at; if (u <= 0 || u >= life) return OFF;
     const end = clamp((life - u) / (life * 0.4)), tw = u > life * 0.45 ? 0.72 + 0.28 * Math.sin(u * 26) : 1; return { opacity: clamp((u - mid + wide) / wide) * end * tw, transform: move(u) }; });
-  const flash = useAnimatedStyle(() => { const u = t.value - at; return u <= 0 || u >= 0.5 ? { opacity: 0, transform: [{ scale: 0.001 }] } : { opacity: 0.6 * (1 - u / 0.5) ** 2, transform: [{ scale: 0.35 + 0.65 * spread(u, 6) }] }; });
+  const flash = useAnimatedStyle(() => { const u = t.value - at; return u <= 0 || u >= 0.5 ? OFF_FLASH : { opacity: 0.6 * (1 - u / 0.5) ** 2, transform: [{ scale: 0.35 + 0.65 * spread(u, 6) }] }; });
   const size = r * 2 * 1.05, box = { left: x - size / 2, top: y - size / 2, width: size, height: size };
   return <>
     <Animated.Image source={GLOW} fadeDuration={0} style={[styles.abs, box, { tintColor: FIREWORK_COLORS[f.color] }, flash]} />
@@ -123,8 +125,8 @@ function Greeting({ t, year, cx, cy, width, r }: { t: SharedValue<number>; year:
 
 /** Va de último en la pantalla raíz para quedar encima de todo. No recibe toques: el que los apaga sigue sirviendo para lo que era. */
 export function NewYearLayer() {
-  const on = useStore((s) => s.on), insets = useSafeAreaInsets();
-  return on ? <><StatusBar style="light" /><NewYear top={insets.top} bottom={insets.bottom} /></> : null;
+  const on = useStore((s) => s.on), run = useStore((s) => s.run), insets = useSafeAreaInsets();
+  return on ? <><StatusBar style="light" /><NewYear key={run} top={insets.top} bottom={insets.bottom} /></> : null;
 }
 /** `top`, `bottom`: la cámara y la barra del sistema; los fuegos se reparten en lo que queda. */
 export function NewYear({ top, bottom }: { top: number; bottom: number }) {
@@ -135,8 +137,8 @@ export function NewYear({ top, bottom }: { top: number; bottom: number }) {
 
   useEffect(() => {
     announce(`¡Feliz año ${year}!`);
-    const secs = reduceMotion ? 6 : SHOW_S, off = () => useStore.setState({ on: false, stopping: false });
-    t.value = withTiming(secs, { duration: secs * 1000, easing: Easing.linear });
+    const secs = reduceMotion ? 6 : SHOW_S, run = useStore.getState().run, off = () => { if (useStore.getState().run === run) useStore.setState({ on: false, stopping: false }); };
+    t.value = withTiming(secs, { duration: secs * 1000, easing: Easing.linear, reduceMotion: ReduceMotion.Never });      // es el reloj de la función: con «Reducir movimiento» saltaba al final y el saludo quedaba sin fondo oscuro
     const ids = [setTimeout(off, secs * 1000)];
     // cada explosión se siente en la mano: suave las pequeñas, un poco más las grandes y la más fuerte la del saludo (iPhone y Android)
     const buzz = (at: number, style: Haptics.ImpactFeedbackStyle) => { ids.push(setTimeout(() => { if (!useStore.getState().stopping) void Haptics.impactAsync(style).catch(() => undefined); }, at * 1000)); };
@@ -145,12 +147,14 @@ export function NewYear({ top, bottom }: { top: number; bottom: number }) {
       buzz(GREETING.at, Haptics.ImpactFeedbackStyle.Heavy);
     }
     // al salir del mapa a media función también se termina (si no, al volver empezaría otra vez)
-    return () => { ids.forEach(clearTimeout); off(); };
+    // en segundo plano los temporizadores se detienen y al volver sonarían todas las vibraciones juntas
+    const app = AppState.addEventListener("change", (s) => { if (s === "background") off(); });
+    return () => { ids.forEach(clearTimeout); app.remove(); off(); };
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!stopping) return;
     seen.value = withTiming(0, { duration: 300 });
-    const id = setTimeout(() => useStore.setState({ on: false, stopping: false }), 320);
+    const run = useStore.getState().run, id = setTimeout(() => { if (useStore.getState().run === run) useStore.setState({ on: false, stopping: false }); }, 320);
     return () => clearTimeout(id);
   }, [stopping, seen]);
 

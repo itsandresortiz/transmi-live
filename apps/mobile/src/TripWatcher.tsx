@@ -52,7 +52,7 @@ export function TripWatcher() {
       if (asking || gone || Date.now() - hereAt < 60_000) return;
       asking = true;
       Location.getForegroundPermissionsAsync()
-        .then((p) => (p.granted ? Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }) : null))
+        .then((p) => (p.granted ? Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false }) : null))
         .then((p) => { if (p && !gone && p.timestamp > hereAt) { here = { lat: p.coords.latitude, lon: p.coords.longitude }; hereAt = p.timestamp; } })
         .catch(() => undefined)
         .finally(() => { asking = false; });

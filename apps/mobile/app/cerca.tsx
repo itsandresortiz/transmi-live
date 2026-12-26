@@ -10,7 +10,7 @@ import { nowSec } from "@/clock";
 import { useNow, useTransitVersion } from "@/hooks";
 import { etaText } from "@/format";
 import { Eta } from "@/ui/Eta";
-import { locateMe } from "@/location";
+import { locateMe, locateQuietly } from "@/location";
 import { stopKind, stopTag } from "@/stopname";
 import { useMapFocus } from "@/map/focus";
 import { meters } from "@/planner/format";
@@ -28,8 +28,10 @@ export default function Cerca() {
   const [me, setMe] = useState<{ lat: number; lon: number } | null | undefined>(undefined);
   // se vuelve a ubicar al volver a la app (p. ej. después de dar el permiso en Ajustes) y cada minuto, por si la persona camina
   useEffect(() => {
-    const again = () => void locateMe().then((p) => setMe((cur) => p ?? cur ?? null));
-    again();
+    const found = (p: { lat: number; lon: number } | null) => setMe((cur) => p ?? cur ?? null);
+    // solo la primera vez se pide permiso o encender la ubicación; las demás son solas y no deben abrir ventanas encima
+    const again = () => void locateQuietly().then(found);
+    void locateMe().then(found);
     const sub = AppState.addEventListener("change", (s) => { if (s === "active") again(); });
     const t = setInterval(() => { if (AppState.currentState === "active") again(); }, 60_000);
     return () => { sub.remove(); clearInterval(t); };
@@ -68,7 +70,7 @@ export default function Cerca() {
           <>
             <Text style={[type.caption, { color: c.muted }]}>Paradas y estaciones a menos de 1 km, de la más cercana a la más lejana.</Text>
             {rows.map(({ stop, meters: m, next }) => {
-              const tag = stopTag(stop), quiet = next.length ? "" : noBusSay([stop.id]).short;
+              const tag = stopTag(stop), quiet = next.length ? "" : noBusSay(siblingStops(transit, stop).map((x) => x.id)).short;
               return (
                 <Tap key={stop.id} onPress={() => router.push({ pathname: "/stop/[id]", params: { id: stop.id } })} accessibilityRole="button"
                   accessibilityLabel={`${transit.labelOf(stop).title}, a ${meters(m)}${next.length ? `, ${next.map((u) => `${u.route.shortName} llega ${etaText(u.buses[0]!.etaAt, now)}`).join(", ")}` : `, ${quiet}`}`}>

@@ -1,5 +1,7 @@
 # 05 · Integraciones y operación
 
+> Festivos: los trae `calendar_dates.txt` del GTFS; los posteriores a su última fecha los completa `fill_holidays` (`scripts/build_schedule.py`) hasta el año siguiente. Llegan a todas las versiones con el «GTFS diario».
+
 ## Servicios externos
 | Servicio | Para qué | Notas |
 | --- | --- | --- |

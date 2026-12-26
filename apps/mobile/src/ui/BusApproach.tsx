@@ -46,16 +46,18 @@ function Lane({ bus, delay }: { bus: ComingBus; delay: number }) {
   const { route } = bus, cable = route.system === "cable";
   const len = (route.system === "troncal" ? LEN.long : LEN.short) * K, pad = PAD * K, h = cable ? IMG_W * (24 / 19) : len + pad * 2;
   const target = NOSE_FAR + (NOSE_STOP - NOSE_FAR) * busApproach(bus.at - nowSec());
-  const nose = useSharedValue(reduceMotion ? target : -20), last = useRef<number | null>(null);
+  const nose = useSharedValue(reduceMotion ? target : -20), last = useRef<number | null>(null), busy = useRef(0);
   useEffect(() => {
     const prev = last.current;
     last.current = target;
     if (reduceMotion) { nose.value = target; return; }
     const arrive = { duration: 1100, easing: Easing.out(Easing.cubic) };
-    if (prev === null) nose.value = withDelay(delay, withTiming(target, arrive));
+    // Inicio se repinta por muchas razones: mientras el bus entra o sigue de largo no se le cambia el paso (antes echaba reversa)
+    const hold = (ms: number) => { busy.current = Date.now() + ms; };
+    if (prev === null) { hold(delay + 1100); nose.value = withDelay(delay, withTiming(target, arrive)); }
     // el que estaba en la parada ya se fue: sigue de largo y entra el siguiente de la misma ruta
-    else if (target < prev - 14 && prev > (NOSE_FAR + NOSE_STOP) / 2) nose.value = withSequence(withTiming(SCENE_H + len, { duration: 900, easing: Easing.in(Easing.quad) }), withTiming(-20, { duration: 0 }), withTiming(target, arrive));
-    else nose.value = withTiming(target, { duration: 5000, easing: Easing.linear });      // Inicio se recalcula cada 5 s: así avanza sin saltos
+    else if (target < prev - 14 && prev > (NOSE_FAR + NOSE_STOP) / 2) { hold(2000); nose.value = withSequence(withTiming(SCENE_H + len, { duration: 900, easing: Easing.in(Easing.quad) }), withTiming(-20, { duration: 0 }), withTiming(target, arrive)); }
+    else if (Date.now() >= busy.current) nose.value = withTiming(target, { duration: 5000, easing: Easing.linear });      // Inicio se recalcula cada 5 s: así avanza sin saltos
   }, [target, reduceMotion]);   // eslint-disable-line react-hooks/exhaustive-deps
   const move = useAnimatedStyle(() => ({ transform: [{ translateY: nose.value }] }));
   return (
@@ -66,7 +68,7 @@ function Lane({ bus, delay }: { bus: ComingBus; delay: number }) {
           {/* el letrero del bus, con su ruta */}
           {cable ? null : <View style={[styles.sign, { bottom: pad + 45 * K }]}><Text style={[styles.signText, route.shortName.length > 4 && { fontSize: 10.5, letterSpacing: 0 }]} numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}>{route.shortName}</Text></View>}
         </View>
-        <View style={styles.pillRow}><View style={[styles.pill, { backgroundColor: c.dark ? "#3a3a3f" : "#ffffff" }]}><Eta at={bus.at} style={[type.headline, { color: c.text }]} containerStyle={{ flexWrap: "nowrap" }} /></View></View>
+        <View style={styles.pillRow}><View style={[styles.pill, { backgroundColor: c.dark ? "#3a3a3f" : "#ffffff" }]}><Eta at={bus.at} maxScale={1.35} style={[type.headline, { color: c.text }]} containerStyle={{ flexWrap: "nowrap" }} /></View></View>
       </Animated.View>
     </View>
   );

@@ -91,12 +91,12 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   const view3d = want3d && deep;
   const deepZoom = useRef(lastView.zoom), deepLock = useRef(0), deepNow = useRef(deep);
   // el acercamiento y la inclinación de este momento, y hasta cuándo se está inclinando la cámara
-  const zoomRef = useRef(lastView.zoom), pitchRef = useRef(view3d ? lastView.pitch || PITCH_3D : 0), tiltUntil = useRef(0);
+  const zoomRef = useRef(lastView.zoom), pitchRef = useRef(view3d ? lastView.pitch || PITCH_3D : 0), tiltUntil = useRef(0), flyUntil = useRef(0);
   useTransitVersion();
 
   useImperativeHandle(ref, () => ({
     resetNorth: () => camera.current?.easeTo({ center: lastCenter.current, bearing: 0, duration: 350, easing: "ease" }),      // sin «easing», Android salta en vez de girar
-    flyTo: (lat, lon, zoom = 15.5) => { if (Number.isFinite(lat) && Number.isFinite(lon)) camera.current?.flyTo({ center: [lon, lat], zoom, duration: 900 }); },
+    flyTo: (lat, lon, zoom = 15.5) => { if (Number.isFinite(lat) && Number.isFinite(lon)) { flyUntil.current = Date.now() + 1000; camera.current?.flyTo({ center: [lon, lat], zoom, duration: 900 }); } },
     // a velocidad pareja (sin acelerar ni frenar en cada paso): pasos seguidos se ven como un solo movimiento
     glideTo: (lat, lon, zoom, ms) => { if (Date.now() < tiltUntil.current) return;      // siguiendo un bus: un paso a mitad de la inclinación la dejaba a medias
       if (Number.isFinite(lat) && Number.isFinite(lon)) camera.current?.easeTo({ center: [lon, lat], zoom, duration: ms, easing: "linear" }); },
@@ -106,6 +106,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
       const lons = ok.map((p) => p.lon), lats = ok.map((p) => p.lat);
       const w = Math.min(...lons), s = Math.min(...lats), e = Math.max(...lons), n = Math.max(...lats);
       // un solo punto (o varios casi juntos) no es un recuadro válido: iOS rechaza el encuadre y la app se cae; se acerca a ese punto en su lugar
+      flyUntil.current = Date.now() + 1000;
       if (e - w < 0.0006 && n - s < 0.0006) { camera.current?.flyTo({ center: [(w + e) / 2, (s + n) / 2], zoom: 16.3, duration: 900 }); return; }
       camera.current?.fitBounds([w, s, e, n], { padding: { top: padding, right: padding, bottom: padding + bottomExtra, left: padding }, duration: 900 });
     },
@@ -317,6 +318,8 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     const { zoom, pitch, center, userInteraction } = e.nativeEvent;
     zoomRef.current = zoom; pitchRef.current = pitch ?? pitchRef.current;
     if (center && Number.isFinite(center[0]) && Number.isFinite(center[1])) lastCenter.current = [center[0], center[1]];
+    // volando a un sitio (tu ubicación, una parada) se decide al llegar: enderezar el mapa a mitad del vuelo lo cancelaba y no llegaba
+    if (userInteraction !== true && Date.now() < flyUntil.current) return;
     decideDeep(zoom, userInteraction !== false);
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const view3dNow = useRef(view3d);
@@ -510,11 +513,12 @@ const EMPTY_FC = JSON.stringify({ type: "FeatureCollection", features: [] });
  *  Los estilos de las capas se crean una sola vez: en cada tanda lo único que cambia son los datos. */
 const BusLayer = memo(function BusLayer({ view, system, routeId, routeIds = null, active, calm, highlightIds, dark, view3d = false, onBus }: { view: Viewport | null; system: ServiceGroup | null; routeId: string | null; routeIds?: readonly string[] | null; active: boolean; calm: boolean; highlightIds: string[]; dark: boolean; view3d?: boolean; onBus?: (id: string) => void }) {
   const { reduceMotion } = useAccessibility();
-  const buses = useBusFeatures(view, { system, routeId, routeIds, enabled: active, everyMs: calm ? 2000 : reduceMotion ? 250 : 0, keepIds: highlightIds });
+  const solid = view3d && !!view && view.zoom >= BUS_3D_MIN_ZOOM - 0.5;
+  // con volumen cada tanda pesa mucho más que plana: ~8 veces por segundo se sigue viendo fluido y no ahoga a un teléfono modesto
+  const buses = useBusFeatures(view, { system, routeId, routeIds, enabled: active, everyMs: calm ? 2000 : reduceMotion ? 250 : solid ? 125 : 0, keepIds: highlightIds });
   const rideBusId = useRide((r) => r.busId);
   // vista 3D de cerca: cada bus con volumen (carrocería, vidrios, techo; la troncal con fuelle), armado con la misma cuenta que la web.
   // Solo los de la pantalla y solo desde un poco antes del zoom en que se ven; la capa está siempre montada.
-  const solid = view3d && !!view && view.zoom >= BUS_3D_MIN_ZOOM - 0.5;
   const vol = useMemo((): { json: string; ids: Set<string> } => {
     const none = { json: EMPTY_FC, ids: new Set<string>() };
     if (!view3d || !view) return none;
@@ -635,7 +639,7 @@ const HeadingCone = memo(function HeadingCone({ active }: { active: boolean }) {
       try {
         const perm = await Location.getForegroundPermissionsAsync();
         if (!perm.granted || gone) return;
-        subs.push(await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, distanceInterval: 3 }, (p) => { pos = { lon: p.coords.longitude, lat: p.coords.latitude }; push(); }));
+        subs.push(await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false, distanceInterval: 3 }, (p) => { pos = { lon: p.coords.longitude, lat: p.coords.latitude }; push(); }));
         subs.push(await Location.watchHeadingAsync((h) => { const v = h.trueHeading >= 0 ? h.trueHeading : h.magHeading; if (v >= 0) { rot = v; push(); } }));
         if (gone) subs.forEach((x) => x.remove());
       } catch { /* sin brújula (simulador) o sin permiso: no se dibuja el haz */ }

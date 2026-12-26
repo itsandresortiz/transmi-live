@@ -12,7 +12,11 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 /** Un toque suave al elegir algo, en iPhone y en Android (en Android con el efecto del sistema, que respeta lo que la persona tenga puesto). */
 export function tick(kind: "tap" | "select" = "tap"): void {
   if (Platform.OS === "ios") void Haptics.selectionAsync();
-  else if (Platform.OS === "android") void Haptics.performAndroidHapticsAsync(kind === "select" ? Haptics.AndroidHaptics.Segment_Tick : Haptics.AndroidHaptics.Context_Click).catch(() => undefined);
+  else if (Platform.OS === "android") {
+    const click = () => Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Context_Click).catch(() => undefined);
+    // el toque de selector solo existe desde Android 14: en los anteriores, el normal
+    if (kind === "select") void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Segment_Tick).catch(click); else void click();
+  }
 }
 
 /* ---------- movimiento de las listas (todo respeta «Reducir movimiento»: Reanimated lo apaga solo) ---------- */

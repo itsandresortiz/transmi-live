@@ -6,7 +6,7 @@ Para cada ruta y su recorrido representativo (el mismo que usa gtfs-lite.zip) gu
   - scale: cuánto más lento o rápido se programa por tipo de día y franja horaria (1 = típico).
 Uso: python3 scripts/build_schedule.py GTFS.zip schedule.json
 """
-import csv, io, json, statistics, sys, zipfile
+import csv, datetime, io, json, statistics, sys, zipfile
 from collections import Counter, defaultdict
 
 BUCKETS = [(0, 5), (5, 7), (7, 9), (9, 12), (12, 15), (15, 17), (17, 20), (20, 48)]   # horas del día (el horario pasa de 24 h)
@@ -25,6 +25,33 @@ def secs(t):
     h, m, s = t.split(":")
     return int(h) * 3600 + int(m) * 60 + int(s)
 
+def easter(y):
+    """Domingo de Pascua (calendario gregoriano)."""
+    a, b, c = y % 19, y // 100, y % 100
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    l = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    n = h + l - 7 * m + 114
+    return datetime.date(y, n // 31, n % 31 + 1)
+
+def holidays(y):
+    """Festivos de Colombia de un año, como AAAAMMDD. Comprobado: para 2026 da las mismas 19 fechas que trae el GTFS oficial."""
+    D, day = datetime.date, datetime.timedelta
+    monday = lambda d: d + day((7 - d.weekday()) % 7)                    # los que se pasan al lunes siguiente
+    e = easter(y)
+    fixed = [D(y, 1, 1), D(y, 5, 1), D(y, 7, 20), D(y, 8, 7), D(y, 12, 8), D(y, 12, 25), e - day(3), e - day(2)]
+    moved = [D(y, 1, 6), D(y, 3, 19), D(y, 6, 29), D(y, 7, 9), D(y, 8, 15), D(y, 10, 12), D(y, 11, 1), D(y, 11, 11), e + day(39), e + day(60), e + day(68)]
+    return sorted({d.strftime("%Y%m%d") for d in fixed + [monday(d) for d in moved]})
+
+def fill_holidays(dates, today):
+    """Agrega los festivos que el GTFS aún no trae (en dic-2026 terminaba en el 25-dic y el 1 de enero salía con horario de día laboral).
+    Lo que publica TransMilenio manda: solo se completa después de su última fecha."""
+    last = max(dates, default="")
+    for y in (today.year, today.year + 1):
+        for d in holidays(y):
+            if d > last: dates[d] = "su"
+    return dates
+
 def main(src, dst):
     z = zipfile.ZipFile(src)
     # tipo de día de cada servicio
@@ -41,6 +68,7 @@ def main(src, dst):
     except IndexError:
         pass
     dates = {d: c.most_common(1)[0][0] for d, c in special.items()}
+    fill_holidays(dates, datetime.date.today())
     # viaje representativo por ruta y sentido (igual que slim_gtfs.py)
     shape_count, trip_key, trip_info = Counter(), {}, {}
     for r in rows(z, "trips.txt"):

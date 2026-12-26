@@ -18,7 +18,7 @@ import { usePlaceIndex } from "@/lugaresOficiales";
 import { SYSTEM_LABEL } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { geocode } from "@/geocode";
-import { locateMe } from "@/location";
+import { locateMe, locateQuietly } from "@/location";
 import { useNow, useTransitVersion } from "@/hooks";
 import { durText, hm, isRide, isWalk, meters, mins, transfersText } from "@/planner/format";
 import { nowMode, sorted, usePlanner, type When } from "@/planner/store";
@@ -65,7 +65,7 @@ export default function Viaje() {
     if (q.length < 3) { setBusy(false); return; }
     const id = ++seq.current, ctl = new AbortController();
     setBusy(true);
-    const t = setTimeout(() => { void locateMe().then((me) => geocode(q, me, ctl.signal)).then((r) => { if (id === seq.current) setRemote(r); }).catch(() => undefined).finally(() => { if (id === seq.current) setBusy(false); }); }, 380);
+    const t = setTimeout(() => { void locateQuietly().then((me) => geocode(q, me, ctl.signal)).then((r) => { if (id === seq.current) setRemote(r); }).catch(() => undefined).finally(() => { if (id === seq.current) setBusy(false); }); }, 380);
     return () => { clearTimeout(t); ctl.abort(); };
   }, [q]);
 
@@ -343,7 +343,7 @@ function Results() {
   const focused = useIsFocused();
   useEffect(() => {
     if (!focused || p.when.mode !== "now") return;
-    const again = () => { const st = usePlanner.getState(); if (st.dest && !st.busy && st.results && Date.now() - st.plannedAt > 60_000) void st.plan(); };
+    const again = () => { const st = usePlanner.getState(); if (st.dest && !st.busy && st.results && Date.now() - st.plannedAt > 60_000) void st.plan(true); };
     again();
     const t = setInterval(again, 30_000);
     return () => clearInterval(t);
@@ -369,6 +369,15 @@ function Results() {
     </View>
   );
   if (!p.results) return null;
+  if (!list.length && p.lost) return (
+    <View style={styles.pad}>
+      <Card>
+        <Text style={[type.headline, { color: c.text }]}>No pudimos ubicarte</Text>
+        <Text style={[type.body, { color: c.muted, marginTop: space[1] }]}>Toca «Desde» y escribe de dónde sales, o enciende la ubicación del teléfono y permítele a la app usarla.</Text>
+        <Tap onPress={() => void p.plan()} accessibilityRole="button" style={{ marginTop: space[3] }}><Text style={[type.headline, { color: c.accent }]}>Intentar de nuevo</Text></Tap>
+      </Card>
+    </View>
+  );
   if (!list.length) return (
     <View style={styles.pad}>
       <Card>
@@ -441,7 +450,7 @@ function TripCard({ it, open, onPress, now }: { it: Itinerary; open: boolean; on
   const transferWalks = new Set(tps.map((t) => t.legIndex - 1));
   const chain = it.legs.map((l) => (isRide(l) ? `ruta ${l.shortName}` : `caminas ${mins(l.seconds)} min`)).join(", ");
   return (
-    <Tap still onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: open }}
+    <Tap still accessible={!open} onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: open }}
       accessibilityLabel={`${durText(it.seconds)}, llegas ${hm(it.arriveAt)}, ${chain}, ${transfersText(it.transfers)}${tps.length ? `, trasbordo en ${tps.map((t) => t.station).join(" y en ")}` : ""}`}>
       <Card style={[{ gap: space[3], borderWidth: 1.5, borderColor: open ? c.accent : "transparent" }]}>
         {/* como en el viaje iniciado: rótulo pequeño, el dato grande (cuánto tardas), a qué hora llegas y la tira de tramos */}
@@ -528,7 +537,7 @@ const styles = StyleSheet.create({
   recentHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space[2] },
   sugg: { flexDirection: "row", alignItems: "center", gap: space[3], paddingVertical: space[3] },
   sico: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  chips: { flexDirection: "row", gap: space[2] },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
   timeBtn: { paddingHorizontal: space[3], paddingVertical: space[2], borderRadius: radius.md },
   pickerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space[3] },
   tripTop: { flexDirection: "row", gap: space[3] },
