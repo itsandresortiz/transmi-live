@@ -11,6 +11,7 @@
  *
  * Uso: npx tsx tools/hopstats.ts [segundos_de_grabación]
  */
+import { learningOn } from "./learning-registry";
 import { execFileSync } from "node:child_process";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,9 +22,9 @@ import { buildNetwork, decodePositions, parseGtfsLite } from "@transmi/infrastru
 
 const SECONDS = Number(process.argv[2] ?? 270), EVERY_MS = 10_000;
 /** ¿La app usa ya estos tiempos para las llegadas? Encendido el 2026-11-17: medido en hora pico con `tools/etaprecision.ts`
- *  (≈27.000 llegadas), el error típico bajó de 90/122/178 s a 51/63/100 s a 1/2/3 paradas. Ponerlo en `false` lo apaga en web y apps
+ *  (≈27.000 llegadas), el error típico bajó de 90/122/178 s a 51/63/100 s a 1/2/3 paradas. Se decide en `tools/learning-registry.ts`: fuera de «activo» se apaga en web y apps
  *  (sin sacar versión nueva) en la siguiente publicación del perfil. */
-const PROFILE_USE = true;
+const PROFILE_USE = learningOn("tiempos-por-tramo");
 const REPO = process.env.GITHUB_REPOSITORY ?? "itsandresortiz/transmi-live", TOKEN = process.env.GITHUB_TOKEN ?? "";
 const url = (b: string) => `https://${TOKEN ? `x-access-token:${TOKEN}@` : ""}github.com/${REPO}.git`;
 

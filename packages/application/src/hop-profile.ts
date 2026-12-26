@@ -102,7 +102,7 @@ export class HopProfile {
     }
     this.routes = next;
     this.stamp = typeof d.updated === "string" ? d.updated : "";
-    this.apply = d.use !== false;          // se enciende o apaga desde los datos, sin sacar una versión nueva de la app
+    this.apply = d.use === true;          // solo si el archivo lo dice (ver tools/learning-registry.ts): se enciende o apaga desde los datos, sin sacar una versión nueva de la app
     if (typeof d.prior === "number" && d.prior >= 0) this.priorN = d.prior;
     this.extra = okExtra(d.extra) ? d.extra : 0;
     this.extraBy = okBy(d.extraBy) ? d.extraBy.slice() : null;

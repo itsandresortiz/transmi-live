@@ -44,6 +44,7 @@
 - App: las filas que se deslizan de lado deben llegar a los bordes de la pantalla (`marginHorizontal` negativo + `paddingHorizontal` en el contenido); si no, las fichas se recortan en seco en el margen.
 - App: nada pesado en el primer instante tras abrir (la carga de datos arranca con un pequeño retraso en `_layout.tsx`): si se ocupa el hilo antes del primer cuadro, la pantalla de arranque no se pinta y se ve negro.
 - App: pantallas ocultas no deben repintarse (`useTransitVersion`/`useNow` ya dependen de `useIsFocused`); no calcular cosas pesadas en cada segundo.
+- Todo aprendizaje o estimación nueva entra primero en `tools/learning-registry.ts` (hipótesis o prueba) y se enciende solo con `learningOn`; tras cambiarlo, `npx tsx tools/learning-registry.ts`. Nunca pasarlo a «activo» sin el sí del dueño.
 - No tocar el motor de movimiento para «inventar» paradas cuando el bus no trae ninguna.
 - Pruebas deben pasar **sin** `apps/mobile/node_modules` (así corre CI).
 - Código nativo de los módulos (`apps/mobile/modules/*/android`, `*/ios`) **va en git**: el `.gitignore` de la app solo ignora `/android/` y `/ios/` de la raíz (los que genera `expo prebuild`). Antes del 2026-11-24 la regla `android/` tapaba los módulos.

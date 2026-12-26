@@ -18,15 +18,15 @@ const r = { "R|0": { "wk|1": [100, 50, 100, 50, 100, 50] } };
 describe("corrección aparte para la próxima parada", () => {
   it("la próxima parada y las demás llevan su propia corrección; las apps viejas siguen con `extra`", () => {
     const h = new HopProfile();
-    h.load({ v: 1, updated: "", extra: 15, split: { next: [1, 20, 3, 4, 5], later: [0, -5, 0, 0, 0] }, r });
+    h.load({ v: 1, updated: "", use: true, extra: 15, split: { next: [1, 20, 3, 4, 5], later: [0, -5, 0, 0, 0] }, r });
     expect(h.extraAt(TUE_8AM, 1)).toBe(20);
     expect(h.extraAt(TUE_8AM, 2)).toBe(-5);
     expect(h.extraAt(TUE_8AM, 3)).toBe(-5);
     expect(h.extraAt(Date.parse("2026-11-17T12:00:00-05:00"), 1)).toBe(3);       // valle
     // mal formado: se ignora y queda lo de siempre
-    h.load({ v: 1, updated: "", extra: 15, split: { next: [1, 2], later: [0, 0, 0, 0, 0] }, r });
+    h.load({ v: 1, updated: "", use: true, extra: 15, split: { next: [1, 2], later: [0, 0, 0, 0, 0] }, r });
     expect(h.extraAt(TUE_8AM, 1)).toBe(15);
-    h.load({ v: 1, updated: "", extra: 15, split: { next: [1, 2, 3, 4, 999], later: [0, 0, 0, 0, 0] }, r });
+    h.load({ v: 1, updated: "", use: true, extra: 15, split: { next: [1, 2, 3, 4, 999], later: [0, 0, 0, 0, 0] }, r });
     expect(h.extraAt(TUE_8AM, 2)).toBe(15);
     // lo publicado lleva `extra` (apps viejas) y `split` (las nuevas)
     const p = buildHopProfile({}, () => 4, "x", 3, true, 0, 15, null, { next: [9, 9, 9, 9, 9], later: [1, 1, 1, 1, 1] });
@@ -38,9 +38,9 @@ describe("corrección aparte para la próxima parada", () => {
     const s = world();
     s.applyPositions([{ id: "bus", routeId: "R", reportedAt: TUE_8AM / 1000, position: at(100), lastStopId: "A" }], TUE_8AM);
     const v = s.fleet.get("bus")!, shape = s.network.shapes.get("R")![0]!;
-    s.hopProfile.load({ v: 1, updated: "", extra: 0, r });
+    s.hopProfile.load({ v: 1, updated: "", use: true, extra: 0, r });
     const b1 = rawArrival(s, v, shape, 0, 1, TUE_8AM).eta, b2 = rawArrival(s, v, shape, 0, 2, TUE_8AM).eta;
-    s.hopProfile.load({ v: 1, updated: "", extra: 0, split: { next: [0, 25, 0, 0, 0], later: [0, 5, 0, 0, 0] }, r });
+    s.hopProfile.load({ v: 1, updated: "", use: true, extra: 0, split: { next: [0, 25, 0, 0, 0], later: [0, 5, 0, 0, 0] }, r });
     expect(rawArrival(s, v, shape, 0, 1, TUE_8AM).eta).toBeCloseTo(b1 + 25);
     expect(rawArrival(s, v, shape, 0, 2, TUE_8AM).eta).toBeCloseTo(b2 + 5);
   });

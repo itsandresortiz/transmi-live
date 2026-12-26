@@ -19,6 +19,7 @@
  *   avisos-DIA.json.gz     avisos de TransMilenio vigentes ese día, con primera y última vez vistos
  *   red-DIA-huella.json.gz y horario-DIA-huella.json.gz    rutas y horarios, solo los días en que cambiaron
  */
+import { LEARNINGS } from "./learning-registry";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -326,7 +327,7 @@ function verify(dir: string): void {
   if (bad) process.exitCode = 1;
 }
 
-interface LearnedCopy { v: 2; day: string; generatedAt: string; commit: string; previous: string | null; algorithms: Record<string, { version: string; params: Record<string, string>; data: Record<string, { file: string; sha256: string; bytes: number }> }>; results: Record<string, unknown>; changes: Record<string, unknown> | null }
+interface LearnedCopy { v: 2; /** En qué estado estaba cada aprendizaje ese día (tools/learning-registry.ts). */ registry?: Record<string, string>; day: string; generatedAt: string; commit: string; previous: string | null; algorithms: Record<string, { version: string; params: Record<string, string>; data: Record<string, { file: string; sha256: string; bytes: number }> }>; results: Record<string, unknown>; changes: Record<string, unknown> | null }
 /** Qué cambió entre dos versiones: algoritmos y parámetros (antes → después) y, de cada resultado, cuántos datos cambiaron y cuáles más. */
 function changesBetween(a: LearnedCopy, b: LearnedCopy): Record<string, unknown> {
   const algorithms: Record<string, unknown> = {};
@@ -345,7 +346,7 @@ async function learnedCopy(st: MonthStore, today: string, stores: readonly Month
   const last = old.filter((x) => /^aprendido-\d{4}-\d\d-\d\d\.json\.gz$/.test(x.a.name)).sort((x, y) => (x.a.name < y.a.name ? -1 : 1)).pop();
   if (last && last.a.name.slice(10, 20) > serviceDay(now() - 7 * 86400)) return;
   const load = async (f: string) => Buffer.from(await retry(() => get(`${RAW}${f}?t=${now()}`, 60_000))), text = (f: string, b: Buffer) => (f.endsWith(".gz") ? gunzipSync(b) : b).toString();
-  const copy: LearnedCopy = { v: 2, day: today, generatedAt: new Date().toISOString(), commit: process.env.GITHUB_SHA ?? "local", previous: last?.a.name ?? null, algorithms: {}, results: {}, changes: null };
+  const copy: LearnedCopy = { v: 2, day: today, generatedAt: new Date().toISOString(), commit: process.env.GITHUB_SHA ?? "local", previous: last?.a.name ?? null, algorithms: {}, results: {}, changes: null, registry: Object.fromEntries(LEARNINGS.map((l) => [l.id, l.state])) };
   for (const [name, x] of Object.entries(LEARNING)) {
     const src = x.code.map((f) => readFileSync(f, "utf8")), data: LearnedCopy["algorithms"][string]["data"] = {};
     for (const f of x.data) {

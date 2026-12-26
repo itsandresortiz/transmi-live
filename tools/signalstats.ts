@@ -15,13 +15,14 @@
  *
  * Uso: npx tsx tools/signalstats.ts [segundos_de_grabación]
  */
+import { learningOn } from "./learning-registry";
 import { execFileSync } from "node:child_process";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { distanceMeters, toWorld } from "@transmi/domain";
-import { TransitState, learnFromBuses, measuredSignals, signalFootprints, signalPlans, type BusGo, type BusNearSignal, type Heading } from "@transmi/application";
+import { busesConfirm, TransitState, learnFromBuses, measuredSignals, signalFootprints, signalPlans, type BusGo, type BusNearSignal, type Heading } from "@transmi/application";
 import { buildNetwork, decodePositions, parseGtfsLite } from "@transmi/infrastructure";
 import { SignalNearCollector } from "./signal-near";
 
@@ -36,7 +37,9 @@ const SECONDS = Number(process.argv[2] ?? 270), EVERY_MS = 18_000;
  *  sesgo de +1/+13/+16 a +28/+40/+43 s: los buses que la huella dice que llegan en rojo llegan solo ~4 s más tarde que el resto. Los
  *  tiempos aprendidos por tramo ya traen la espera media del semáforo, y la huella no acierta el momento del rojo. Volver a medir en
  *  pico (cuando la huella sea por semáforo y no por cruce, o con más días) antes de encenderlo. */
-const HUELLAS_USE = false;
+const HUELLAS_USE = learningOn("huellas-de-semaforos");
+/** La espera en los semáforos medidos: solo entra a las llegadas si el registro lo dice, aunque los buses ya confirmen la medida. */
+const MEDIDOS_USE = learningOn("espera-semaforos-medidos");
 const REPO = process.env.GITHUB_REPOSITORY ?? "itsandresortiz/transmi-live", TOKEN = process.env.GITHUB_TOKEN ?? "";
 const url = `https://${TOKEN ? `x-access-token:${TOKEN}@` : ""}github.com/${REPO}.git`;
 const NEAR_M = 35, STOP_EXCLUDE_M = 45, STILL_MPS = 1.2;
@@ -176,10 +179,14 @@ async function main() {
     // hacia dónde mira el semáforo (calle de OpenStreetMap, `tools/osm-calles.ts`): solo cuentan los buses que van en ese sentido
     const rumbo = calles[`${m.lon.toFixed(6)},${m.lat.toFixed(6)}`]?.[0];
     const L = learnFromBuses(model, m.inverse, obs, goes, rumbo), day = learnFromBuses(model, m.inverse, obs.filter((o) => o.t >= Date.now() / 1000 - 86_400), goes.filter((g) => g.a >= Date.now() / 1000 - 86_400), rumbo);
-    learned[key] = { titulo: m.title, tm: m.tm, ...L, ultimas24h: { n: day.n, agree: day.agree, shift: day.shift, text: day.text } };
+    // Las apps ya instaladas encienden la espera solas en cuanto los buses confirman (no miran `use`). Mientras el registro no lo apruebe se
+    // publica sin el sentido de cada eje, que es lo que ellas necesitan, y queda anotado como candidato para revisarlo
+    const candidate = !MEDIDOS_USE && busesConfirm(L);
+    if (candidate) console.log(`CANDIDATO: los buses confirman ${m.title}; falta aprobarlo en tools/learning-registry.ts`);
+    learned[key] = { titulo: m.title, tm: m.tm, ...L, ...(candidate ? { candidato: true, ejes: L.axes, axes: L.axes.map((a) => ({ ...a, inverse: null })) } : {}), ultimas24h: { n: day.n, agree: day.agree, shift: day.shift, text: day.text } };
   });
   writeFileSync(join(out, "cerca-medidos.json.gz"), gzipSync(JSON.stringify(store), { level: 9 }));
-  writeFileSync(join(out, "aprendizaje.json"), JSON.stringify({ v: 1, updated: new Date().toISOString(), semaforos: learned }));
+  writeFileSync(join(out, "aprendizaje.json"), JSON.stringify({ v: 1, updated: new Date().toISOString(), use: MEDIDOS_USE, semaforos: learned }));
   console.log("semáforos medidos:", Object.entries(learned).map(([k, v]) => `${k}: ${(v as { text: string }).text}`).join("\n"));
   writeFileSync(join(out, "stats.json.gz"), gzipSync(JSON.stringify({ ...meta, stats: compact }), { level: 9 }));
   // huellas de los semáforos no medidos (cuándo se amontonan los buses detenidos dentro de la vuelta): las apps las suman a las llegadas

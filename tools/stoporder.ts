@@ -15,6 +15,7 @@
  * `stop-fixes.json` (correcciones con evidencia fuerte). El workflow «GTFS diario» baja `stop-fixes.json` y lo aplica al armar la red
  * (`tools/network-dto.ts`), así les llega también a las apps ya publicadas.
  */
+import { learningOn } from "./learning-registry";
 import { execFileSync } from "node:child_process";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -27,7 +28,7 @@ import { buildNetwork, decodePositions, parseGtfsLite } from "@transmi/infrastru
 /** Si el «GTFS diario» aplica las correcciones propuestas. Encendido el 2026-12-16 (el dueño pidió hacerlo): tras 3 semanas de
  *  recolección los buses no contradicen el GTFS en ninguna ruta (0 correcciones, aun con umbrales flojos: 15 buses, 2 días, 60 %), así que
  *  hoy no cambia nada; desde ahora, si una ruta cambia de orden y los buses lo muestran con evidencia fuerte, se corrige sola. */
-const FIXES_USE = true;
+const FIXES_USE = learningOn("orden-de-paradas");
 
 const SECONDS = Number(process.argv[2] ?? 420), EVERY_MS = 10_000;
 const REPO = process.env.GITHUB_REPOSITORY ?? "itsandresortiz/transmi-live", TOKEN = process.env.GITHUB_TOKEN ?? "";

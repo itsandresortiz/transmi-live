@@ -60,6 +60,8 @@ export class SignalWaits {
 
   /** `measured`: el archivo de medidas (`tools/data/mediciones-semaforos.json`); `learning`: `aprendizaje.json`. */
   load(measured: unknown, learning: unknown): void {
+    // que los buses confirmen no basta: el archivo debe decir `use: true`, y eso solo lo pone el registro (tools/learning-registry.ts)
+    if ((learning as { use?: boolean } | null)?.use !== true) { this.list = []; return; }
     const rows = ((learning as { semaforos?: Record<string, LearningRow> } | null)?.semaforos) ?? {};
     const out: Confirmed[] = [];
     for (const m of measuredSignals(measured)) {

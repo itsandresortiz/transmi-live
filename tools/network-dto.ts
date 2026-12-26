@@ -8,6 +8,7 @@
  * Uso: npx tsx tools/network-dto.ts <gtfs-lite.zip> <network.json.gz>     (lo corre el workflow «GTFS diario»)
  *      CORRECCIONES=<stop-fixes.json> …   aplica también el orden de paradas aprendido de los buses (`tools/stoporder.ts`)
  */
+import { learningOn } from "./learning-registry";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,7 +50,7 @@ void (async () => {
   // trasbordos aprendidos de los viajes de todos (anónimos; función «viajes» → compartidos/aprendizaje.json). Solo pares con paradas que
   // existen y con datos suficientes; la app decide con `learnedTransferOf` (≥5 datos y ≥75 % de acuerdo en el lado).
   const lt = process.env.APRENDIZAJE;
-  if (lt && existsSync(lt)) {
+  if (lt && existsSync(lt) && learningOn("trasbordos")) {
     try {
       const file = JSON.parse(readFileSync(lt, "utf8")) as { transfers?: { a: string; b: string; n: number; w?: number | null; r: number; l: number }[] };
       const known = new Set(dto.stops.map((s) => s.id));

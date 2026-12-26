@@ -13,7 +13,7 @@ for (let k = 0; k < 4; k++) { const b = NOW - 1000 + k * 100; marks.push([iso(b)
 const sig = at(500);
 const measured = { mediciones: [{ semaforo: { lat: sig.lat, lon: sig.lon, titulo: "prueba" }, marcas: marks }] };
 const key = `${sig.lat.toFixed(6)},${sig.lon.toFixed(6)}`;
-const good = { semaforos: { [key]: { axes: [{ axis: "EO", n: 300, inverse: false }], stopped: { n: 60, red: 45, chance: 0.42 }, goes: { n: 20, ok: 16, chance: 0.4 } } } };
+const good = { use: true, semaforos: { [key]: { axes: [{ axis: "EO", n: 300, inverse: false }], stopped: { n: 60, red: 45, chance: 0.42 }, goes: { n: 20, ok: 16, chance: 0.4 } } } };
 
 function world() {
   const net = new TransitNetwork();
@@ -35,9 +35,13 @@ function eta(learning: unknown, reportAt: number) {
 
 describe("espera en semáforos confirmados por los buses", () => {
   it("sin confirmación de los buses no cambia nada", () => {
-    const weak = { semaforos: { [key]: { ...good.semaforos[key], stopped: { n: 60, red: 20, chance: 0.42 } } } };
+    const weak = { use: true, semaforos: { [key]: { ...good.semaforos[key], stopped: { n: 60, red: 20, chance: 0.42 } } } };
     expect(busesConfirm(weak.semaforos[key])).toBe(false);
     expect(eta(weak, NOW).n).toBe(0);
+  });
+  it("confirmado pero sin aprobar en el registro: tampoco cambia nada", () => {
+    expect(eta({ ...good, use: undefined }, NOW).n).toBe(0);
+    expect(eta({ ...good, use: false }, NOW).n).toBe(0);
   });
   it("confirmado: si el bus llega en rojo, espera; si llega en verde, no", () => {
     expect(eta(good, NOW).n).toBe(1);
