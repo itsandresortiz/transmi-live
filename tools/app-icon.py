@@ -8,6 +8,7 @@
   adaptive-background.png  Android: el fondo
   adaptive-mono.png        Android con íconos temáticos: la silueta
   splash-bus.png           imagen de arranque, y splash-frame.png el mismo bus con la ventana abierta (ver src/ui/Launch.tsx)
+  apps/web/public          favicon.png (pestaña), apple-touch-icon.png, icon-192/512.png y el ícono dentro de og.png (la imagen al compartir)
 
 Uso: python3 tools/app-icon.py   (necesita Pillow y numpy)
 """
@@ -92,10 +93,23 @@ def frame():
     m *= 1 - np.asarray(hole.resize((W, H), Image.LANCZOS)) / 255
     im = Image.fromarray(rgb.astype("uint8")).convert("RGBA"); im.putalpha(Image.fromarray(m.astype("uint8"))); return im.crop(BOX)
 
+def rounded(im, side):
+    """El ícono con esquinas redondas, para donde nadie las recorta (la pestaña del navegador y la imagen al compartir)."""
+    m = Image.new("L", (side * 4, side * 4)); ImageDraw.Draw(m).rounded_rectangle((0, 0, side * 4 - 1, side * 4 - 1), side * 0.9, fill=255)
+    im = im.convert("RGBA").resize((side, side), Image.LANCZOS); im.putalpha(m.resize((side, side), Image.LANCZOS)); return im
+
+def web(icon):
+    pub = os.path.join(ROOT, "apps/web/public")
+    for name, side in (("apple-touch-icon.png", 180), ("icon-192.png", 192), ("icon-512.png", 512)):
+        icon.convert("RGB").resize((side, side), Image.LANCZOS).save(os.path.join(pub, name), optimize=True)
+    rounded(square(690), 96).save(os.path.join(pub, "favicon.png"), optimize=True)      # más de cerca: en la pestaña mide 16 puntos
+    og = Image.open(os.path.join(pub, "og.png")).convert("RGBA")
+    og.alpha_composite(rounded(square(800), 122), (83, 107)); og.convert("RGB").save(os.path.join(pub, "og.png"), optimize=True)
+
 def save(im, name): im.save(os.path.join(OUT, name), optimize=True)
 
 if __name__ == "__main__":
-    icon = square(); save(icon, "icon.png")
+    icon = square(); save(icon, "icon.png"); web(icon)
     tall = round((BOX[3] - BOX[1]) * N / 930)
     save(placed(bus(), tall), "icon-dark.png")
     g = Image.fromarray((grays() * 255).astype("uint8")).crop(BOX); flat = Image.merge("RGBA", (g, g, g, Image.fromarray((LIT * 255).astype("uint8")).crop(BOX)))
