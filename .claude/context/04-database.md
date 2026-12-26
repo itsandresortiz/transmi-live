@@ -14,7 +14,7 @@ Borrador (privado: solo lo ve quien puede escribir en el repo) por mes. El «dí
 | Dato | Formato | Origen | Dónde se publica | Quién lo lee |
 | --- | --- | --- | --- | --- |
 | Posiciones de buses | GTFS-realtime `positions.pb` | TransMilenio | Proxy `tm` y rama `live-data` | `decodePositions` → `VehicleReport` |
-| Retrasos por viaje | `tripupdates.pb` | TransMilenio | ídem | `decodeTripUpdates` → `TripUpdate` (~5 % en nov. 2026; 98 % fresco el 2026-12-26 a las 4 a. m., falta confirmarlo de día) |
+| Retrasos por viaje | `tripupdates.pb` | TransMilenio | ídem | `decodeTripUpdates` → `TripUpdate` (~5 % en nov. 2026; 98–99 % vigente en todos los sistemas el sábado 2026-12-26, de 4:30 a 10:15 a. m.; falta un día laboral en pico) |
 | Avisos de servicio | `alerts.pb` | TransMilenio | ídem | `decodeAlerts` → `ServiceAlert` |
 | Huellas del lote | `meta.json` `{pos,tu,al,at}` | `scripts/live_loop.sh` | rama `live-data` | `ProxyLiveFeed` |
 | Red (rutas, paradas, trazados) | `gtfs-lite.zip` (routes, trips, stops, shapes, stop_times del viaje representativo de cada ruta y sentido) | `scripts/slim_gtfs.py` sobre `GTFS.zip` de TransMilenio (~116 MB) | rama `live-data` (workflow `GTFS diario`, 04:30 Bogotá) | `parseGtfsLite` + `buildNetwork` (+ `applyStopPatches`) |
