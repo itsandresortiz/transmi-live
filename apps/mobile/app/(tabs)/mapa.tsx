@@ -29,6 +29,7 @@ import { SYSTEM_COLOR, space, type, useColors, useOnMap } from "@/ui/theme";
 import { rideNextStop, snappedPosition } from "@/rideSnap";
 import { isVirtualRide, rideSequence, rideVehicle } from "@/virtualRide";
 import { Eta } from "@/ui/Eta";
+import { NewYear, stopNewYear, useNewYear, useNewYearShow } from "@/ui/NewYear";
 
 /** El mapa se centra en tu ubicación solo la primera vez que se abre en cada sesión (después respeta por dónde lo dejaste). */
 let centeredOnce = false;
@@ -119,6 +120,9 @@ export default function Mapa() {
     const route = transit.routeOf(v), from = snappedPosition(rideBus) ?? v.position;
     return rideAhead(seq.shape, seq.index, { lat: from.lat, lon: from.lon }, { id: stop.id, name: stopText(stop, "tu parada"), position: stop.position }, v.system, v.routeId, route?.shortName ?? "");
   }, [rideBus, rideStop, version, tick10]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // fuegos artificiales de Año Nuevo: salen solos una vez al abrir el mapa, salvo que se esté mirando algo (ahí hay afán) o haya una hoja encima
+  const fireworks = useNewYear();
+  useNewYearShow(focused && !calm && !panel && !focus.stopId && !focus.routeId && !focus.followBusId && !focus.busIds.length && !rideBus);
   const stopFollowing = () => { if (riding) useRide.getState().clear(); focus.clear(); };
   useEffect(() => {
     if (!focused) return;
@@ -163,11 +167,12 @@ export default function Mapa() {
   useEffect(() => { if (focused && focus.locate) { useMapFocus.setState({ locate: false }); setTimeout(() => void locate(), 300); } }, [focused, focus.locate]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <View style={styles.screen}>
+    // un toque en cualquier parte apaga los fuegos artificiales, y ese toque sigue sirviendo para lo que era
+    <View style={styles.screen} onTouchStart={fireworks.on ? stopNewYear : undefined}>
       {focused ? <StatusBar style="dark" /> : null}
       {/* el mapa no se lee con VoiceOver: las pestañas Rutas y Cómo llegar dicen lo mismo con texto */}
       <View style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <TransitMap ref={map} system={system} active={focused} calm={calm} showSignals={layers.signals} showStations={layers.stations} showTraffic={layers.traffic} view3d={layers.view3d} onView={onView} attributionPosition={{ bottom: insets.bottom + 72, right: 18 }} routeId={focus.routeId} focusStopId={focus.stopId} highlightIds={rideHighlight} trip={rideGeo}
+      <TransitMap ref={map} system={system} active={focused} calm={calm || fireworks.on} showSignals={layers.signals} showStations={layers.stations} showTraffic={layers.traffic} view3d={layers.view3d} onView={onView} attributionPosition={{ bottom: insets.bottom + 72, right: 18 }} routeId={focus.routeId} focusStopId={focus.stopId} highlightIds={rideHighlight} trip={rideGeo}
         // el bus en el que vas abre tu viaje, no la ficha con «Voy en este bus»
         onBus={(id) => { void Haptics.selectionAsync(); if (id.startsWith("comp:")) router.navigate({ pathname: "/route/[id]", params: { id: id.split(":")[1]! } }); /* bus que solo conoce quien va en él: su ruta */ else if (id === useRide.getState().busId && useRide.getState().alightId) router.navigate({ pathname: "/ride/[id]", params: { id } }); else router.navigate({ pathname: "/bus/[id]", params: { id } }); }}
         onStop={(id) => router.navigate({ pathname: "/stop/[id]", params: { id } })} />
@@ -176,6 +181,7 @@ export default function Mapa() {
       <View pointerEvents="none" style={[styles.scrim, { height: insets.top + 6 }]}>
         {[0.3, 0.2, 0.12, 0.06].map((o, i) => <View key={i} style={{ flex: 1, backgroundColor: c.dark ? `rgba(0,0,0,${o})` : `rgba(255,255,255,${o + 0.2})` }} />)}
       </View>
+      {fireworks.on && focused ? <NewYear top={insets.top + 64} bottom={insets.bottom + 70} /> : null}
       <View pointerEvents="box-none" style={[styles.top, { top: insets.top + space[2] }]}>
         <GlassSegments value={system ?? "todos"} onChange={(k) => setSystem(k === "todos" ? null : k)}
           items={[{ key: "todos", label: "Todos" }, ...SERVICE_GROUPS.map((x) => ({ key: x, label: SERVICE_GROUP_LABEL[x], dot: SYSTEM_COLOR[x === "transmilenio" ? "troncal" : "zonal"] }))]} />
@@ -297,6 +303,7 @@ export default function Mapa() {
             </Glass>
           </Tap>
           </Animated.View> : null}
+          {fireworks.shown ? <RoundButton symbol="sparkles" label="Ver los fuegos artificiales de Año Nuevo" onPress={fireworks.play} size={46} light /> : null}
           <RoundButton symbol="square.3.layers.3d" label="Capas del mapa" onPress={() => setPanel((p) => !p)} size={46} light />
           {away ? <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(180)}><RoundButton symbol={denied ? "location.slash.fill" : "location.fill"} label={denied ? "Activar mi ubicación" : "Volver a mi ubicación"} onPress={() => void locate()} size={52} light /></Animated.View> : null}
         </View>

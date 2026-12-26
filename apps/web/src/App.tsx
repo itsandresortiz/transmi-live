@@ -19,6 +19,7 @@ import { TripBar } from "./ui/trip";
 import { Settings } from "./ui/Settings";
 import { AppPromo } from "./ui/AppPromo";
 import { Marquee } from "./ui/Marquee";
+import { NewYear, NewYearButton } from "./ui/NewYear";
 import { useActiveMessages, useMessagesPolling } from "./ui/messages";
 import { Sheet } from "./ui/Sheet";
 import { Bell, Compass, Locate, Mark, Sliders } from "./ui/icons";
@@ -448,12 +449,14 @@ export function App() {
   return (
     <>
       <div ref={mapEl} id="map" role="application" aria-label="Mapa de Bogotá con buses en tiempo real" />
+      <NewYear />
       <header className="top">
         <div className="brand glass">
           <div className="mark"><Mark /></div>
           <div className="bt"><b>TransMi <i>LIVE</i></b><Status /></div>
         </div>
         <div className="tools">
+          <NewYearButton />
           {Math.abs(bearing) > 0.5 && <button className="fab glass" aria-label="Volver a poner el norte arriba" title="Norte arriba" onClick={() => mc.current?.resetNorth()}><span style={{ display: "grid", transform: `rotate(${-bearing}deg)` }}><Compass /></span></button>}
           <button className="fab glass bell" aria-label={ui.tab === "avisos" ? "Cerrar avisos" : `Avisos del servicio${alertCount ? `, ${alertCount} sin ver` : ""}`} aria-pressed={ui.tab === "avisos"} onClick={() => { const u = useUi.getState(); if (u.tab === "avisos") { u.setTab("rutas"); return; } u.setRoute(null); u.setTab("avisos"); u.setSheet("full"); }}>
             <Bell />{alertCount > 0 && <span className="badge">{alertCount > 99 ? "99+" : alertCount}</span>}

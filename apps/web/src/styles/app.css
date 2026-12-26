@@ -462,3 +462,9 @@ button.stat:active{transform:scale(.97)}
 .tnext .tnh{font-size:14px;font-weight:650;color:var(--fg)}.tnext.sm{margin-top:2px}
 .steps-h{list-style:none;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:2px 0 4px}
 .sh-mini{margin:12px 2px 6px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+/* fuegos artificiales de Año Nuevo: sobre el mapa y debajo del panel y los botones; no reciben toques */
+.newyear{position:fixed;inset:0;width:100vw;height:100dvh;z-index:20;pointer-events:none}
+.newyear.still{display:grid;place-items:center;background:rgba(5,8,26,.72);animation:nyin .6s ease both}
+.newyear.still b{font:800 clamp(30px,8vw,64px)/1.1 "TM Wide",system-ui,sans-serif;color:#ffd36b;text-align:center;padding:0 24px 20vh}
+@keyframes nyin{from{opacity:0}to{opacity:1}}
+.newyear-say{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

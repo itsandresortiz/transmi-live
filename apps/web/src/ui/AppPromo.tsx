@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { safeStorage } from "../storage";
 import { Close } from "./icons";
+import { useNewYear } from "./NewYear";
 
 /** La app ya está en el App Store y en Google Play: se anuncia una sola vez con una tarjeta, y queda siempre a la mano en Ajustes. */
 export const APP_STORE_URL = "https://apps.apple.com/app/transmi-live/id6832722895";
@@ -21,7 +22,10 @@ export function AppPromo() {
     // a quien ya cerró el anuncio en su iPhone no se le vuelve a mostrar (para él no cambió nada); a los de Android y computador, sí
     if (safeStorage.get(KEY) || (platform() === "ios" && safeStorage.get(KEY_IOS))) return;
     // se espera a que el mapa y los buses ya estén en pantalla: no se le atraviesa a nadie apenas abre
-    const id = setTimeout(() => { setShown(true); requestAnimationFrame(() => setOn(true)); }, 3500);
+    // (si están los fuegos artificiales de Año Nuevo, espera a que terminen)
+    let id = 0;
+    const open = () => { if (useNewYear.getState().on) { id = window.setTimeout(open, 1200); return; } setShown(true); requestAnimationFrame(() => setOn(true)); };
+    id = window.setTimeout(open, 3500);
     return () => clearTimeout(id);
   }, []);
   const close = () => { safeStorage.set(KEY, "1"); setOn(false); setTimeout(() => setShown(false), 320); };

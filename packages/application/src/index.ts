@@ -19,6 +19,7 @@ export * from "./departures";
 export * from "./traffic";
 export * from "./planner";
 export * from "./transfer-learn";
+export * from "./new-year";
 export * from "./station-geometry";
 export * from "./map-volumes";
 export * from "./signal-arms";
