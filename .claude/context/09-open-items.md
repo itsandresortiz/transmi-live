@@ -143,6 +143,9 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 
 - **Tarjeta de Inicio compacta** (2026-12-26, vista en navegador, sin ver en teléfono; 1.1.3): pasar de una parada a otra con el dedo: la tarjeta debe crecer o encogerse suave, sin cortar texto (probar texto grande y Android); de noche, «Primer bus» y las rutas que siguen; parada sin buses, «Paran aquí».
 
+- **Guía con el teléfono bloqueado** (2026-12-26, 1.1.4, sin compilar ni ver en teléfono): seguir un viaje con trasbordo A OTRO VAGÓN, bloquear el teléfono antes de bajarse y no abrirlo hasta ir en el segundo bus: ¿sale el indicador azul (iPhone) / el aviso «Guiándote en tu viaje» (Android)?, ¿los avisos llegan a tiempo?, ¿aparece una fila en `trasbordos_observados`?, ¿se apaga al terminar?, ¿cuánta batería gasta? En Samsung/Xiaomi, ver que el sistema no lo cierre. **Tiendas**: Google Play pide declarar el servicio en primer plano de tipo ubicación (Contenido de la app → Permisos de servicios en primer plano; suele pedir un video corto); a Apple, explicarlo en las notas de revisión. Hasta el 2026-12-26 la tabla de trasbordos tenía 0 filas.
+- `live-data` guarda copias viejas de `aprendizaje.json` y `stop-fixes.json` (2026-12-26): `live_loop.sh` no los conserva como a la red. Solo son de consulta (la red ya trae sus datos); bastaría agregarlos a la lista `keep`.
+
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.
 - ✅ (2026-11-24, sin probar) Sin conexión: la app guarda el mapa base de Bogotá (zoom 9–14). ✅ (2026-11-27) La web guarda lo visto y Bogotá a zoom 9–12 (probado en Chrome; falta Safari de iPhone).

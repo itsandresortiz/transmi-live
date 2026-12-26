@@ -17,6 +17,7 @@ import { useOfflineMap } from "@/map/offlineMap";
 import { useSaved } from "@/favorites";
 import { useDemo } from "@/demo";
 import { shareAvailable, useShareRides } from "@/shareRide";
+import { useLockedGuide } from "@/tripLocation";
 import { CONFIG } from "@/config";
 import { usePlanner } from "@/planner/store";
 import { Card, Tap, PAGE, Toggle } from "@/ui/kit";
@@ -61,6 +62,7 @@ export default function Mas() {
   const appearance = useAppearance();
   const offline = useOfflineMap();
   const sharing = useShareRides();
+  const locked = useLockedGuide();
   const saved = useSaved();
   const demo = useDemo();
   // casa y trabajo: si no hay, se busca el lugar; si ya hay, se puede cambiar o quitar
@@ -148,6 +150,16 @@ export default function Mas() {
             <View style={styles.rowBody}>
               <Text style={[type.body, { color: c.text, flex: 1 }]}>Mapa sin conexión</Text>
               <Toggle value={offline.enabled} onChange={(v) => offline.setEnabled(v)} label="Guardar el mapa de Bogotá para verlo sin señal" />
+            </View>
+          </View>
+        </Group>
+
+        <Group title="VIAJES" footer={locked.on ? "Mientras sigues un viaje, la app usa tu ubicación aunque bloquees el teléfono, para avisarte a tiempo. Gasta algo más de batería y se apaga sola al llegar. Tu ubicación no se guarda." : "Con el teléfono bloqueado, los avisos del viaje salen a la última hora calculada y pueden llegar tarde o antes de tiempo."}>
+          <View style={styles.row}>
+            <View style={[styles.tile, { backgroundColor: "#3b82f6" }]}><SymbolView name="location.fill" tintColor="#ffffff" size={15} /></View>
+            <View style={styles.rowBody}>
+              <Text style={[type.body, { color: c.text, flex: 1 }]}>Guiarme con el teléfono bloqueado</Text>
+              <Toggle value={locked.on} onChange={(v) => locked.set(v)} label="Guiarme con el teléfono bloqueado mientras sigo un viaje" />
             </View>
           </View>
         </Group>

@@ -3,6 +3,12 @@
 Formato: **Decisión** · contexto · alternativa descartada · por qué. (Más nuevas arriba.)
 
 ## 2026-12
+### 2026-12-26 · Ubicación con el teléfono bloqueado, solo durante un viaje y sin el permiso «Siempre»
+- **Contexto**: con la pantalla apagada la app se detenía; los avisos quedaban con la última hora y en 4 días no se midió ningún trasbordo. Reabre lo descartado antes (seguir con la app cerrada), que suponía pedir «Siempre».
+- **Decisión**: «Al usar la app» + modo de ubicación en iPhone y servicio en primer plano en Android; empieza con la app abierta y termina con el viaje. Ubicación precisa cada ~5 s también quieto (si no, en un trancón la guía perdía la ubicación).
+- **Descartado**: permiso «Siempre» (más fricción y revisión); solo encenderla en los trasbordos (Android no deja empezar con la app oculta).
+- **Costo**: más batería y ~3 MB cada media hora bloqueado; Google Play pide una declaración.
+
 
 - **El bus de «Voy en este bus» sale del modelo 3D, no de otro dibujo** (2026-12-26). Contexto: el bus visto desde atrás se dibujaba aparte y se quedaba viejo al rediseñar los demás. Se descartó volver a dibujarlo a mano: ahora se le toma la imagen al modelo de la web con la cámara exacta de la escena. Costo: si cambia `bus-geometry.ts` hay que volver a correr `npx tsx tools/bus-sprites.ts`.
 ### Un solo bus para 2D, 3D e Inicio (2026-12-26)

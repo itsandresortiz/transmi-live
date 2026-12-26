@@ -1,6 +1,7 @@
 import { AppState } from "react-native";
 import { prepareNetworkInSlices, trunkStations } from "@transmi/application";
 import { gunzipSync } from "fflate";
+import { onLockedFixes } from "./tripLocation";
 import { CONFIG, liveData, networkNewer, networkSource, transit } from "./composition-root";
 import { isDemo } from "./demo";
 import { cachedBytes } from "./offline";
@@ -71,10 +72,17 @@ export function startData(): () => void {
   const poll = () => { if (AppState.currentState === "active" && !isDemo()) void liveData.refresh().catch(() => undefined); };      // en demostración no se piden datos reales (se mezclarían)
   poll();
   const timer = setInterval(poll, POLL_MS);
+  // siguiendo un viaje con el teléfono bloqueado: los buses se piden una vez por minuto, para que los avisos sigan al bus de verdad sin gastar tantos datos
+  let lockedAt = 0;
+  const unlock = onLockedFixes(() => {
+    if (isDemo() || Date.now() - lockedAt < 60_000) return;
+    lockedAt = Date.now();
+    void liveData.refresh().catch(() => undefined);
+  });
   void refreshMessages();
   const msgTimer = setInterval(() => { if (AppState.currentState === "active") void refreshMessages(); }, 120_000);
   const sub = AppState.addEventListener("change", (s) => { if (s !== "active") return; refreshIfOld(); void loadStatic(); void refreshMessages(); if (!isDemo()) void liveData.refresh(true).catch(() => undefined); });
   // posiciones que comparte la gente que va en un bus (apagado mientras el servidor no esté configurado)
   const stopShared = startSharedRides();
-  return () => { clearTimeout(hops); clearTimeout(netRetry); clearInterval(timer); clearInterval(msgTimer); clearTimeout(retry); sub.remove(); stopShared(); started = false; };
+  return () => { clearTimeout(hops); clearTimeout(netRetry); clearInterval(timer); clearInterval(msgTimer); clearTimeout(retry); sub.remove(); unlock(); stopShared(); started = false; };
 }

@@ -13,7 +13,7 @@ export const ONBOARDED_KEY = "tm.onboarded.v1";
 
 const POINTS: { symbol: SFSymbol; title: string; text: string }[] = [
   { symbol: "person.crop.circle.badge.xmark", title: "Sin cuenta, sin publicidad", text: "Abres la app y ya. No te pedimos datos ni te mostramos anuncios." },
-  { symbol: "location.fill", title: "Tu ubicación se queda en tu teléfono", text: "La usamos con la app abierta para mostrarte lo que tienes cerca. Si buscas una dirección, sale redondeada a unos 100 metros." },
+  { symbol: "location.fill", title: "Tu ubicación se queda en tu teléfono", text: "La usamos para mostrarte lo que tienes cerca y para guiarte en un viaje, también con el teléfono bloqueado mientras lo sigues. Si buscas una dirección, sale redondeada a unos 100 metros." },
   { symbol: "dot.radiowaves.left.and.right", title: "Siempre te decimos si es en vivo", text: "Si TransMilenio deja de publicar la posición de los buses, lo ves en pantalla y te mostramos el horario programado." },
   { symbol: "info.circle", title: "No es una app oficial", text: "Usa los datos abiertos de TransMilenio. No pertenece a la Alcaldía ni a TransMilenio S.A." },
 ];

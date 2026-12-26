@@ -9,6 +9,7 @@ import { cancelTrip, scheduleTrip } from "./notify";
 import { autoBoard, declinedLeg, placeText, ridingTripLeg, useTrip } from "./trip";
 import { useRide } from "./ride";
 import { watchTransfer } from "./learnTransfer";
+import { onLockedFixes, stopLockedGuide, useLockedLocation } from "./tripLocation";
 import { rideAlightAt } from "./virtualRide";
 import { endTripActivity, showTripActivity } from "../modules/tripactivity/src";
 import { SYSTEM_COLOR } from "./ui/theme";
@@ -19,13 +20,16 @@ const EVERY_MS = 5000;
 const FRESH_MS = 5 * 60_000;
 
 /** Vigila el viaje de «Cómo llegar» que se está siguiendo: con la app abierta usa tu ubicación y el bus en vivo para saber en qué paso vas
- *  y deja programados los avisos de lo que falta. Con la app en segundo plano los avisos salen a la hora estimada (no se usa la ubicación en segundo plano). */
+ *  y deja programados los avisos de lo que falta. Con el teléfono bloqueado sigue igual, con la ubicación de `tripLocation.ts` (si la persona no
+ *  la apagó en Más); sin ella, los avisos salen a la última hora estimada. */
 export function TripWatcher() {
   const it = useTrip((s) => s.it);
   // el viaje guardado se lee del teléfono un instante después de abrir: antes de eso «sin viaje» no significa que terminó
   // (si no, al abrir se borraban los avisos y la pantalla de bloqueo, y se volvían a programar avisos que ya habían sonado)
   const [hydrated, setHydrated] = useState(() => useTrip.persist.hasHydrated());
   useEffect(() => { if (!hydrated) return useTrip.persist.onFinishHydration(() => setHydrated(true)); }, [hydrated]);
+
+  useLockedLocation(!!it, hydrated);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -49,7 +53,7 @@ export function TripWatcher() {
     // «última posición conocida» no basta: quieto, el sistema no la renueva y llega vieja.
     let asking = false;
     const refresh = () => {
-      if (asking || gone || Date.now() - hereAt < 60_000) return;
+      if (asking || gone || AppState.currentState !== "active" || Date.now() - hereAt < 60_000) return;
       asking = true;
       Location.getForegroundPermissionsAsync()
         .then((p) => (p.granted ? Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }) : null))
@@ -121,8 +125,16 @@ export function TripWatcher() {
       }
     };
     tick();
+    // con el teléfono bloqueado las vueltas las da la ubicación (los relojes de la app pueden quedar detenidos)
+    const unlock = onLockedFixes((f) => {
+      const last = f[f.length - 1]!;
+      if (last.at > hereAt) { here = { lat: last.lat, lon: last.lon }; hereAt = last.at; }
+      // un viaje que debió terminar hace media hora (mismo límite que al reabrir la app) no sigue gastando batería
+      if (nowMs() / 1000 > it.arriveAt + useTrip.getState().shift + 1800) { stopLockedGuide(); return; }
+      tick();
+    });
     const timer = setInterval(() => { if (AppState.currentState === "active") tick(); }, EVERY_MS);
-    return () => { gone = true; clearInterval(timer); sub?.remove(); watchTransfer(null, 0, "", 0, ""); };
+    return () => { gone = true; unlock(); clearInterval(timer); sub?.remove(); watchTransfer(null, 0, "", 0, ""); };
   }, [it, hydrated]);
 
   return null;

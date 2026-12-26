@@ -2,6 +2,7 @@ import * as Location from "expo-location";
 import { observeTransfer, type Itinerary, type RideLeg, type TrackFix } from "@transmi/application";
 import { CONFIG } from "./config";
 import { useShareRides } from "./shareRide";
+import { onLockedFixes } from "./tripLocation";
 
 /**
  * Aprender de los trasbordos de todos (2026-12-21, pedido del dueño: «con datos anónimos de todos»). Mientras sigues un viaje con
@@ -12,7 +13,7 @@ import { useShareRides } from "./shareRide";
  */
 const MAX_S = 15 * 60;
 
-interface Watch { prev: RideLeg; next: RideLeg; nextIdx: number; at: number; track: TrackFix[]; sub?: Location.LocationSubscription; done: boolean }
+interface Watch { prev: RideLeg; next: RideLeg; nextIdx: number; at: number; track: TrackFix[]; sub?: Location.LocationSubscription; unlock?: () => void; done: boolean }
 let cur: Watch | null = null;
 
 const enabled = (): boolean => !!CONFIG.ridesUrl && useShareRides.getState().on;
@@ -23,8 +24,9 @@ function close(send: boolean): void {
   cur = null;
   w.done = true;
   w.sub?.remove();
+  w.unlock?.();
   if (!send || !enabled()) return;
-  const obs = observeTransfer(w.prev, w.next.board, w.at, w.track);
+  const obs = observeTransfer(w.prev, w.next.board, w.at, [...w.track].sort((p, q) => p.t - q.t));
   if (!obs) return;
   void fetch(`${CONFIG.ridesUrl}/aprender`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(obs) }).catch(() => undefined);
 }
@@ -50,6 +52,8 @@ export function watchTransfer(it: Itinerary | null, prevLeg: number, prevPhase: 
   const next = it.legs[nextIdx] as RideLeg;
   const w: Watch = { prev: was, next, nextIdx, at: nowS, track: [], done: false };
   cur = w;
+  // con el teléfono bloqueado (casi todos caminan así) la ubicación llega por aquí; sin esto no se medía ningún trasbordo
+  w.unlock = onLockedFixes((fixes) => { for (const f of fixes) if ((f.accuracy ?? 0) <= 30) w.track.push({ lat: f.lat, lon: f.lon, t: f.at / 1000 }); });
   void (async () => {
     try {
       const perm = await Location.getForegroundPermissionsAsync();

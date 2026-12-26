@@ -14,6 +14,7 @@ import { maybeShareRide } from "./shareRide";
 import { stopText } from "./stopname";
 import { useRide } from "./ride";
 import { useTrip } from "./trip";
+import { onLockedFixes } from "./tripLocation";
 import { endTripActivity, showTripActivity } from "../modules/tripactivity/src";
 import { SYSTEM_COLOR } from "./ui/theme";
 import { router, usePathname } from "expo-router";
@@ -149,67 +150,71 @@ export function RideWatcher() {
     };
     tick();
     const timer = setInterval(() => { if (AppState.currentState === "active") tick(); }, EVERY_MS);
-    return () => { clearInterval(timer); void deactivateKeepAwake(TAG).catch(() => undefined); };
+    // si el bus es parte de un viaje que sigues, con el teléfono bloqueado las vueltas las da tu ubicación (ver tripLocation.ts)
+    const unlock = onLockedFixes(tick);
+    return () => { clearInterval(timer); unlock(); void deactivateKeepAwake(TAG).catch(() => undefined); };
   }, [busId, alightId, hydrated]);
 
   // tu ubicación mientras vas en un bus, hayas marcado o no dónde te bajas: sin esto, en un viaje con GPS («¿En qué bus vas?») sin parada
   // de bajada el bus se quedaba quieto en la parada de subida y la cuenta de la próxima parada no llegaba nunca a cero
   useEffect(() => {
     if (!busId) return;
-    // tu ubicación (solo con la app abierta y si ya diste el permiso): mientras vas en el bus, el bus se dibuja donde vas tú y las paradas
+    // tu ubicación (si ya diste el permiso; con el teléfono bloqueado, solo si sigues un viaje): mientras vas en el bus, el bus se dibuja donde vas tú y las paradas
     // y avisos se cuentan desde ahí. No sale del teléfono ni se guarda.
     let sub: Location.LocationSubscription | undefined, gone = false, prevFix: PhoneFix | null = null;
     // un bus de los datos que cuadra contigo: con qué reportes suyos ha cuadrado (se enlaza al cuadrar en dos reportes distintos)
     let cand: { id: string; reports: Set<number> } | null = null;
+    const onFix = (p: { lat: number; lon: number; accuracy: number | null; speed: number | null }) => {
+      const now = nowMs(), fix: PhoneFix = { lat: p.lat, lon: p.lon, at: now, accuracy: p.accuracy, speed: p.speed };
+      if (isVirtualRide(busId)) {
+        // sin bus en los datos: solo se mira que vayas sobre el recorrido (desde la parada en que vienes)
+        const vp = virtualParts(busId), veh = vp ? rideVehicle(busId, now) : undefined, seq = veh ? rideSequence(veh) : undefined;      // (sin `!`: si falta la parada, no hay bus y no se mira)
+        const check = vp && seq ? checkOnShape(transit, vp.shape, seq.index, fix, now, prevFix) : null;
+        if (vp && seq && check) setRideCheck(busId, vp.shape, seq.index, check, now);
+        // «Ayudar a mejorar el mapa» (solo con el permiso encendido en Más): por dónde va este bus, sin nada de la persona
+        if (vp && check?.kind === "on") maybeShareRide(busId, vp.routeId, vp.shape, check.snap.s, fix.speed);
+        // ¿apareció tu bus en los datos? Un bus de tu ruta y sentido que reporta justo donde vas tú, dos veces seguidas: se pasa el viaje
+        // a ese bus (con tu parada de bajada y sus avisos), así lo ven también los demás en el mapa y sus datos se suman a los tuyos
+        if (vp && check?.kind === "on" && check.moving) {
+          const hit = busForGpsRide(transit, vp.shape, check.snap.s, now);
+          if (!hit) cand = null;
+          else {
+            if (cand?.id !== hit.vehicle.id) cand = { id: hit.vehicle.id, reports: new Set() };
+            cand.reports.add(hit.vehicle.reportedAt);
+            if (cand.reports.size >= 2) {
+              const st = useRide.getState(), to = hit.vehicle.id;
+              if (st.busId === busId) {
+                linkRide(busId, to); moveRideSnap(busId, to);
+                st.set(to, st.alightId, st.total);
+                const f = useMapFocus.getState();
+                if (f.followBusId === busId) f.set({ stopId: f.stopId, routeId: f.routeId, locate: false, followBusId: to, busIds: f.busIds.map((b) => (b === busId ? to : b)) });
+                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              }
+              return;
+            }
+          }
+        }
+      } else {
+        const v = transit.fleet.get(busId), seq = v ? transit.sequenceForDisplay(v) : undefined;
+        const check = v && seq ? checkRide(transit, v, seq.shape, seq.index, fix, now, prevFix) : null;
+        if (v && seq && check) setRideCheck(busId, seq.shape, seq.index, check, now);
+        if (v && seq && check?.kind === "on") maybeShareRide(busId, seq.shape.routeId, seq.shape, check.snap.s, fix.speed);
+      }
+      prevFix = fix;
+    };
+    const unlock = onLockedFixes((f) => onFix(f[f.length - 1]!));
     void (async () => {
       const perm = await Location.getForegroundPermissionsAsync().catch(() => null);
       if (gone || !perm?.granted) return;
-      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 5 }, (p) => {
-        const now = nowMs(), fix: PhoneFix = { lat: p.coords.latitude, lon: p.coords.longitude, at: now, accuracy: p.coords.accuracy, speed: p.coords.speed };
-        if (isVirtualRide(busId)) {
-          // sin bus en los datos: solo se mira que vayas sobre el recorrido (desde la parada en que vienes)
-          const vp = virtualParts(busId), veh = vp ? rideVehicle(busId, now) : undefined, seq = veh ? rideSequence(veh) : undefined;      // (sin `!`: si falta la parada, no hay bus y no se mira)
-          const check = vp && seq ? checkOnShape(transit, vp.shape, seq.index, fix, now, prevFix) : null;
-          if (vp && seq && check) setRideCheck(busId, vp.shape, seq.index, check, now);
-          // «Ayudar a mejorar el mapa» (solo con el permiso encendido en Más): por dónde va este bus, sin nada de la persona
-          if (vp && check?.kind === "on") maybeShareRide(busId, vp.routeId, vp.shape, check.snap.s, fix.speed);
-          // ¿apareció tu bus en los datos? Un bus de tu ruta y sentido que reporta justo donde vas tú, dos veces seguidas: se pasa el viaje
-          // a ese bus (con tu parada de bajada y sus avisos), así lo ven también los demás en el mapa y sus datos se suman a los tuyos
-          if (vp && check?.kind === "on" && check.moving) {
-            const hit = busForGpsRide(transit, vp.shape, check.snap.s, now);
-            if (!hit) cand = null;
-            else {
-              if (cand?.id !== hit.vehicle.id) cand = { id: hit.vehicle.id, reports: new Set() };
-              cand.reports.add(hit.vehicle.reportedAt);
-              if (cand.reports.size >= 2) {
-                const st = useRide.getState(), to = hit.vehicle.id;
-                if (st.busId === busId) {
-                  linkRide(busId, to); moveRideSnap(busId, to);
-                  st.set(to, st.alightId, st.total);
-                  const f = useMapFocus.getState();
-                  if (f.followBusId === busId) f.set({ stopId: f.stopId, routeId: f.routeId, locate: false, followBusId: to, busIds: f.busIds.map((b) => (b === busId ? to : b)) });
-                  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                }
-                return;
-              }
-            }
-          }
-        } else {
-          const v = transit.fleet.get(busId), seq = v ? transit.sequenceForDisplay(v) : undefined;
-          const check = v && seq ? checkRide(transit, v, seq.shape, seq.index, fix, now, prevFix) : null;
-          if (v && seq && check) setRideCheck(busId, seq.shape, seq.index, check, now);
-          if (v && seq && check?.kind === "on") maybeShareRide(busId, seq.shape.routeId, seq.shape, check.snap.s, fix.speed);
-        }
-        prevFix = fix;
-      }).catch(() => undefined);
+      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 5 },
+        (p) => onFix({ lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, speed: p.coords.speed })).catch(() => undefined);
       if (gone) sub?.remove();
     })();
 
     // tu bus dejó de reportar (más de 90 s sin dato, o ya no aparece) pero tu ubicación confirmaba que ibas en él: el viaje pasa a seguirte
     // con tu ubicación, con la misma parada de bajada y sus avisos. Antes se quedaba con el último dato del bus («Perdimos la señal»,
     // tiempos aproximados) y a los 10 min el viaje terminaba solo. Si el bus vuelve a reportar, `busForGpsRide` lo enlaza de nuevo.
-    const handover = !isVirtualRide(busId) ? setInterval(() => {
-      if (AppState.currentState !== "active") return;
+    const toGps = () => {
       const now = nowMs(), mine = rideSnapOf(busId, now), v = transit.fleet.get(busId);
       if (!mine || (v && now / 1000 - v.reportedAt <= 90)) return;
       const routeId = v?.routeId ?? mine.shape.routeId, si = transit.network.shapes.get(routeId)?.indexOf(mine.shape) ?? -1;
@@ -221,9 +226,11 @@ export function RideWatcher() {
       st.set(to, st.alightId, st.total);
       const f = useMapFocus.getState();
       if (f.followBusId === busId) f.set({ stopId: f.stopId, routeId: f.routeId, locate: false, followBusId: to, busIds: f.busIds.map((b) => (b === busId ? to : b)) });
-    }, EVERY_MS) : undefined;
+    };
+    const handover = !isVirtualRide(busId) ? setInterval(() => { if (AppState.currentState === "active") toGps(); }, EVERY_MS) : undefined;
+    const unlockGps = handover ? onLockedFixes(toGps) : undefined;
 
-    return () => { gone = true; sub?.remove(); clearRideSnap(); if (handover) clearInterval(handover); };
+    return () => { gone = true; sub?.remove(); unlock(); unlockGps?.(); clearRideSnap(); if (handover) clearInterval(handover); };
   }, [busId]);
 
   // tocar un aviso abre ese viaje (para ver cuánto falta o quitar el aviso); si la app se había cerrado, se recupera dónde te bajas
