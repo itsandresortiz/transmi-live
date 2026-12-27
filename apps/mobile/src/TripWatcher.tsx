@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
-import { advanceGuide, busForLeg, guideNow, hav, legTimes, liveShift, otherBuses, pendingAlerts, savesText, worthAlert } from "@transmi/application";
+import { type RideLeg, advanceGuide, busForLeg, guideNow, hav, legTimes, leftStop, liveShift, otherBuses, pendingAlerts, savesText, worthAlert } from "@transmi/application";
 import { transit } from "./composition-root";
 import { nowMs } from "./clock";
 import { cancelTrip, scheduleTrip } from "./notify";
@@ -33,7 +33,7 @@ export function TripWatcher() {
     let here: { lat: number; lon: number } | null = null, hereAt = 0, gone = false, lastKey = "", actKey = "", lateFor = -1;
     let late: { id: string; at: number; title: string; body: string } | null = null;
     // «También te sirve»: se mira cada 15 s; con sonido, una vez por tramo y solo si el mismo bus sale mejor dos veces seguidas (una hora que brinca no avisa)
-    let other: { id: string; at: number; title: string; body: string } | null = null, otherAt = 0, otherKey = "", otherSeen = "", toldFor = -1;
+    let other: { id: string; at: number; title: string; body: string } | null = null, otherAt = 0, otherKey = "", otherSeen = "", toldFor = "", left: string | null = null;
     // tramos que hiciste con «Voy en este bus»: ese viaje ya avisó «Prepárate» y «Bájate aquí»; al terminar no se repiten con la hora del plan
     const rode = new Set<number>();
     let sub: Location.LocationSubscription | undefined;
@@ -73,12 +73,17 @@ export function TripWatcher() {
       let shift = st.shift, busId: string | null = null;
       if (leg?.kind === "ride") {
         busId = (mine && !mine.startsWith("gps:") && transit.fleet.get(mine) ? mine : busForLeg(transit, leg, st.guide.phase, fresh, now, st.busId ?? undefined)) ?? null;
+        // el bus que esperabas ya pasó y tú sigues en la parada (iba lleno, no paró): se sigue el siguiente y se ofrecen los demás que sirven
+        if (st.guide.phase === "wait" && st.busId && busId !== st.busId && leftStop(transit, st.busId, leg.board)) {
+          left = st.busId;
+          if (!(fresh && hav(fresh, leg.board.position) > 250)) useOtherBuses.setState({ missed: st.guide.leg });
+        }
         // yendo en el bus: la hora de bajada es la que ve la persona en «Vas en el bus» (también con su GPS si el bus no reporta)
         const onBoard = mine ? rideAlightAt(mine, leg.alight.id) : null;
         const live = onBoard != null ? Math.round(onBoard - leg.arriveAt) : liveShift(transit, leg, st.guide.phase, busId ?? undefined, nowMs());
         if (live != null) shift = live;
         // el bus que esperas viene bastante más tarde de lo previsto: se avisa una vez por tramo
-        if (st.guide.phase === "wait" && live != null && live >= 300 && lateFor !== st.guide.leg) {
+        if (st.guide.phase === "wait" && live != null && live >= 300 && lateFor !== st.guide.leg && useOtherBuses.getState().missed !== st.guide.leg) {
           lateFor = st.guide.leg;
           // va en la misma lista que los demás avisos: si se programara aparte, la siguiente reprogramación lo borraría antes de sonar
           late = { id: `late-${st.guide.leg}`, at: Date.now() / 1000 + 6, title: `El ${leg.shortName} viene con retraso`, body: `Llega unos ${Math.round(live / 60)} min más tarde de lo previsto. Abre el viaje para ver otra opción.` };
@@ -89,6 +94,12 @@ export function TripWatcher() {
       // dijiste «No voy en este bus»: la hora sola no te vuelve a subir a ese tramo (sigue «espera el bus» con los próximos);
       // sí se avanza si te subes a mano, si tu ubicación ya se alejó de la parada (tomaste el siguiente) o si llegas a tu parada de bajada
       if (declinedLeg(st.guide.leg) && st.guide.phase === "wait" && g.leg === st.guide.leg && g.phase === "ride" && leg?.kind === "ride" && !(fresh && hav(fresh, leg.board.position) > 250)) g = st.guide;
+      // resulta que sí te subiste al que ya había arrancado: vas en ese, no en el siguiente que ya se estaba siguiendo
+      if (left && fresh && g.leg === st.guide.leg && g.phase === "ride" && st.guide.phase === "wait") {
+        const a = transit.fleet.get(left), b = busId ? transit.fleet.get(busId) : undefined;
+        if (a && (!b || hav(fresh, a.position) < hav(fresh, b.position))) { busId = left; shift = liveShift(transit, leg as RideLeg, "ride", left, nowMs()) ?? 0; }
+        left = null;
+      }
       watchTransfer(it, st.guide.leg, st.guide.phase, g.leg, g.phase);
       if (g.phase === "done") { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); st.finish(); return; }
       if (g.leg !== st.guide.leg || g.phase !== st.guide.phase) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -102,10 +113,12 @@ export function TripWatcher() {
         otherAt = Date.now(); otherKey = `${g.leg}${g.phase}`;
         const cur = useTrip.getState(), found = otherBuses(transit, it, g, nowMs(), cur.shift, cur.busId);
         useOtherBuses.setState({ found });
+        // uno por tramo y, si tu bus pasó sin ti, uno más (solo si tu ubicación confirma que sigues en la parada)
+        const missed = !!found && useOtherBuses.getState().missed === found.leg, turn = `${found?.leg}${missed ? "-2" : ""}`;
         const top = found?.options[0], good = top && worthAlert(top, now) ? `${found!.leg}|${top.busId}` : "";
-        if (good && good === otherSeen && toldFor !== found!.leg) {
-          toldFor = found!.leg;
-          other = { id: `other-${found!.leg}`, at: Date.now() / 1000 + 4, title: `También te sirve el ${top!.route.shortName}`, body: `Llega en ${Math.max(1, Math.round((top!.boardAt - now) / 60))} min a ${placeText(top!.board)} y ${savesText(top!.saves)}. Abre el viaje para cambiarte.` };
+        if (good && good === otherSeen && toldFor !== turn && (!missed || (fresh && hav(fresh, top!.board.position) <= 250))) {
+          toldFor = turn;
+          other = { id: `other-${turn}`, at: Date.now() / 1000 + 4, title: `También te sirve el ${top!.route.shortName}`, body: `Llega en ${Math.max(1, Math.round((top!.boardAt - now) / 60))} min a ${placeText(top!.board)} y ${savesText(top!.saves)}. Abre el viaje para cambiarte.` };
           lastKey = "";
         }
         otherSeen = good;
@@ -137,7 +150,7 @@ export function TripWatcher() {
     };
     tick();
     const timer = setInterval(() => { if (AppState.currentState === "active") tick(); }, EVERY_MS);
-    return () => { gone = true; clearInterval(timer); sub?.remove(); useOtherBuses.setState({ found: null }); watchTransfer(null, 0, "", 0, ""); };
+    return () => { gone = true; clearInterval(timer); sub?.remove(); useOtherBuses.setState({ found: null, missed: -1 }); watchTransfer(null, 0, "", 0, ""); };
   }, [it, hydrated]);
 
   return null;

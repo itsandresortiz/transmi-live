@@ -1,11 +1,11 @@
 import type { GeoPoint, Route, RouteShape } from "@transmi/domain";
 import { arrivalAtIndex, hav } from "./eta";
 import { liveLevel } from "./live-data-service";
-import { type Itinerary, type Leg, type RideLeg, type StopRef, type WalkLeg, placesBeside } from "./planner";
+import { type Itinerary, type Leg, type RideLeg, type StopRef, type WalkLeg, nextDepartures, placesBeside } from "./planner";
 import { routesAtStop, upcomingAtStop } from "./queries";
 import { shapeToward } from "./route-directions";
 import type { TransitState } from "./transit-state";
-import { type GuideState, legTimes } from "./trip-guide";
+import { type GuideState, leftStop, legTimes } from "./trip-guide";
 
 /** «También te sirve»: mientras esperas un bus del viaje (sobre todo en un trasbordo), otras rutas que vienen en vivo a la misma estación o
  *  paradero y te dejan en la misma parada (idea de un usuario, 2026-12-26). Solo buses reales: con horas estimadas no se puede decir cuál
@@ -22,9 +22,9 @@ export interface OtherBus {
 }
 export interface OtherBuses { /** Tramo del viaje que se cambiaría. */ leg: number; options: OtherBus[] }
 
-/** En tu mismo vagón se muestra aunque te deje un poco después (sirve si el tuyo pasa lleno o no llega); cambiar de vagón, solo si ganas tiempo.
+/** Solo se ofrece otro bus si te deja igual (menos de un minuto de diferencia) o antes que el tuyo (el dueño, 2026-12-26); cambiar de vagón, solo si ganas tiempo.
  *  Si hay que caminar, se deja un margen para que de verdad lo alcances. Luego: cuánto se mira hacia adelante y cuántas se muestran. */
-const WALK_MARGIN_S = 30, WORSE_OK_S = 180, WALK_GAIN_S = 60, LOOK_AHEAD_S = 1200, MAX = 2;
+const WALK_MARGIN_S = 30, SAME_S = 59, WALK_GAIN_S = 60, LOOK_AHEAD_S = 1200, MAX = 2;
 /** Yendo en un bus, se empieza a mirar el siguiente cuando falta esto para bajarse. */
 const BEFORE_ALIGHT_S = 300;
 /** Desde cuánto ahorro vale la pena un aviso con sonido, y cuánto debe faltar para que alcances a tomarlo. */
@@ -66,7 +66,9 @@ export function otherBuses(state: TransitState, it: Itinerary, g: GuideState, no
   if (!at || leg?.kind !== "ride" || liveLevel(state, nowMs) !== "live") return null;
   const walks = placesBeside(state, at.from), beside = placesBeside(state, leg.board.id), down = placesBeside(state, leg.alight.id);
   const found: (OtherBus & { mine: boolean })[] = [], ownWalk = walks.get(leg.board.id)?.seconds ?? 0;
-  for (const [id, side] of beside) {
+  for (const [id, near] of beside) {
+    const stop = refOf(state, id), side = stop && { ...near, stop };
+    if (!side) continue;
     const list = ways(state, id, leg.alight.id, down);
     const mineHere = id === leg.board.id;
     if (!list.some((w) => w.route.shortName !== leg.shortName) && !mineHere) continue;
@@ -79,13 +81,13 @@ export function otherBuses(state: TransitState, it: Itinerary, g: GuideState, no
       if (mine && !mineHere) continue;
       for (const b of u.buses) {
         // los que aún vienen del otro sentido no tienen hora firme; y no se ofrece el mismo bus del que te vas a bajar
-        if (b.turnsAt || b.etaAt < reach || b.etaAt > reach + LOOK_AHEAD_S || (g.phase === "ride" && b.vehicle.id === busId)) continue;
+        if (b.turnsAt || b.etaAt < reach || b.etaAt > reach + LOOK_AHEAD_S || (g.phase === "ride" && b.vehicle.id === busId) || leftStop(state, b.vehicle.id, side.stop)) continue;
         const last = w.shape.stopIds.indexOf(b.vehicle.lastStopId ?? ""), alightId = w.shape.stopIds[w.k]!;
         if (last < 0 || last > w.j) continue;
         const toBoard = last === w.j ? now : arrivalAtIndex(state, b.vehicle, w.shape, last, w.j, nowMs);
         const alightAt = b.etaAt + Math.max(30, arrivalAtIndex(state, b.vehicle, w.shape, last, w.k, nowMs) - toBoard);
-        const board = refOf(state, id), alight = refOf(state, alightId);
-        if (!board || !alight) continue;
+        const board = side.stop, alight = refOf(state, alightId);
+        if (!alight) continue;
         found.push({ mine, route: w.route, toward: shapeToward(state, w.shape), busId: b.vehicle.id, board, alight, stops: w.k - w.j, boardAt: b.etaAt, alightAt, walkSeconds: walk, saves: alightAt + (down.get(alightId)?.seconds ?? 0),
           between: w.shape.stopIds.slice(w.j + 1, w.k).map((x) => refOf(state, x)).filter((x): x is StopRef => !!x) });
         break;
@@ -95,12 +97,15 @@ export function otherBuses(state: TransitState, it: Itinerary, g: GuideState, no
   // con qué se compara: el próximo bus del viaje que alcanzas; si no sale en los datos, lo previsto (y nunca antes de que puedas estar allá)
   const own = found.filter((x) => x.mine).sort((a, b) => a.alightAt - b.alightAt)[0];
   const wait = at.since + ownWalk;
-  const mineAt = own?.alightAt ?? Math.max(leg.arriveAt + shift, Math.max(now, wait) + leg.rideSeconds);
+  // el del viaje ya pasó (iba lleno y no te subiste) y no viene otro en vivo: se compara con el siguiente según el horario o la frecuencia
+  let due = leg.departAt + shift;
+  if (!own && due < now - 30) due = nextDepartures(state, leg, nowMs, 3).find((d) => d.at > now + 30)?.at ?? now + (leg.headwaySeconds || 600) / 2;
+  const mineAt = own?.alightAt ?? Math.max(due, now, wait) + leg.rideSeconds;
   const best = new Map<string, OtherBus>();
   for (const { mine, ...x } of found) {
     if (mine) continue;
     const o: OtherBus = { ...x, saves: Math.round(mineAt - x.saves) }, cur = best.get(o.route.shortName);
-    if (o.saves >= (o.walkSeconds > ownWalk ? WALK_GAIN_S : -WORSE_OK_S) && (!cur || o.saves > cur.saves)) best.set(o.route.shortName, o);
+    if (o.saves >= (o.walkSeconds > ownWalk ? WALK_GAIN_S : -SAME_S) && (!cur || o.saves > cur.saves)) best.set(o.route.shortName, o);
   }
   const options = [...best.values()].sort((a, b) => b.saves - a.saves).slice(0, MAX);
   return options.length ? { leg: at.leg, options } : null;
@@ -114,7 +119,7 @@ export const worthAlert = (o: OtherBus, nowSec: number): boolean => o.saves >= A
 
 /** «te deja 4 min antes» / «llegas casi igual» / «te deja 3 min después». */
 export function savesText(saves: number): string {
-  const m = Math.round(Math.abs(saves) / 60);
+  const m = Math.floor(Math.abs(saves) / 60);
   return m < 1 ? "llegas casi igual" : `te deja ${m} min ${saves > 0 ? "antes" : "después"}`;
 }
 

@@ -299,5 +299,5 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 
 ## 2026-12-26 · «También te sirve»: solo buses en vivo a la misma parada de bajada
 - **Contexto**: un usuario pidió que en el trasbordo se mencionen otros buses que también le sirven, con tiempos.
-- **Decisión**: comparar por la hora en que te deja, no por cuál pasa primero; solo buses reportando, máximo dos; en tu vagón hasta 3 min más tarde (sirve si el tuyo pasa lleno), en otro vagón solo si ganas 1 min o más y con 30 s de margen para alcanzarlo. Sonido solo si ganas 3 min o más, una vez por tramo y si el mismo bus sale mejor en dos cálculos seguidos.
+- **Decisión**: comparar por la hora en que te deja, no por cuál pasa primero; solo buses reportando, máximo dos; solo si te deja igual (menos de 1 min de diferencia) o antes (precisión del dueño); si el tuyo pasó lleno y no te subiste, se compara con el siguiente de tu ruta; en otro vagón solo si ganas 1 min o más y con 30 s de margen para alcanzarlo. Sonido solo si ganas 3 min o más, una vez por tramo y si el mismo bus sale mejor en dos cálculos seguidos.
 - **Descartado**: recalcular todo el viaje con otra bajada (más lento y confuso de pie en la estación; se deja para después) y ofrecer rutas por horario programado (no se sabe cuál conviene).

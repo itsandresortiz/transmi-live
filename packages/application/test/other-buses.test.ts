@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type GuideState, type Itinerary, type RideLeg, type WalkLeg, TransitState, guideSteps, otherBuses, savesText, stillCatch, takeOther, worthAlert } from "@transmi/application";
+import { type GuideState, type Itinerary, type RideLeg, type WalkLeg, TransitState, busForLeg, guideSteps, leftStop, otherBuses, savesText, stillCatch, takeOther, worthAlert } from "@transmi/application";
 import { TransitNetwork, type VehicleReport } from "@transmi/domain";
 
 /** Estación «Centro» con dos vagones (C1, C2 a 70 m) y estación «Final» (F): el X1 y el Y2 paran en C1, el Z3 en C2; todos van a F. El W4 pasa por C1 y no va a F. */
@@ -49,11 +49,24 @@ describe("«También te sirve»: otros buses en el trasbordo", () => {
   it("se compara con el bus del viaje que de verdad viene, y calla si te deja mucho más tarde", () => {
     // el X1 ya está por llegar y el Y2 viene atrás: no gana
     const o = otherBuses(world(rep("x", "X1", 3000), rep("y", "Y2", 2500)), trip(), waiting, NOW * 1000);
-    expect(o!.options[0]!.saves).toBeLessThanOrEqual(0);
+    expect(o?.options.every((x) => Math.abs(x.saves) < 60) ?? true).toBe(true);
     const soon = trip(); soon.legs[1] = ride("X1", "C1", "F", NOW + 20, NOW + 100);
-    expect(otherBuses(world(rep("x", "X1", 3900), rep("z", "Z3", 0)), soon, waiting, NOW * 1000)?.options.every((x) => x.saves >= -180) ?? true).toBe(true);
+    expect(otherBuses(world(rep("x", "X1", 3900), rep("z", "Z3", 0)), soon, waiting, NOW * 1000)?.options.every((x) => x.saves > -60) ?? true).toBe(true);
     // en otro vagón y sin ganar tiempo: no se manda a caminar a nadie
     expect(otherBuses(world(rep("x", "X1", 2500), rep("z", "Z3", 2300)), trip(), waiting, NOW * 1000)).toBeNull();
+  });
+  it("tu bus pasó lleno y no te subiste: se compara con el siguiente de tu ruta, en vivo o por frecuencia", () => {
+    const gone = { ...rep("x", "X1", 4600), lastStopId: "C1" }, it = trip(); it.legs[1] = ride("X1", "C1", "F", NOW - 90, NOW + 310);
+    // aún no cruza la siguiente parada, pero ya se alejó: no es «el que viene»
+    const st = world(gone, rep("x2", "X1", 100), rep("y", "Y2", 2500));
+    expect(leftStop(st, "x", ref("C1"))).toBe(true);
+    expect(leftStop(st, "x2", ref("C1"))).toBe(false);
+    expect(busForLeg(st, it.legs[1] as RideLeg, "wait", null, NOW, "x")).toBe("x2");
+    expect(otherBuses(st, it, waiting, NOW * 1000)!.options[0]).toMatchObject({ busId: "y" });
+    expect(otherBuses(st, it, waiting, NOW * 1000)!.options[0]!.saves).toBeGreaterThan(60);
+    // sin otro X1 en los datos no se supone que llega ya
+    const y = otherBuses(world(gone, rep("y", "Y2", 3700)), it, waiting, NOW * 1000)!.options[0]!;
+    expect(y.saves).toBeGreaterThan(60);
   });
   it("yendo en el bus anterior solo mira cuando ya casi te bajas; sin datos recientes no dice nada", () => {
     const st = world(rep("y", "Y2", 500)), it = trip();
@@ -85,7 +98,7 @@ describe("«También te sirve»: otros buses en el trasbordo", () => {
     expect(r.it.arriveAt).toBe(NOW + 1500);
   });
   it("dice cuánto cambia y solo avisa con sonido si vale la pena y alcanzas", () => {
-    expect([savesText(240), savesText(10), savesText(-130)]).toEqual(["te deja 4 min antes", "llegas casi igual", "te deja 2 min después"]);
+    expect([savesText(240), savesText(10), savesText(-130), savesText(-50)]).toEqual(["te deja 4 min antes", "llegas casi igual", "te deja 2 min después", "llegas casi igual"]);
     const o = { saves: 200, boardAt: NOW + 120, walkSeconds: 30 } as Parameters<typeof worthAlert>[0];
     expect(worthAlert(o, NOW)).toBe(true);
     expect(worthAlert({ ...o, saves: 100 }, NOW)).toBe(false);

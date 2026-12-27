@@ -177,6 +177,14 @@ export function pendingAlerts(it: Itinerary, s: GuideState, place: PlaceText, sh
 
 /* ---------- el bus real de cada tramo (para corregir las horas con datos en vivo) ---------- */
 
+/** ¿Ese bus ya pasó por la parada donde te subes? Va en una parada posterior o, si la última es esa misma, ya se alejó de ella. */
+export function leftStop(state: TransitState, busId: string | null | undefined, stop: StopRef): boolean {
+  const v = busId ? state.fleet.get(busId) : undefined, seq = v ? state.sequenceForDisplay(v) : undefined, i = seq ? seq.shape.stopIds.indexOf(stop.id) : -1;
+  return !!v && !!seq && i >= 0 && (seq.index > i || (seq.index === i && hav(v.position, stop.position) > LEFT_M));
+}
+/** Más allá de esto de la parada, el bus ya arrancó (holgado: en un portal los buses esperan lejos de la plataforma). */
+const LEFT_M = 250;
+
 /** Qué bus real corresponde a un tramo. Esperando: el próximo de esa ruta que viene hacia la parada donde se sube.
  *  A bordo: el de esa ruta más cercano a la persona (si hay ubicación y está a menos de 200 m). `keep` es el que ya se venía siguiendo: se conserva mientras siga sirviendo. */
 export function busForLeg(state: TransitState, leg: RideLeg, phase: GuidePhase, here: GeoPoint | null, nowSec: number, keep?: string): string | undefined {
@@ -192,10 +200,10 @@ export function busForLeg(state: TransitState, leg: RideLeg, phase: GuidePhase, 
     return best;
   }
   if (phase !== "wait") return undefined;
-  if (serves(keep, leg.board.id)) return keep;
-  if (serves(leg.busId, leg.board.id)) return leg.busId;
+  if (serves(keep, leg.board.id) && !leftStop(state, keep, leg.board)) return keep;
+  if (serves(leg.busId, leg.board.id) && !leftStop(state, leg.busId, leg.board)) return leg.busId;
   const coming = upcomingAtStop(state, leg.board.id, nowSec, 3).filter((u) => u.route.id === leg.routeId).flatMap((u) => u.buses).sort((a, b) => a.etaAt - b.etaAt);
-  return coming.find((b) => b.etaAt >= nowSec - 30)?.vehicle.id;
+  return coming.find((b) => b.etaAt >= nowSec - 30 && !leftStop(state, b.vehicle.id, leg.board))?.vehicle.id;
 }
 
 /** Cuánto se corre el plan según ese bus: su hora real a la parada donde se sube (esperando) o donde se baja (a bordo), menos la prevista. `null` si no se puede calcular. */

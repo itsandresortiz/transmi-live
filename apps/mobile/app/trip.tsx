@@ -13,7 +13,7 @@ import { transit } from "@/composition-root";
 import { useNow, useTransitVersion } from "@/hooks";
 import { hm } from "@/planner/format";
 import { rideVehicle } from "@/virtualRide";
-import { autoBoard, boardFromTrip, notOnThisBus, placeText, useTrip } from "@/trip";
+import { autoBoard, boardFromTrip, notOnThisBus, placeText, useOtherBuses, useTrip } from "@/trip";
 import { useMapFocus } from "@/map/focus";
 import { usePlanner } from "@/planner/store";
 import { Card, PrimaryButton, RoundButton, SecondaryButton, Tap } from "@/ui/kit";
@@ -35,6 +35,7 @@ export default function Trip() {
   const it = useTrip((s) => s.it), dest = useTrip((s) => s.dest), guide = useTrip((s) => s.guide), shift = useTrip((s) => s.shift), busId = useTrip((s) => s.busId), place = useTrip((s) => s.place), arrived = useTrip((s) => s.arrived);
 
   const rideBus = useRide((s) => s.busId), rideAlight = useRide((s) => s.alightId);
+  const missed = useOtherBuses((s) => s.missed);      // tu bus pasó y sigues en la parada
   const map = useRef<TransitMapHandle>(null);
   const scroll = useRef<{ scrollTo(o: { y: number; animated?: boolean }): void } | null>(null);
   const [open, setOpen] = useState<Set<number>>(() => new Set());      // tramos en bus con la lista de paradas desplegada
@@ -213,7 +214,7 @@ export default function Trip() {
             </View>
             {key && key > now ? (
               <View>
-                <Text style={[type.caption, { color: c.muted }]}>{guide.phase === "wait" ? "Tu bus llega en" : "Te bajas en"}</Text>
+                <Text style={[type.caption, { color: c.muted }]}>{guide.phase !== "wait" ? "Te bajas en" : missed === guide.leg ? `El siguiente ${leg?.kind === "ride" ? leg.shortName : "bus"} llega en` : "Tu bus llega en"}</Text>
                 <Eta at={key} style={[type.number, { color: c.text }]} />
               </View>
             ) : null}

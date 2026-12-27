@@ -10,9 +10,9 @@ import { RouteBadge } from "@/ui/RouteBadge";
 import { radius, space, type, useColors } from "@/ui/theme";
 
 /** «También te sirve»: mientras esperas (o al llegar a un trasbordo), otros buses en vivo que te dejan en la misma parada, con cuánto les
- *  falta, dónde se toman y si llegas antes o después que con el del viaje. «Tomar» cambia el viaje a ese bus. */
+ *  falta, dónde se toman y si llegas igual o antes que con el del viaje. «Tomar» cambia el viaje a ese bus. */
 export function OtherBusesCard({ now }: { now: number }) {
-  const c = useColors(), found = useOtherBuses((s) => s.found), it = useTrip((s) => s.it);
+  const c = useColors(), found = useOtherBuses((s) => s.found), missed = useOtherBuses((s) => s.missed), it = useTrip((s) => s.it);
   const leg = found ? it?.legs[found.leg] : undefined, options = found?.options.filter((o) => stillCatch(o, now)) ?? [];
   if (leg?.kind !== "ride" || !options.length) return null;
   const green = c.dark ? "#4ade80" : "#15803d";
@@ -20,7 +20,7 @@ export function OtherBusesCard({ now }: { now: number }) {
     <Animated.View entering={FadeIn.duration(220)} layout={smoothLayout}>
       <Card style={{ gap: space[1] }}>
         <Text style={[type.eyebrow, { color: c.accent }]}>TAMBIÉN TE SIRVE</Text>
-        <Text style={[type.caption, { color: c.muted, fontSize: 14 }]}>En vez del {leg.shortName}, también te {options.length > 1 ? "dejan" : "deja"} en {tidyName(leg.alight.name.split(" · ")[0]!)}</Text>
+        <Text style={[type.caption, { color: c.muted, fontSize: 14 }]}>{missed === found!.leg ? `¿No te subiste al ${leg.shortName}? ${options.length > 1 ? "Estos" : "Este"} también te` : `En vez del ${leg.shortName}, también te`} {options.length > 1 ? "dejan" : "deja"} en {tidyName(leg.alight.name.split(" · ")[0]!)}</Text>
         {options.map((o, i) => {
           const same = o.board.id === leg.board.id, where = same ? "Donde mismo" : `${shortPlace(placeText(o.board), placeText(leg.board))} · ${o.walkSeconds ? `camina ${Math.max(1, Math.round(o.walkSeconds / 60))} min` : "donde te bajas"}`;
           const take = () => { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); takeOtherBus(found!.leg, o); };

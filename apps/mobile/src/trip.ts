@@ -134,7 +134,7 @@ export const ridingTripLeg = (): boolean => { const cur = currentRideLeg(), r = 
 
 /** «También te sirve»: otros buses que vienen a tu estación y te dejan donde mismo. Los calcula el vigilante del viaje cada 15 s (una sola
  *  cuenta para la pantalla y el aviso) y no se guardan: son de este momento. */
-export const useOtherBuses = create<{ found: OtherBuses | null }>()(() => ({ found: null }));
+export const useOtherBuses = create<{ found: OtherBuses | null; /** Tramo cuyo bus ya pasó y sigues esperando (iba lleno, no paró…); -1 = ninguno. */ missed: number }>()(() => ({ found: null, missed: -1 }));
 
 /** Cambia el bus del tramo por este: el viaje, los avisos y la parada de bajada siguen con él. */
 export function takeOtherBus(leg: number, o: OtherBus): void {
@@ -142,7 +142,7 @@ export function takeOtherBus(leg: number, o: OtherBus): void {
   if (st.it?.legs[leg]?.kind !== "ride" || leg < st.guide.leg) return;
   const waiting = st.guide.leg === leg, r = takeOther(transit, st.it, st.guide, leg, o, nowMs() / 1000, st.shift);
   forgetTripFrom(leg);
-  useOtherBuses.setState({ found: null });
+  useOtherBuses.setState({ found: null, missed: -1 });
   // si aún vas en el bus anterior, ese se sigue siguiendo igual
   useTrip.setState({ it: light(r.it), guide: r.guide, shift: 0, busId: waiting ? o.busId : st.busId, declined: waiting ? -1 : st.declined });
 }
