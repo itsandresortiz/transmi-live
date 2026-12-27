@@ -11,7 +11,7 @@ export interface Segment<K extends string> { key: K; label: string; dot?: string
 
 /** Selector de vidrio como la barra inferior de iOS: la opción elegida es una burbuja de cristal que se desliza de una a otra (con resorte), no un relleno que aparece.
  *  Pensado para ir sobre el mapa (vidrio claro, texto oscuro). */
-export function GlassSegments<K extends string>({ items, value, onChange, variant = "map" }: { items: Segment<K>[]; value: K; onChange(k: K): void; /** `map`: barra de vidrio claro que se desliza de lado (sobre el mapa). `plain`: sobre fondo liso, opciones de igual ancho y colores del tema. */ variant?: "map" | "plain" }) {
+export function GlassSegments<K extends string>({ items, value, onChange, variant = "map" }: { items: Segment<K>[]; value: K; onChange(k: K): void; /** `map`: barra de vidrio claro sobre el mapa: las opciones llenan el ancho y, si no caben, se desliza de lado. `plain`: sobre fondo liso, opciones de igual ancho y colores del tema. */ variant?: "map" | "plain" }) {
   const c = useColors();
   const plain = variant === "plain", ink = c.text;
   const { reduceMotion, reduceTransparency } = useAccessibility();
@@ -42,7 +42,7 @@ export function GlassSegments<K extends string>({ items, value, onChange, varian
   const onItemLayout = (k: string) => (e: LayoutChangeEvent) => {
     const { x: fx, width } = e.nativeEvent.layout;
     frames.current.set(k, { x: fx, w: width });
-    if (k === sel && !ready) { moveTo(k, false); setReady(true); }
+    if (k === sel) { moveTo(k, false); if (!ready) setReady(true); }      // también si cambia el ancho (giro, tamaño de letra)
   };
 
   const bubble = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { scale: press.value }], width: w.value }));
@@ -61,7 +61,7 @@ export function GlassSegments<K extends string>({ items, value, onChange, varian
         onPressIn={() => { if (on && !reduceMotion) press.value = withSpring(1.06, { damping: 12, stiffness: 300 }); }}
         onPressOut={() => { press.value = withTiming(1, { duration: 180 }); }}
         onPress={() => { if (!on) choose(it.key); }}
-        accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={it.label} style={[styles.item, plain && { flex: 1, justifyContent: "center", paddingHorizontal: space[2] }]}>
+        accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={it.label} style={[styles.item, !plain && styles.spread, plain && { flex: 1, justifyContent: "center", paddingHorizontal: space[2] }]}>
         {it.dot ? <View style={[styles.dot, { backgroundColor: it.dot }]} /> : null}
         <Text numberOfLines={1} style={[type.caption, { color: ink, fontSize: 14, fontWeight: "600", opacity: on ? 1 : 0.72 }]}>{it.label}</Text>
       </Pressable>
@@ -72,7 +72,7 @@ export function GlassSegments<K extends string>({ items, value, onChange, varian
   if (plain) return <View style={[styles.bar, styles.row, { flexDirection: "row", backgroundColor: c.dark ? c.card : "#e3e3e8" }]}>{bubbleView}{options}</View>;
   return (
     <Glass scheme="light" style={styles.bar}>
-      <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+      <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, { flexGrow: 1 }]}>
         {/* la burbuja va debajo de los textos y se mueve con ellos al desplazar la fila */}
         {bubbleView}{options}
       </ScrollView>
@@ -85,6 +85,8 @@ const styles = StyleSheet.create({
   bar: { borderRadius: 28, overflow: "hidden" },
   row: { padding: space[2], gap: space[1], alignItems: "center" },
   item: { flexDirection: "row", alignItems: "center", gap: space[2], paddingHorizontal: space[4], minHeight: 40, borderRadius: 20 },
+  // pocas opciones: se reparten todo el ancho de la barra; si no caben (letra grande), la fila se desliza de lado como siempre
+  spread: { flexGrow: 1, justifyContent: "center", paddingHorizontal: space[3] },
   dot: { width: 9, height: 9, borderRadius: 5 },
   bubble: { position: "absolute", left: 0, top: space[2], height: 40 },
   fill: { flex: 1, borderRadius: 20, overflow: "hidden" },

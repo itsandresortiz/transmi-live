@@ -3,6 +3,7 @@
 Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mover a `08-changelog.md` cuando se resuelva.
 
 ## Por probar con el dueño (no verificado en dispositivo)
+- **Barra de opciones del mapa a todo el ancho** (2026-12-27, vista en navegador, sin ver en teléfono; 1.1.4): que la burbuja caiga justo sobre cada opción y se deslice bien, también con letra grande.
 - **Estaciones derechas** (2026-12-27, web vista en navegador, app sin ver en teléfono; 1.1.4): Terminal y Calle 187 (dos andenes, un solo nombre), Cra. 47, Danubio, Islandia, G. Santander, Av. La Esperanza y Parque, en plano y 3D. Aguas conserva ~12° de giro.
 - **Portal 20 de Julio, plataformas T7–T10** (2026-12-27): falta el **plano oficial del portal** (foto del dueño) para ponerlas en su sitio en `STOP_POSITIONS`. **Portal Norte**: T2B y T5B (ruta 8) comprobadas con los buses quietos a 5–7 m de su punto; T4, T5A y T5B nueva (B12/G12, B13/H13, B75/H75) a 7–18 m entre sí, sin comprobar: también sirve el plano.
 - **Modo demostración**: activarlo de noche y revisar mapa (buses de arriba moviéndose), paradas con llegadas, «Seguir bus», «Voy en este bus» (escena y avisos). Al terminar el ciclo de 8 lotes los buses saltan atrás ~10 min (esperado).
