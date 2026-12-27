@@ -119,6 +119,7 @@ Contexto: el dueño pidió que el bus plano sea «casi el 3D desde la vista de a
 - **Contexto**: con el ciclo medido a mano se puede predecir el color de un semáforo de tiempo fijo (la prueba del dueño coincidió con la calle).
 - **Descartado**: mostrarlo a todos en el mapa. Alguien podría cruzar o arrancar guiándose por la app; el plan cambia según la hora y Movilidad puede ajustarlo sin aviso.
 - **Por qué**: queda como herramienta del dueño (modo de pruebas) para validar, y lo medido se usa por dentro (p. ej. tiempo de espera del bus en ese rojo para las llegadas).
+- **Confirmado por el dueño el 2026-12-27**, al estrenar la luz nueva de los semáforos: sigue solo en el modo de pruebas.
 
 
 ## 2026-11-17 · Los buses validan los semáforos medidos, pero no los corrigen solos
