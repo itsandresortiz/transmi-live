@@ -140,6 +140,10 @@ export class RoadPath {
     if (n < 2) return { ux: 0, uy: -1 };
     let lo = 0, hi = n - 1;
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (this.cum[mid]! <= s) lo = mid; else hi = mid; }
+    // los recorridos del GTFS terminan a veces con el punto repetido: ese tramo de 0 m no tiene dirección (salía «al oriente» y atravesaba la
+    // estación Terminal). Se toma el tramo con largo más cercano, primero hacia atrás
+    while (lo > 0 && this.cum[hi]! - this.cum[lo]! < 1e-3) lo--;
+    while (hi < n - 1 && this.cum[hi]! - this.cum[lo]! < 1e-3) hi++;
     const dx = this.xs[hi]! - this.xs[lo]!, dy = this.ys[hi]! - this.ys[lo]!, h = Math.hypot(dx, dy) || 1;
     return { ux: dx / h, uy: dy / h };
   }

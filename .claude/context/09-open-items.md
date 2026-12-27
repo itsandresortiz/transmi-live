@@ -3,6 +3,8 @@
 Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mover a `08-changelog.md` cuando se resuelva.
 
 ## Por probar con el dueño (no verificado en dispositivo)
+- **Estaciones derechas** (2026-12-27, web vista en navegador, app sin ver en teléfono; 1.1.4): Terminal y Calle 187 (dos andenes, un solo nombre), Cra. 47, Danubio, Islandia, G. Santander, Av. La Esperanza y Parque, en plano y 3D. Aguas conserva ~12° de giro.
+- **Portal 20 de Julio, plataformas T7–T10** (2026-12-27): falta el **plano oficial del portal** (foto del dueño) para ponerlas en su sitio en `STOP_POSITIONS`. **Portal Norte**: T2B y T5B (ruta 8) comprobadas con los buses quietos a 5–7 m de su punto; T4, T5A y T5B nueva (B12/G12, B13/H13, B75/H75) a 7–18 m entre sí, sin comprobar: también sirve el plano.
 - **Modo demostración**: activarlo de noche y revisar mapa (buses de arriba moviéndose), paradas con llegadas, «Seguir bus», «Voy en este bus» (escena y avisos). Al terminar el ciclo de 8 lotes los buses saltan atrás ~10 min (esperado).
 - Vidrio «clear» sobre el mapa: ¿se lee el texto oscuro sobre zonas oscuras del mapa (líneas rojas, buses)? Si no, volver a «regular» o añadir un velo muy leve.
 - **Escena de «Voy en este bus»** (`RideScene`): se prototipó en el navegador (CSS) y se pasó a React Native con `perspective`/`rotateX`/`transformOrigin`; **no se ha visto en el simulador**: revisar posición del bus sobre su carril, velocidad del suelo y fundidos, en claro y oscuro.

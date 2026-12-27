@@ -11,6 +11,12 @@ const BASE_MARGIN_ALONG = 7, BASE_MARGIN_ACROSS = 1.6, BASE_RADIUS = 6;
 export const WAGON_CLEAR_M = 3.8;
 /** Una estación tiene plaza si los carriles de la troncal pasan a cada lado separados al menos esto (m), con los vagones entre ellos. */
 export const PLAZA_MIN_LANES_M = 22;
+/** …y desde esta separación (m) ya no es una plaza sino dos andenes aparte, uno por costado. */
+export const SPLIT_LANES_M = 40;
+/** Una estación que el mapa ya rotula como portal (Terminal): la app no repite su nombre en el letrero de la estación (`terminal` en `chips`); la web ya esconde el del portal. */
+const TERMINAL = /^terminal\b/i;
+/** Cuánto puede salirse una parada del espacio entre los carriles (el archivo la pone a veces sobre el carril o en su borde de afuera). */
+const SIDE_SLACK_M = 6;
 /** Pasillo que une los vagones de una misma estación. */
 const LINK_WIDTH = 4.5;
 /** Una estación se centra sobre la línea de su corredor si esta queda a lo sumo a estos metros. */
@@ -44,8 +50,13 @@ function tangentOf(state: TransitState, stopId: string, cache: Map<RouteShape, R
   let path = cache.get(shape);
   if (!path) { path = new Path(shape.points); cache.set(shape, path); }
   const hit = path.project(toWorld(stop.position), 0, 0, 80);
-  return hit ? path.tangentAt(hit.s) : null;
+  if (!hit) return null;
+  // el rumbo del carril en ±`TANGENT_HALF_M` m, no el del tramito donde cae la parada: algunos trazados hacen un quiebre justo ahí (Cra. 47)
+  // o terminan con el punto repetido (Terminal), y con eso la estación salía de medio lado
+  const a = path.pointAt(Math.max(0, hit.s - TANGENT_HALF_M)), b = path.pointAt(Math.min(path.length, hit.s + TANGENT_HALF_M)), dx = b.x - a.x, dy = b.y - a.y, h = Math.hypot(dx, dy);
+  return h * METERS_PER_WORLD_UNIT >= 15 ? { ux: dx / h, uy: dy / h } : path.tangentAt(hit.s);
 }
+const TANGENT_HALF_M = 40;
 
 /** Eje medio (las direcciones opuestas cuentan igual: una troncal tiene dos sentidos). */
 function meanAxis(axes: Axis[]): Axis {
@@ -60,7 +71,7 @@ function meanAxis(axes: Axis[]): Axis {
  *  los recorridos dan la vuelta junto a la estación y su sentido salía casi atravesado a la avenida: la base cruzaba las calzadas. */
 export const STOPS_AXIS_MIN_M = 40, STOPS_AXIS_MAX_SPREAD_M = 12, STOPS_AXIS_MAX_DEG = 20;
 export function stopsAxis(ws: readonly { x: number; y: number }[], fromShapes: Axis): Axis {
-  if (ws.length < 2) return fromShapes;
+  if (ws.length < 3) return fromShapes;      // dos paradas siempre «forman fila»: una a cada lado de la vía daba la diagonal (Parque)
   const mx = ws.reduce((a, w) => a + w.x, 0) / ws.length, my = ws.reduce((a, w) => a + w.y, 0) / ws.length;
   let sxx = 0, syy = 0, sxy = 0;
   for (const w of ws) { const dx = w.x - mx, dy = w.y - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
@@ -231,12 +242,14 @@ export function buildStationGeometry(state: TransitState, stations: readonly Sta
     // Estaciones grandes con plaza (Tv. 86, Mandalay…): los carriles de la troncal pasan por fuera, separados ≥ `PLAZA_MIN_LANES_M`, y
     // todos los vagones quedan entre ellos. Ahí cada vagón se pega a su carril (las paradas del archivo caen a veces en medio) y el
     // espacio entre los dos carriles es la plaza peatonal. Solo si se sabe por dónde pasan los buses.
-    let plaza = false;
+    // Con más de `SPLIT_LANES_M` entre carriles (Terminal, Calle 187) no hay plaza: son dos andenes, uno en cada costado, y en medio pasa el
+    // separador verde. Cada costado lleva su propia base.
+    let plaza = false, split = false;
     if (wagons.length >= 2 && shapeVs.length >= 2) {
       const lo = Math.min(...shapeVs), hi = Math.max(...shapeVs);
       const twoSides = shapeVs.every((v) => v - lo < 4 || hi - v < 4);
-      if (hi - lo >= PLAZA_MIN_LANES_M && twoSides && wagons.every((w) => w.v > lo - 4 && w.v < hi + 4)) {
-        plaza = true;
+      if (hi - lo >= PLAZA_MIN_LANES_M && twoSides && items.every((it) => { const v = uv(it.w).v; return v > lo - SIDE_SLACK_M && v < hi + SIDE_SLACK_M; })) {
+        plaza = true; split = hi - lo >= SPLIT_LANES_M;
         // un vagón por letra Y por lado: las paradas que dan a cada carril forman su propio vagón junto a él (en Héroes cada letra tiene
         // puertas hacia los dos carriles: antes se juntaban en uno solo y faltaban vagones)
         const groups = new Map<string, { n: number; side: number; us: number[]; ids: string[] }>();
@@ -247,9 +260,11 @@ export function buildStationGeometry(state: TransitState, stations: readonly Sta
         }
         wagons.length = 0;
         for (const g2 of groups.values()) wagons.push({ n: g2.n, u: g2.us.reduce((a, x) => a + x, 0) / g2.us.length, v: g2.side === 0 ? lo + CAPSULE_WIDTH / 2 + 0.6 : hi - CAPSULE_WIDTH / 2 - 0.6, ids: g2.ids, count: g2.ids.length });
-        const us = wagons.map((w) => w.u), pu0 = Math.min(...us) - CAPSULE_LENGTH / 2, pu1 = Math.max(...us) + CAPSULE_LENGTH / 2;
-        const ring = rounded((pu0 + pu1) / 2, (lo + hi) / 2, (pu1 - pu0) / 2, (hi - lo) / 2 - 1.5, 2, axis);
-        out.plazas.features.push({ type: "Feature", properties: { title: st.title, all, l: line }, geometry: { type: "Polygon", coordinates: [ring] } });
+        if (!split) {
+          const us = wagons.map((w) => w.u), pu0 = Math.min(...us) - CAPSULE_LENGTH / 2, pu1 = Math.max(...us) + CAPSULE_LENGTH / 2;
+          const ring = rounded((pu0 + pu1) / 2, (lo + hi) / 2, (pu1 - pu0) / 2, (hi - lo) / 2 - 1.5, 2, axis);
+          out.plazas.features.push({ type: "Feature", properties: { title: st.title, all, l: line }, geometry: { type: "Polygon", coordinates: [ring] } });
+        }
       }
     }
     // Las estaciones son rectas: lo que cambia entre paradas es de qué lado del vagón abre la puerta (el archivo pone cada parada donde
@@ -322,6 +337,17 @@ export function buildStationGeometry(state: TransitState, stations: readonly Sta
         out.doors.features.push({ type: "Feature", properties: { ids: w.ids.join(","), l: line }, geometry: { type: "LineString", coordinates: [point(w.u + du, w.v - dv, nx, ny, axis), point(w.u + du, w.v + dv, nx, ny, axis)] } });
       }
     }
+    if (split) {
+      // un andén por costado: base y pasillo propios; el nombre, uno solo, en medio
+      for (const side of [wagons.filter((w) => w.v < (v0 + v1) / 2), wagons.filter((w) => w.v >= (v0 + v1) / 2)]) {
+        if (!side.length) continue;
+        const a = Math.min(...side.map((w) => w.u)), b = Math.max(...side.map((w) => w.u)), v = side[0]!.v;
+        if (side.length > 1) out.links.features.push({ type: "Feature", properties: { all, l: line }, geometry: { type: "Polygon", coordinates: [rounded((a + b) / 2, v, (b - a) / 2, LINK_WIDTH / 2, LINK_WIDTH / 2, axis)] } });
+        out.bases.features.push({ type: "Feature", properties: { title: st.title, all, l: line }, geometry: { type: "Polygon", coordinates: [rounded((a + b) / 2, v, (b - a) / 2 + CAPSULE_LENGTH / 2 + BASE_MARGIN_ALONG, CAPSULE_WIDTH / 2 + BASE_MARGIN_ACROSS, BASE_RADIUS, axis)] } });
+      }
+      out.chips.features.push({ type: "Feature", properties: { title: st.title, all, l: line, terminal: TERMINAL.test(st.title) }, geometry: { type: "Point", coordinates: point((u0 + u1) / 2, (v0 + v1) / 2, nx, ny, axis) } });
+      continue;
+    }
     if (wagons.length > 1 && !plaza) {
       // pasillo continuo de un vagón al otro, por el centro de la estación
       const vMid = (v0 + v1) / 2;
@@ -332,7 +358,7 @@ export function buildStationGeometry(state: TransitState, stations: readonly Sta
     out.bases.features.push({ type: "Feature", properties: { title: st.title, all, l: line }, geometry: { type: "Polygon", coordinates: [rounded(cu, cv, hl, hw, BASE_RADIUS, axis)] } });
     // etiqueta con el nombre: sobre la estación (hacia arriba en la pantalla)
     const up = ny <= 0 ? 1 : -1;
-    out.chips.features.push({ type: "Feature", properties: { title: st.title, all, l: line }, geometry: { type: "Point", coordinates: point(cu, cv + up * (hw + 2), nx, ny, axis) } });
+    out.chips.features.push({ type: "Feature", properties: { title: st.title, all, l: line, terminal: TERMINAL.test(st.title) }, geometry: { type: "Point", coordinates: point(cu, cv + up * (hw + 2), nx, ny, axis) } });
   }
   return out;
 }
