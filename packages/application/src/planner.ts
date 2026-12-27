@@ -313,6 +313,23 @@ function neighborsOf(ix: Index, s: number): { s: number; sec: number }[] {
   return n;
 }
 
+/** Las paradas a las que se puede pasar desde `stopId` sin salir a otro lado, con lo que se tarda (s): ella misma (0) y, en una estación de
+ *  TransMilenio, los demás vagones (sin pagar otro pasaje); en la calle, los paraderos de al lado. Lo que tarda es lo mismo que usa «Cómo llegar». */
+export function placesBeside(state: TransitState, stopId: string): Map<string, { seconds: number; cross?: Crossing }> {
+  const out = new Map<string, { seconds: number; cross?: Crossing }>([[stopId, { seconds: 0 }]]);
+  const ix = buildIndex(state), s = ix.stopIdx.get(stopId);
+  if (s == null) return out;
+  const tk = ix.trunkKey[s]!;
+  for (const n of neighborsOf(ix, s)) {
+    if (ix.trunkKey[n.s]! !== tk || (!tk && n.sec > BESIDE_S)) continue;
+    const cross = crossingOf(ix, s, n.s);
+    out.set(ix.stopIds[n.s]!, { seconds: n.sec, ...(cross ? { cross } : {}) });
+  }
+  return out;
+}
+/** Paraderos de la calle: «al lado» es hasta unos 100 m. */
+const BESIDE_S = 120;
+
 /* ---------- datos en vivo: cuántos buses hay y qué rutas funcionan ---------- */
 
 interface Live {

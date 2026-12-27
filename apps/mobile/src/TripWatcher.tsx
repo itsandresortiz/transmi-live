@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
-import { advanceGuide, busForLeg, guideNow, hav, legTimes, liveShift, pendingAlerts } from "@transmi/application";
+import { advanceGuide, busForLeg, guideNow, hav, legTimes, liveShift, otherBuses, pendingAlerts, savesText, worthAlert } from "@transmi/application";
 import { transit } from "./composition-root";
 import { nowMs } from "./clock";
 import { cancelTrip, scheduleTrip } from "./notify";
-import { autoBoard, declinedLeg, placeText, ridingTripLeg, useTrip } from "./trip";
+import { autoBoard, declinedLeg, placeText, ridingTripLeg, useOtherBuses, useTrip } from "./trip";
 import { useRide } from "./ride";
 import { watchTransfer } from "./learnTransfer";
 import { rideAlightAt } from "./virtualRide";
@@ -32,6 +32,8 @@ export function TripWatcher() {
     if (!it) { void cancelTrip(); void endTripActivity(); return; }
     let here: { lat: number; lon: number } | null = null, hereAt = 0, gone = false, lastKey = "", actKey = "", lateFor = -1;
     let late: { id: string; at: number; title: string; body: string } | null = null;
+    // «También te sirve»: se mira cada 15 s; con sonido, una vez por tramo y solo si el mismo bus sale mejor dos veces seguidas (una hora que brinca no avisa)
+    let other: { id: string; at: number; title: string; body: string } | null = null, otherAt = 0, otherKey = "", otherSeen = "", toldFor = -1;
     // tramos que hiciste con «Voy en este bus»: ese viaje ya avisó «Prepárate» y «Bájate aquí»; al terminar no se repiten con la hora del plan
     const rode = new Set<number>();
     let sub: Location.LocationSubscription | undefined;
@@ -96,15 +98,28 @@ export function TripWatcher() {
       if (moved || shift !== st.shift || busId !== st.busId) st.update(g, shift, newLeg ? null : moved ? busId ?? st.busId : busId);
       // la guía ya te da por subido: de una vez «Vas en el bus» (seguir el bus y avisar la bajada), sin preguntar
       if (g.phase === "ride" && autoBoard(fresh)) { st = useTrip.getState(); lastKey = ""; }
+      if (Date.now() - otherAt >= 14_000 || `${g.leg}${g.phase}` !== otherKey) {
+        otherAt = Date.now(); otherKey = `${g.leg}${g.phase}`;
+        const cur = useTrip.getState(), found = otherBuses(transit, it, g, nowMs(), cur.shift, cur.busId);
+        useOtherBuses.setState({ found });
+        const top = found?.options[0], good = top && worthAlert(top, now) ? `${found!.leg}|${top.busId}` : "";
+        if (good && good === otherSeen && toldFor !== found!.leg) {
+          toldFor = found!.leg;
+          other = { id: `other-${found!.leg}`, at: Date.now() / 1000 + 4, title: `También te sirve el ${top!.route.shortName}`, body: `Llega en ${Math.max(1, Math.round((top!.boardAt - now) / 60))} min a ${placeText(top!.board)} y ${savesText(top!.saves)}. Abre el viaje para cambiarte.` };
+          lastKey = "";
+        }
+        otherSeen = good;
+      }
       const key = `${g.leg}${g.phase}${Math.round(shift / 20)}${riding ? "r" : ""}`;
       if (key !== lastKey) {
         lastKey = key;
         if (late && late.at < Date.now() / 1000) late = null;
+        if (other && other.at < Date.now() / 1000) other = null;
         // yendo en el bus con «Voy en este bus», ese viaje ya avisa «Prepárate» y «Bájate aquí» con la hora del bus: no se repiten
         if (riding) rode.add(g.leg);
         if (declinedLeg(g.leg)) rode.delete(g.leg);      // dijiste que no ibas en ese bus: vuelven los avisos del viaje
         const list = pendingAlerts(it, g, placeText, shift).filter((a) => !((riding || rode.has(a.leg)) && a.leg === g.leg && (a.kind === "ready" || a.kind === "off")));
-        void scheduleTrip(late ? [...list, late] : list);
+        void scheduleTrip([...list, ...(late ? [late] : []), ...(other ? [other] : [])]);
       }
       // el mismo paso, en la pantalla de bloqueo y la isla dinámica (si el teléfono lo permite y la app trae el widget).
       // Va con su propia marca: si no se pudo mostrar (p. ej. el permiso de avisos aún estaba en pantalla), se reintenta en la siguiente vuelta.
@@ -122,7 +137,7 @@ export function TripWatcher() {
     };
     tick();
     const timer = setInterval(() => { if (AppState.currentState === "active") tick(); }, EVERY_MS);
-    return () => { gone = true; clearInterval(timer); sub?.remove(); watchTransfer(null, 0, "", 0, ""); };
+    return () => { gone = true; clearInterval(timer); sub?.remove(); useOtherBuses.setState({ found: null }); watchTransfer(null, 0, "", 0, ""); };
   }, [it, hydrated]);
 
   return null;

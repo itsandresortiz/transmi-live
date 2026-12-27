@@ -1,12 +1,13 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { type GuideState, type Itinerary, type PlanPlace, type RideLeg, type StopRef, busForLeg, hav, legShape, startGuide } from "@transmi/application";
+import { type GuideState, type Itinerary, type PlanPlace, type OtherBus, type OtherBuses, type RideLeg, type StopRef, busForLeg, hav, legShape, startGuide, takeOther } from "@transmi/application";
 import type { GeoPoint } from "@transmi/domain";
 import { useRide } from "./ride";
 import { virtualRideId } from "./virtualRide";
 import { nowMs } from "./clock";
 import { transit } from "./composition-root";
+import { forgetTripFrom } from "./notify";
 
 /** El viaje de «Cómo llegar» que la persona está siguiendo paso a paso. Vive fuera de las pantallas (los avisos siguen aunque las cierres)
  *  y se guarda en el teléfono para recuperarlo si la app se cierra a mitad de camino. */
@@ -130,3 +131,18 @@ export function notOnThisBus(): void {
 
 /** ¿Ya vas en el bus de este tramo con «Voy en este bus»? */
 export const ridingTripLeg = (): boolean => { const cur = currentRideLeg(), r = useRide.getState(); return !!cur && !!r.busId && r.alightId === cur.leg.alight.id; };
+
+/** «También te sirve»: otros buses que vienen a tu estación y te dejan donde mismo. Los calcula el vigilante del viaje cada 15 s (una sola
+ *  cuenta para la pantalla y el aviso) y no se guardan: son de este momento. */
+export const useOtherBuses = create<{ found: OtherBuses | null }>()(() => ({ found: null }));
+
+/** Cambia el bus del tramo por este: el viaje, los avisos y la parada de bajada siguen con él. */
+export function takeOtherBus(leg: number, o: OtherBus): void {
+  const st = useTrip.getState();
+  if (st.it?.legs[leg]?.kind !== "ride" || leg < st.guide.leg) return;
+  const waiting = st.guide.leg === leg, r = takeOther(transit, st.it, st.guide, leg, o, nowMs() / 1000, st.shift);
+  forgetTripFrom(leg);
+  useOtherBuses.setState({ found: null });
+  // si aún vas en el bus anterior, ese se sigue siguiendo igual
+  useTrip.setState({ it: light(r.it), guide: r.guide, shift: 0, busId: waiting ? o.busId : st.busId, declined: waiting ? -1 : st.declined });
+}

@@ -27,6 +27,7 @@ export * from "./trees";
 export * from "./buildings";
 export * from "./places";
 export * from "./trip-guide";
+export * from "./other-buses";
 export * from "./trunk-data";
 export * from "./widget-feed";
 export * from "./ride-match";

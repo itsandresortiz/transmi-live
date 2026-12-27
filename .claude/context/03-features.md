@@ -76,6 +76,7 @@ Una sola página con mapa a pantalla completa y una hoja deslizable (`ui/Sheet.t
 - **Llegadas**: espera de semáforos confirmados por los buses (`signal-eta.ts`); los buses del mapa avanzan con el ritmo aprendido de cada tramo (`motion.ts`).
 
 ## Añadido 2026-12-21
+- **«También te sirve»** (2026-12-26, app, 1.1.4): en «Seguir este viaje», desde 5 min antes de bajarte en un trasbordo y mientras esperas, hasta dos buses en vivo que dejan en la misma parada; «Tomar» cambia el viaje (`OtherBusesCard`, `other-buses.ts`).
 - **Brújula del trasbordo** (2026-12-21, app): en «Seguir este viaje», durante un trasbordo, flecha que apunta al vagón o paradero del siguiente bus con la brújula del teléfono (`WagonCompass`); se esconde si el GPS no es preciso.
 - «Cómo llegar»: «Ya estás aquí» si el destino queda a menos de 80 m o es la misma estación; los campos muestran lo que tenían al tocarlos (seleccionado) y una X para borrar.
 - **Recientes** (2026-12-21, web y app): «Cómo llegar» muestra los lugares buscados hace poco al tocar un campo vacío (y en la app también bajo «Elige un destino»); Buscar muestra las rutas, paradas y lugares abiertos hace poco. «Borrar» los quita. Solo en el aparato (`recents.ts`).

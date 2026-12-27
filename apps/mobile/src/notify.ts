@@ -152,6 +152,10 @@ async function scheduleTripNow(alerts: readonly { id: string; at: number; title:
     }
   } catch { /* sin permiso: la pantalla del viaje sigue guiando */ }
 }
+/** Cambiaste de bus en el tramo `leg`: los avisos de ese tramo y los siguientes son otros, aunque el del bus anterior ya haya sonado. */
+export function forgetTripFrom(leg: number): void {
+  for (const k of [...programmed.keys()]) { const m = /^trip-g(\d+)-/.exec(k); if (m && Number(m[1]) >= leg) programmed.delete(k); }
+}
 export const cancelTrip = (): Promise<void> => scheduleTrip([]);
 
 /* ---------- «Avísame cuando venga»: un bus que esperas en una parada ---------- */

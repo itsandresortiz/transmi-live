@@ -23,6 +23,7 @@ import { SYSTEM_COLOR, radius, space, type, useColors } from "@/ui/theme";
 import { Eta } from "@/ui/Eta";
 import { TripRide } from "@/ui/TripRide";
 import { NextBus } from "@/ui/NextBus";
+import { OtherBusesCard } from "@/ui/OtherBuses";
 import { WagonCompass } from "@/ui/WagonCompass";
 
 /** El viaje que estás siguiendo, paso a paso: qué hacer ahora, qué sigue y a qué hora llegas. Los avisos salen aunque cierres esta ventana. */
@@ -247,6 +248,9 @@ export default function Trip() {
             ) : null}
           </Card>
         )}
+
+        {/* otros buses que vienen a esta estación y te dejan donde mismo */}
+        <OtherBusesCard now={now} />
 
         {/* QUÉ SIGUE: una línea de tiempo con cada paso; los pasos hechos se recogen en una sola fila */}
         <Text style={[type.eyebrow, { color: c.muted, marginTop: space[2] }]}>TODO EL VIAJE</Text>

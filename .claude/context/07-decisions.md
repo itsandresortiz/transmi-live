@@ -296,3 +296,8 @@ Contexto: el dueño pidió hacer todas las mejoras. Tras ~3 semanas, `learnStopF
 - Descartado: Postgres (500 MB del plan gratis se llenarían en días; no hace falta consultarlo en vivo); almacenamiento de Supabase (1 GB gratis y sus descargas cuentan en los 5 GB del mes); ramas de git (obligan a volver a subir todo y son públicas).
 - Costo/riesgo: GitHub no garantiza este uso; los archivos son `.gz` comunes y se pueden mudar a otro almacén cuando haga falta. Guardar una copia aparte de vez en cuando.
 - `hop-stats` sigue igual: cuando el historial tenga unas semanas, sus tiempos se pueden sacar de ahí y apagar ese proceso (fase 5).
+
+## 2026-12-26 · «También te sirve»: solo buses en vivo a la misma parada de bajada
+- **Contexto**: un usuario pidió que en el trasbordo se mencionen otros buses que también le sirven, con tiempos.
+- **Decisión**: comparar por la hora en que te deja, no por cuál pasa primero; solo buses reportando, máximo dos; en tu vagón hasta 3 min más tarde (sirve si el tuyo pasa lleno), en otro vagón solo si ganas 1 min o más y con 30 s de margen para alcanzarlo. Sonido solo si ganas 3 min o más, una vez por tramo y si el mismo bus sale mejor en dos cálculos seguidos.
+- **Descartado**: recalcular todo el viaje con otra bajada (más lento y confuso de pie en la estación; se deja para después) y ofrecer rutas por horario programado (no se sabe cuál conviene).

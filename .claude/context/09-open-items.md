@@ -158,6 +158,8 @@ Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mo
 
 - **Auditoría 1.1.3** (2026-12-26, sin ver en teléfono): Android con la ubicación apagada (la ventana del sistema debe salir una vez, no cada minuto); Inicio en una estación con la misma ruta en los dos sentidos; tocar una parada o «ubicarme» con el 3D encendido (debe llegar; al ubicarte el mapa queda plano porque se aleja a 15,8); repetir los fuegos a la mitad. Falta: comprobar el 27-dic que `service-ends.json.gz` traiga `20270101`; el **31-dic** no tiene horario especial en el GTFS: si TransMilenio cierra antes, poner un aviso. Menor: 15 casos ruta/día cuya primera o última salida difiere >20 min entre `departures` y `service-ends` (KL304 los domingos); mientras cargan los festivos, un instante con horario de día normal; Portal Usme → Unicentro solo con «TransMilenio» no da opciones (sin investigar).
 
+- **«También te sirve»** (2026-12-26, visto en navegador, sin ver en teléfono; 1.1.4, rama `claude/tambien-te-sirve`): en un viaje con trasbordo, ver la tarjeta desde 5 min antes de bajarse; tocar «Tomar» (mismo vagón y otro vagón) y que la bajada, la hora y los avisos sean los del bus nuevo; que el aviso con sonido salga como mucho una vez por tramo. Falta: la web, y proponer caminos con otra parada de bajada. Al unir la rama con `claude/guia-con-bloqueo` habrá choques en `TripWatcher.tsx`.
+
 ## Bugs conocidos / limitaciones
 - ✅ (2026-11-27, sin ver en teléfono) Rutas con un código por sentido: una sola ficha con selector de sentido en app y web; favoritos por familia.
 - ✅ (2026-11-24, sin probar) Sin conexión: la app guarda el mapa base de Bogotá (zoom 9–14). ✅ (2026-11-27) La web guarda lo visto y Bogotá a zoom 9–12 (probado en Chrome; falta Safari de iPhone).
