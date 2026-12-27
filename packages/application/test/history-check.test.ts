@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkDay, dayWindow, encodeTrip, findHoles, mergeShapes, summarizeDay, type RecordedPart, type StopPass, type TripLine } from "@transmi/application";
+import { checkDay, dayWindow, encodeTrip, findHoles, hasFresh, mergeShapes, summarizeDay, type RecordedPart, type StopPass, type TripLine } from "@transmi/application";
 
 const DAY = "2027-01-15", W = dayWindow(DAY), IDS = ["A", "B", "C", "D"], hourOf = (t: number) => new Date((t - 5 * 3600) * 1000).getUTCHours();
 const trip = (b: string, t: number, stops = [0, 1, 2, 3], delay: number | null = 10): TripLine => encodeTrip({ bus: b, key: "R|0|0", trip: "v", passes: stops.map((i): StopPass => ({ i, in: i ? t + i * 100 : null, out: i === 3 ? null : t + i * 100 + 20, gap: 30, still: 0, delay })) })!;
@@ -24,6 +24,16 @@ describe("control de calidad del historial", () => {
   });
   it("nota horas imposibles y paradas que no existen", () => {
     expect(check([{ b: "1", k: "R|0|0", v: "v", t: T, p: [0, 0, -50, 30, 0, null, 7, 100, 10, 30, 0, null] }]).inconsistent).toBe(2);
+    // al revés: llega a la segunda parada antes que a la primera
+    expect(check([{ b: "1", k: "R|0|0", v: "v", t: T, p: [0, 0, 20, 30, 0, null, 1, -60, 80, 30, 0, null] }]).inconsistent).toBe(1);
+  });
+  it("con paradas muy juntas, entrar a la siguiente antes de salir de la anterior no es un error", () => {
+    expect(check([{ b: "1", k: "R|0|0", v: "v", t: T, p: [0, null, 0, 30, 0, null, 1, -3, 62, 30, 0, null] }])).toMatchObject({ verdict: "bueno", inconsistent: 0 });
+  });
+  it("un lote nuevo pero sin buses recientes no cuenta como dato", () => {
+    expect(hasFresh([], T)).toBe(false);
+    expect(hasFresh([{ reportedAt: T - 900 }], T)).toBe(false);
+    expect(hasFresh([{ reportedAt: T - 900 }, { reportedAt: T - 40 }], T)).toBe(true);
   });
   it("nota los huecos: los nuestros y los de la fuente; el relevo que siguió los mismos buses no cuenta", () => {
     const parts = [part(W.start, T), part(T + 70, T + 5000, 0, { resumed: 900 }), part(T + 5070, T + 9000), part(T + 9000, W.end, 0, { silences: [[T + 9500, T + 9700], [T + 10000, T + 11000]] })];

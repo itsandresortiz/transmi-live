@@ -3,7 +3,7 @@ name: Vigilancia de datos
 # Si algo falla abre (o actualiza) un issue con la etiqueta «salud-datos»; cuando todo vuelve a la normalidad, lo cierra solo.
 on:
   schedule:
-    - cron: "11,41 * * * *"
+    - cron: "11,41 * * * *"   # respaldo: GitHub lo retrasa horas; «Datos en vivo» la lanza cada ~30 min
   workflow_dispatch:
 permissions:
   contents: write   # solo para poder VER el borrador donde se guarda la historia (GitHub no lo muestra con permiso de lectura)

@@ -8,7 +8,7 @@ El único dato oficial es el retraso, tal como lo informaba TransMilenio en ese 
 
 ## Cómo saber si un día quedó bien
 - **Cuadro de control:** GitHub → Releases → borrador `historia-AAAA-MM`. Una fila por día: ✅ bueno, o ⚠️ con el motivo.
-- **Si algo falla llega un aviso:** el proceso «Vigilancia de datos» revisa cada 30 min y abre un issue `salud-datos`.
+- **Si algo falla llega un aviso:** el proceso «Vigilancia de datos» revisa cada ~30 min y abre un issue `salud-datos`.
 
 | Estado | Significa |
 | --- | --- |
@@ -16,6 +16,16 @@ El único dato oficial es el retraso, tal como lo informaba TransMilenio en ese 
 | con huecos | Faltan entre 10 y 60 min |
 | incompleto | Falta más de una hora |
 | revisar | Algo no cuadra: pasos perdidos, repetidos (más de 1 por mil), horas imposibles o un resumen distinto de sus pasos. Los parciales se conservan |
+
+## Lo que hay que saber antes de usar los datos (medido el 2026-12-26, sábado)
+- **A medianoche TransMilenio deja de enviar buses de golpe**, aunque queden viajes en la calle (ese día, ~410 cortados a mitad de camino y ~220
+  programados después de las 12 que no se ven). El archivo sigue llegando, pero vacío. De 12 a 3 a. m. no hay historia, y no es que no haya servicio.
+- **Casi ningún recorrido trae todas sus paradas:** el bus cambia de viaje antes de llegar a la última y a menudo empieza ya pasada la primera.
+  Lo típico es ver el 88 % de las paradas.
+- **Pasos falsos por un mal punto del GPS (~0,07 %):** si un punto cae adelante de donde va el bus, se le anotan paradas a las que aún no llegó;
+  después vuelve a pasar por ellas. Se reconocen porque el mismo viaje (`b`, `k`, `v`) repite parada en menos de 20 min: **vale la segunda vez**.
+  `duplicates` de `calidad` cuenta solo los repetidos en menos de 5 min.
+- **El retraso oficial es el de la salida:** no dice cómo va el bus en el camino.
 
 ## Dónde está
 Archivos adjuntos a un borrador de versión por mes. Un borrador solo lo ve quien puede escribir en el repositorio: **no publicarlo ni borrarlo**.

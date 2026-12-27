@@ -9,6 +9,8 @@ export interface RecordedPart { from: number; to: number; passes: number; batche
 export interface Hole { from: number; to: number; /** Nosotros no grabamos, o la fuente no mandó datos nuevos. */ why: "grabacion" | "fuente" }
 /** El relevo entre turnos no pierde nada si el siguiente continúa los mismos buses antes de este tiempo. */
 export const BRIDGE_S = 280;
+/** ¿Trae el lote algún bus que haya reportado en los últimos 5 min? Un archivo nuevo pero vacío (o con lo mismo de hace rato) es silencio de la fuente. */
+export const hasFresh = (fleet: readonly { reportedAt: number }[], now: number) => fleet.some((v) => now - v.reportedAt <= 300);
 const BOGOTA = 5 * 3600, HOUR = 3600;
 /** El día de servicio va de 3 a. m. a 3 a. m.; las horas en que de verdad hay buses, de 4 a. m. a 11 p. m. */
 export function dayWindow(day: string) {
@@ -50,6 +52,10 @@ export interface DayCheck {
 const pick = (a: number[], p: number) => (a.length ? a.sort((x, y) => x - y)[Math.round(p * (a.length - 1))]! : 0);
 const share = (n: number, of: number) => (of ? Math.round((1000 * n) / of) / 10 : 0);
 
+/** ¿Este paso es anterior al de la parada previa? Se compara llegada con llegada o salida con salida: con paradas a menos de 60 m el bus entra a
+ *  la zona de la siguiente antes de salir de la anterior, y eso no es un error. */
+const before = (p: StopPass, prev: StopPass) => (p.in != null && prev.in != null ? p.in < prev.in - 1 : p.out != null && prev.out != null ? p.out < prev.out - 1 : false);
+
 export interface CheckInput {
   day: string; trips: readonly TripLine[]; stopsOf: Readonly<Record<string, readonly string[]>>; parts: readonly RecordedPart[];
   /** Repetidos quitados al unir los pedazos. */ removed: number;
@@ -70,7 +76,7 @@ export function checkDay(x: CheckInput): DayCheck {
       passes++;
       // horas imposibles: sale antes de llegar, llega antes de salir de la anterior, parada que no existe o fuera del día
       if (t == null || !ids?.[p.i] || (p.in != null && p.out != null && p.out < p.in) || p.gap < 0 || p.still < 0
-        || (prev && (p.i <= prev.i || t < (prev.in ?? prev.out!) - 1)) || t < w.start - 900 || t > w.end + 900) inconsistent++;
+        || (prev && (p.i <= prev.i || before(p, prev))) || t < w.start - 900 || t > w.end + 900) inconsistent++;
       prev = p;
       if (t == null) continue;
       if (ids?.[p.i]) stops.add(ids[p.i]!);

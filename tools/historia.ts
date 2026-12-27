@@ -24,7 +24,7 @@ import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BRIDGE_S, PASSES_ALGO, PassRecorder, RawLog, DelayLog, TransitState, checkDay, checkDelays, diffLearned, encodeTrip, joinDelays, joinTrips, mergeShapes, plannedTime, readParams, type SegmentSchedule, summarizeDay, type DelayLine, type HourSummary, type RecordedPart, type PassCounters, type TripLine } from "@transmi/application";
+import { BRIDGE_S, PASSES_ALGO, PassRecorder, RawLog, DelayLog, TransitState, checkDay, checkDelays, diffLearned, encodeTrip, hasFresh, joinDelays, joinTrips, mergeShapes, plannedTime, readParams, type SegmentSchedule, summarizeDay, type DelayLine, type HourSummary, type RecordedPart, type PassCounters, type TripLine } from "@transmi/application";
 import type { TripUpdate } from "@transmi/domain";
 import { buildNetwork, decodeAlerts, decodePositions, decodeTripUpdates, expandNetwork, feedTime } from "@transmi/infrastructure";
 import { MonthStore, sha256, type Asset } from "./historia-store";
@@ -140,8 +140,6 @@ async function record(seconds: number): Promise<void> {
       if (sig === lastSig) q.same++;
       else {
         lastSig = sig; q.batches++;
-        if (t - lastNew > 180) silences.push([lastNew, t]);
-        lastNew = t;
         // retrasos en cada lote; avisos, una vez por minuto
         const withAlerts = t - extraAt >= 60;
         {
@@ -157,7 +155,10 @@ async function record(seconds: number): Promise<void> {
             }
           } catch (e) { q.delayFailed++; console.log("retrasos o avisos:", (e as Error).message); }
         }
-        const fleet = decodePositions(b, true), ages = fleet.map((v) => t - v.reportedAt).sort((x, y) => x - y);
+        const fleet = decodePositions(b, true);
+        // un lote sin ningún reporte reciente no cuenta como dato: TransMilenio sigue publicando el archivo aunque venga vacío (así pasa cada medianoche)
+        if (hasFresh(fleet, t)) { if (t - lastNew > 180) silences.push([lastNew, t]); lastNew = t; }
+        const ages = fleet.map((v) => t - v.reportedAt).sort((x, y) => x - y);
         if (ages.length) q.age += Math.max(0, ages[ages.length >> 1]!);
         arrived.push([feedTime(b) ?? 0, t]);
         for (const v of fleet) if (v.label) labels.set(v.id, v.label);
