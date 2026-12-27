@@ -12,6 +12,16 @@ export const BUS_SPRITES: Record<string, number> = {
   "top-amarillo-s": require("../../assets/sprites-top/top-amarillo-s.png"),      // zonales pintados de amarillo (rutas C)
   "top-otro-s": require("../../assets/sprites-top/top-otro-s.png"),
   semaforo: require("../../assets/semaforo.png"),
+  // la luz de los semáforos medidos (npx tsx tools/signal-sprites.ts): el foco encendido y su reflejo en la calzada
+  "foco-r": require("../../assets/semaforos/foco-r.png"),
+  "foco-y": require("../../assets/semaforos/foco-y.png"),
+  "foco-g": require("../../assets/semaforos/foco-g.png"),
+  "luz-r": require("../../assets/semaforos/luz-r.png"),
+  "luz-y": require("../../assets/semaforos/luz-y.png"),
+  "luz-g": require("../../assets/semaforos/luz-g.png"),
+  "calzada-r": require("../../assets/semaforos/calzada-r.png"),
+  "calzada-y": require("../../assets/semaforos/calzada-y.png"),
+  "calzada-g": require("../../assets/semaforos/calzada-g.png"),
   cabina: require("../../assets/cabina.png"),      // TransMiCable: cabina roja con negro (sale de cableCabinImage de la web)
 };
 

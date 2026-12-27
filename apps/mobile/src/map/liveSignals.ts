@@ -1,26 +1,27 @@
 import { useEffect, useState } from "react";
-import { liveSignalColors, measuredSignals } from "@transmi/application";
+import { type LitSignal, litSignals, litTick, measuredSignals } from "@transmi/application";
 import { nowMs } from "@/clock";
 
-/** Solo en modo de pruebas: los semáforos medidos a mano (guardados en el proyecto) con el color que deberían tener ahora, según su ciclo.
+/** Solo en modo de pruebas: los semáforos medidos a mano (guardados en el proyecto) con la luz que deberían tener ahora, según su ciclo.
  *  No se muestra a los usuarios (ver 07-decisions: alguien podría guiarse por la app para cruzar). */
 const URL = "https://raw.githubusercontent.com/itsandresortiz/transmi-live/main/tools/data/mediciones-semaforos.json";
-const COLORS = { g: "#16a34a", y: "#f5b301", r: "#dc2626" } as const;
-const EMPTY = JSON.stringify({ type: "FeatureCollection", features: [] });
+const NONE: LitSignal[] = [];
 let measured: ReturnType<typeof measuredSignals> | null = null;
 
-export function useLiveSignals(enabled: boolean): string {
-  const [json, setJson] = useState(EMPTY);
+export function useLiveSignals(enabled: boolean): readonly LitSignal[] {
+  const [lit, setLit] = useState<readonly LitSignal[]>(NONE);
   useEffect(() => {
-    if (!enabled) { setJson(EMPTY); return; }
-    let gone = false, last = "";
+    if (!enabled) { setLit(NONE); return; }
+    let gone = false, last = "", id: ReturnType<typeof setTimeout>;
     if (!measured) void fetch(`${URL}?t=${Math.floor(Date.now() / 60_000)}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) measured = measuredSignals(d); }).catch(() => undefined);
-    const id = setInterval(() => {
-      if (gone || !measured) return;
-      const fc = JSON.stringify({ type: "FeatureCollection", features: liveSignalColors(measured, nowMs()).map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { color: COLORS[p.c] } })) });
-      if (fc !== last) { last = fc; setJson(fc); }
-    }, 400);
-    return () => { gone = true; clearInterval(id); };
+    const step = () => {
+      if (gone) return;
+      const list = measured ? litSignals(measured, nowMs()) : NONE, key = JSON.stringify(list);
+      if (key !== last) { last = key; setLit(list); }
+      id = setTimeout(step, litTick(list));      // seguido mientras una luz se funde con otra; si no, 4 veces por segundo
+    };
+    step();
+    return () => { gone = true; clearTimeout(id); };
   }, [enabled]);
-  return json;
+  return lit;
 }

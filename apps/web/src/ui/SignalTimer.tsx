@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 import { nowMs } from "../clock";
-import { type SignalColor as Color, type SignalMark as Mark, SIGNAL_COLOR_NAMES as NAMES, lastSession, measuredSignals, opposite, signalModelAt, signalNow, summarize } from "@transmi/application";
+import { type LitSignal, litSignals, type SignalColor as Color, type SignalMark as Mark, SIGNAL_COLOR_NAMES as NAMES, lastSession, measuredSignals, opposite, signalModelAt, signalNow, summarize } from "@transmi/application";
 
 /**
  * Cronómetro de semáforos (solo en el modo de pruebas, `?pruebas`): el dueño mira un semáforo desde la calle o la ventana y toca
@@ -20,21 +20,23 @@ export const useSignalTimer = create<{ s: TimedSignal | null; open(s: TimedSigna
   s: null, open: (s) => set({ s }), close: () => set({ s: null }),
 }));
 
-/** Los semáforos medidos con su color de ahora (para pintarlos en el mapa). */
-export function liveSignals(t: number): { lon: number; lat: number; color: string }[] {
-  const out: { lon: number; lat: number; color: string }[] = [];
+/** Los semáforos medidos con su luz de ahora (para pintarlos en el mapa). */
+export function liveSignals(t: number): LitSignal[] {
   // las de este navegador y, para los semáforos que no se midieron aquí, las guardadas en el proyecto
   const local = loadAll(), ids = new Set([...Object.keys(shared), ...Object.keys(local)]);
-  for (const id of ids) {
+  return litSignals([...ids].map((id) => {
     // el que sigue a otro usa solo las marcas de ese otro (las propias son pocas, de otra hora o del color contrario); los demás, las
     // guardadas en el proyecto más las de este navegador, juntas (así el semáforo y los que lo siguen nunca se desfasan entre sí)
-    const src = follows.get(id) ?? id, marks = mergeMarks(shared[src] ?? [], local[src] ?? []);
-    const m = signalModelAt(marks, t);      // el plan de esta hora del día
-    if (!m) continue;
-    const [lat, lon] = id.split(",").map(Number);
-    out.push({ lon: lon!, lat: lat!, color: COLORS[inverse.has(id) ? opposite(m, t) : signalNow(m, t).c] });
-  }
-  return out;
+    const src = follows.get(id) ?? id, [lat, lon] = id.split(",").map(Number);
+    return { lat: lat!, lon: lon!, marks: sameMarks(src, mergeMarks(shared[src] ?? [], local[src] ?? [])), inverse: inverse.has(id) };
+  }), t);
+}
+const marksCache = new Map<string, Mark[]>();
+/** La misma lista de antes si no cambió: así `litSignals` no vuelve a armar los planes en cada paso. */
+function sameMarks(id: string, marks: Mark[]): Mark[] {
+  const old = marksCache.get(id);
+  if (old && old.length === marks.length && old.every((m, i) => m.t === marks[i]!.t && m.c === marks[i]!.c)) return old;
+  marksCache.set(id, marks); return marks;
 }
 /** Junta dos listas de marcas sin repetir, en orden. */
 function mergeMarks(a: readonly Mark[], b: readonly Mark[]): Mark[] {

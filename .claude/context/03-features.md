@@ -53,7 +53,7 @@ Una sola página con mapa a pantalla completa y una hoja deslizable (`ui/Sheet.t
 - **Accesibilidad** (`src/accessibility.ts`): reducir movimiento/transparencia, más contraste, texto grande, mapa oculto a VoiceOver.
 - **Estado honesto de los datos** (`src/ui/FeedStatus.tsx`): usa `liveLevel()`: «En vivo» si hay ≥50 buses con dato reciente; «En vivo · N buses a esta hora» si son pocos pero recientes; «Datos con retraso» si el último dato >5 min; «Sin datos en vivo» solo si no llega nada reciente.
 - **Widget «Parada favorita»** (`targets/widget/Widget.swift`, `src/widgetSync.tsx`): pequeño/mediano y pantalla de bloqueo; muestra los próximos buses de la primera favorita con cuenta regresiva en vivo (`Text(date, style: .timer)`); un `entry` por cada llegada; abre `transmilive:///stop/ID`. Solo con `WIDGET=1`.
-- **Capas del mapa** (`src/map/layers.ts`): semáforos (datos de `https://transmilive.com/semaforos.json`) y estaciones dibujadas (base, pasillo, vagones con puertas/número, nombre; tocar un vagón abre su parada). El tráfico en vivo aún **no** está en la app.
+- **Capas del mapa** (`src/map/layers.ts`): semáforos (datos de `https://transmilive.com/semaforos.json`) y estaciones dibujadas (base, pasillo, vagones con puertas/número, nombre; tocar un vagón abre su parada). El tráfico en vivo aún **no** está en la app. De cerca, cada semáforo es una cápsula oscura atravesada a su calle (`semaforos-cerca`, solo los de la pantalla); en modo de pruebas, los medidos llevan su luz y el reflejo sobre la vía (`signal-glow.ts`).
 - **Enlaces**: esquema `transmilive://` (p. ej. `transmilive:///stop/ID`).
 
 ## APIs que consume (todas públicas, solo lectura)

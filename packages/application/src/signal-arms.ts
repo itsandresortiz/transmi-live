@@ -6,7 +6,7 @@ import type { TransitNetwork } from "@transmi/domain";
  * dónde mira, así que se toma la calle por la que pasan los buses más cercana (los recorridos del GTFS): el brazo va perpendicular a
  * ella, desde el borde hacia el centro, del lado en que está el punto. Sin calle a ≤ 30 m se dibuja el poste recto de antes.
  */
-export interface SignalArm { /** Pie del poste (en el andén). */ lon: number; lat: number; /** Dirección del brazo (este, norte), unitaria. */ fe: number; fn: number; /** Largo del brazo, m. */ len: number }
+export interface SignalArm { /** Pie del poste (en el andén). */ lon: number; lat: number; /** Dirección del brazo (este, norte), unitaria. */ fe: number; fn: number; /** Largo del brazo, m. */ len: number; /** Sentido del carril más cercano (este, norte) y a cuántos metros queda. */ te: number; tn: number; dist: number }
 
 const CELL = 0.0004;                     // ~45 m
 const MAX_M = 30;
@@ -68,5 +68,5 @@ function armAt(g: Map<number, number[]>, cx: number, cy: number, rows: number, c
   if (best > 1) { nx = bx / best; ny = by / best; } else { nx = -ty; ny = tx; }
   const out = Math.max(best, HALF_ROAD_M);        // del centro al poste
   const px = bx - nx * out, py = by - ny * out;   // pie del poste
-  return { lon: lon + px / kx, lat: lat + py / ky, fe: nx, fn: ny, len: Math.min(ARM_MAX_M, Math.max(3, out - 1)) };
+  return { lon: lon + px / kx, lat: lat + py / ky, fe: nx, fn: ny, len: Math.min(ARM_MAX_M, Math.max(3, out - 1)), te: tx, tn: ty, dist: best };
 }

@@ -4,11 +4,12 @@ import baseDark from "./base-dark.json";
 import maplibregl, { type ExpressionSpecification, type GeoJSONSource, type Map as MLMap, type Popup } from "maplibre-gl";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
 import type { GeoPoint, RouteShape, SystemType, TransitNetwork } from "@transmi/domain";
-import { type SignalRow, BUILDINGS_3D_FILTER, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, STATION_3D_MIN_ZOOM, stationVolumes, plazaTrees, upcomingCablesGeo, flowDash, type SignalArm, signalArms, signalPoints, signalVolumes, platformTag, type PlatformSource, trafficBand } from "@transmi/application";
+import { type SignalRow, type LitSignal, litColorAt, SIGNAL_LIGHT_COLOR, signalGlowGeo, signalHeadings, signalRot, BUILDINGS_3D_FILTER, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, STATION_3D_MIN_ZOOM, stationVolumes, plazaTrees, upcomingCablesGeo, flowDash, type SignalArm, signalArms, signalPoints, signalVolumes, platformTag, type PlatformSource, trafficBand } from "@transmi/application";
 import * as geo from "./geodata";
 import { busSprite } from "./sprites";
 import type { StationGeometry } from "./stations";
-import { cableCabinImage, stationChipImage, trafficLightImage } from "./sprites";
+import { cableCabinImage, stationChipImage } from "./sprites";
+import { groundLightCanvas, headCanvas, LAMP_SCALE, lampCanvas, plainLampCanvas } from "./signalLight";
 import { type MapTheme, type Scheme, themeOf } from "./theme";
 import type { BusModelLayer } from "./bus-models";
 import type { BusDraw } from "./BusCanvas";
@@ -141,8 +142,12 @@ export class MapController {
     const m = this.map, t = this.theme;
     this.src("localidad-labels"); this.src("troncales");
     this.src("network"); this.src("estaciones"); this.src("stops");
-    this.src("route-sel"); this.src("route-stops"); this.src("alert-stops"); this.src("alert-lines"); this.src("signal-live"); this.src("buses"); this.src("stop-focus"); this.src("station-bases"); this.src("station-links"); this.src("station-capsules"); this.src("station-doors"); this.src("station-labels"); this.src("station-chips"); this.src("semaforos"); this.src("trafico"); this.src("network-portal"); this.src("trip-lines"); this.src("trip-pts");
-    if (!m.hasImage("semaforo")) m.addImage("semaforo", trafficLightImage(), { pixelRatio: 2 });
+    this.src("route-sel"); this.src("route-stops"); this.src("alert-stops"); this.src("alert-lines"); this.src("signal-live"); this.src("semaforos-cerca"); this.src("buses"); this.src("stop-focus"); this.src("station-bases"); this.src("station-links"); this.src("station-capsules"); this.src("station-doors"); this.src("station-labels"); this.src("station-chips"); this.src("semaforos"); this.src("trafico"); this.src("network-portal"); this.src("trip-lines"); this.src("trip-pts");
+    if (!m.hasImage("semaforo")) { const cv = headCanvas(); m.addImage("semaforo", cv.getContext("2d")!.getImageData(0, 0, cv.width, cv.height), { pixelRatio: LAMP_SCALE }); }
+    for (const c of ["r", "y", "g"] as const) for (const [name, make, ratio] of [["calzada", groundLightCanvas, 1], ["foco", lampCanvas, LAMP_SCALE], ["luz", plainLampCanvas, LAMP_SCALE]] as const) {
+      const cv = make(c);
+      if (!m.hasImage(`${name}-${c}`)) m.addImage(`${name}-${c}`, cv.getContext("2d")!.getImageData(0, 0, cv.width, cv.height), { pixelRatio: ratio });
+    }
     if (!m.hasImage("cabina")) m.addImage("cabina", cableCabinImage(3), { pixelRatio: 3 });
     this.src("cable-line"); this.src("cable-stations"); this.src("cable-cabins");
     { const up = upcomingCablesGeo(); this.src("cable-upcoming-line", up.lines as never); this.src("cable-upcoming-stations", up.stations as never); }
@@ -246,13 +251,18 @@ export class MapController {
       id: `trafico-flow-${b}`, type: "line", source: "trafico", minzoom: 12.5, filter: ["==", ["get", "b"], b], layout: { "line-cap": "butt", "line-join": "round" },
       paint: { "line-color": "#ffffff", "line-opacity": b === 0 ? 0.65 : 0.88, "line-width": zoomWidth([12.5, 0.9], [16, 2.6], [18.5, 4.6]), "line-dasharray": [1.5, 4.5] },
     });
+    // semáforos medidos con el cronómetro (modo de pruebas): su luz de ahora reflejada en la calzada, detrás de la línea de pare. El tamaño
+    // va en metros (~44 m de largo): se duplica con cada nivel de acercamiento
+    m.addLayer({ id: "signal-ground", type: "symbol", source: "signal-live", minzoom: 15, filter: ["==", ["get", "k"], "calzada"],
+      layout: { "icon-image": ["concat", "calzada-", ["get", "c"]], "icon-size": ["interpolate", ["exponential", 2], ["zoom"], 15, 0.117, 16.5, 0.19, 21, 3.72], "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-pitch-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
+      paint: { "icon-opacity": ["get", "o"] } });
     m.addLayer({
       id: "semaforos-dots", type: "circle", source: "semaforos", minzoom: 13.2, maxzoom: 15.4,
       paint: { "circle-radius": zoomWidth([13.2, 1.6], [15.4, 3.2]), "circle-color": "#e8503f", "circle-stroke-color": "#ffffff", "circle-stroke-width": 1 },
     });
     m.addLayer({
-      id: "semaforos-icons", type: "symbol", source: "semaforos", minzoom: 15.4,
-      layout: { "icon-image": "semaforo", "icon-size": ["interpolate", ["linear"], ["zoom"], 15.4, 0.55, 18, 0.95], "icon-allow-overlap": true, "icon-ignore-placement": true },
+      id: "semaforos-icons", type: "symbol", source: "semaforos-cerca", minzoom: 15.4,
+      layout: { "icon-image": "semaforo", "icon-size": ["interpolate", ["linear"], ["zoom"], 15.4, 0.55, 18, 0.95], "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
     });
     // TransMiCable en obra (San Cristóbal): tenue, punteado y con «Próximamente»; no es servicio
     m.addLayer({ id: "cable-upcoming-line", type: "line", source: "cable-upcoming-line", layout: lineLayout,
@@ -272,6 +282,7 @@ export class MapController {
       paint: { "text-color": t.labelStrong, "text-halo-color": t.halo, "text-halo-width": 1.6 } });
     // vista 3D de cerca: cada semáforo es un poste con su caja, sin luces de color (el color en vivo no se muestra al público)
     this.src("semaforos-3d");
+    m.on("moveend", () => this.loadSignalsNear());
     m.addLayer({ id: "semaforos-3d", type: "fill-extrusion", source: "semaforos-3d", minzoom: SIGNAL_3D_MIN_ZOOM, layout: { visibility: "none" },
       paint: { "fill-extrusion-color": ["get", "c"], "fill-extrusion-base": ["get", "b"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-opacity": 0.95 } });
     m.addLayer({
@@ -279,9 +290,12 @@ export class MapController {
       layout: { "text-field": ["get", "dir"], "text-font": FONT, "text-size": 10.5, "text-offset": [0, 1.35], "text-anchor": "top", "text-optional": true },
       paint: { "text-color": t.label, "text-halo-color": t.halo, "text-halo-width": 1.2 },
     });
-    // semáforos medidos con el cronómetro (modo de pruebas): su color de ahora, predicho con el ciclo medido
-    m.addLayer({ id: "signal-live", type: "circle", source: "signal-live", minzoom: 13,
-      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 5, 18, 11], "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 2, "circle-blur": 0.1, "circle-translate": [14, -14] } });
+    // semáforos medidos (modo de pruebas): el foco encendido, justo encima del ícono de siempre; de lejos, un punto del color
+    m.addLayer({ id: "signal-live", type: "circle", source: "signal-live", minzoom: 13.2, maxzoom: 15.4, filter: ["!=", ["get", "k"], "calzada"],
+      paint: { "circle-radius": zoomWidth([13.2, 3], [15.4, 5]), "circle-color": ["match", ["get", "c"], "g", SIGNAL_LIGHT_COLOR.g, "y", SIGNAL_LIGHT_COLOR.y, SIGNAL_LIGHT_COLOR.r], "circle-opacity": ["get", "o"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5, "circle-stroke-opacity": ["get", "o"] } });
+    m.addLayer({ id: "signal-lamp", type: "symbol", source: "signal-live", minzoom: 15.4, filter: ["!=", ["get", "k"], "calzada"],
+      layout: { "icon-image": ["concat", ["get", "k"], "-", ["get", "c"]], "icon-size": ["interpolate", ["linear"], ["zoom"], 15.4, 0.55, 18, 0.95], "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
+      paint: { "icon-opacity": ["get", "o"] } });
     m.addLayer({
       id: "portal-chips", type: "symbol", source: "estaciones", minzoom: 12.5, filter: ["==", ["get", "portal"], true],
       layout: {
@@ -562,7 +576,7 @@ export class MapController {
       const occluders = ["edificios-3d-claro", "edificios-3d-oscuro", "edificios-bogota", "arboles-3d"].filter((id) => m.getLayer(id));
       if (!occluders.length) return;
       const lowest = occluders.map((id) => [id, ids.indexOf(id)] as const).sort((a, b) => a[1] - b[1])[0]![0];
-      const flat = m.getStyle().layers.filter((l, i) => i > ids.indexOf(lowest) && !l.id.startsWith("bl-") && !l.id.startsWith("bd-") && (l.type === "line" || l.type === "fill"));
+      const flat = m.getStyle().layers.filter((l, i) => i > ids.indexOf(lowest) && !l.id.startsWith("bl-") && !l.id.startsWith("bd-") && (l.type === "line" || l.type === "fill" || l.id === "signal-ground"));
       this.flatOrder = flat.map((l) => [l.id, ids[ids.indexOf(l.id) + 1]]);
       for (const l of flat) m.moveLayer(l.id, lowest);
     } else if (this.flatOrder) {
@@ -588,7 +602,7 @@ export class MapController {
     vis("estaciones-3d", this.on3D && this.stopsOn); vis("estaciones-3d-vidrio", this.on3D && this.stopsOn);
     this.syncTrees();
     if (this.on3D && this.loaded3D) this.load3D();        // cambió la apariencia, las estaciones o las capas con el 3D ya encendido
-    if (m.getLayer("semaforos-icons")) m.setLayerZoomRange("semaforos-icons", 15.4, this.on3D ? SIGNAL_3D_MIN_ZOOM : 24);
+    for (const id of ["semaforos-icons", "signal-lamp"]) if (m.getLayer(id)) m.setLayerZoomRange(id, 15.4, this.on3D ? SIGNAL_3D_MIN_ZOOM : 24);
     // estaciones: en 3D, desde que salen los edificios la estación plana se vuelve invisible y queda la de volumen (las capas planas van
     // encima de todo lo de volumen y se pintaban sobre edificios y árboles). Invisible y no oculta: se sigue pudiendo tocar
     const flat = (normal: unknown) => (this.on3D ? ["step", ["zoom"], normal, STATION_3D_MIN_ZOOM, 0] : normal);
@@ -614,28 +628,47 @@ export class MapController {
     }
     setTimeout(() => this.loadSignals3D(), 120);
   }
-  private signalPts: { lon: number; lat: number }[] | null = null;
+  /** Los semáforos de la pantalla y un poco alrededor. */
+  private signalsInView<T extends { lon: number; lat: number }>(all: readonly T[], max: number): T[] {
+    const b = this.map.getBounds(), padX = (b.getEast() - b.getWest()) * 0.3, padY = (b.getNorth() - b.getSouth()) * 0.3;
+    return all.filter((p) => p.lon > b.getWest() - padX && p.lon < b.getEast() + padX && p.lat > b.getSouth() - padY && p.lat < b.getNorth() + padY).slice(0, max);
+  }
+  /** La calle que controla cada semáforo: se calcula una vez por semáforo, todos los nuevos de una vez. */
+  private fillArms(near: readonly { lon: number; lat: number }[]) {
+    const net = this.armNet, miss = near.filter((p) => !this.arms.has(`${p.lon},${p.lat}`));
+    if (net && miss.length) signalArms(net, miss).forEach((a, i) => this.arms.set(`${miss[i]!.lon},${miss[i]!.lat}`, a));
+  }
+  private signalsNearKey = "";
+  /** De cerca, el ícono de cada semáforo va atravesado a su calle: solo se calcula para los de la pantalla. */
+  private loadSignalsNear() {
+    const m = this.map, src = m.getSource("semaforos-cerca") as GeoJSONSource | undefined;
+    if (!src || !this.signalsOn || !this.signalRows || m.getZoom() < 15) return;
+    const near = this.signalsInView((this.signalPts ??= signalPoints(this.signalRows)), 1200), first = near[0], last = near[near.length - 1];
+    const key = `${near.length}|${first?.lon},${first?.lat}|${last?.lon},${last?.lat}|${this.armNet ? 1 : 0}`;
+    if (key === this.signalsNearKey) return;
+    this.signalsNearKey = key; this.fillArms(near);
+    src.setData({ type: "FeatureCollection", features: near.map((p) => ({ type: "Feature", properties: { dir: p.label, tm: p.tm, title: p.title, text: p.text, rot: signalRot(this.arms.get(`${p.lon},${p.lat}`)) }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })) });
+  }
+  private signalPts: ReturnType<typeof signalPoints> | null = null;
   private signals3dKey = "";
   /** Los semáforos con volumen de la pantalla (de cerca, hasta 400): toda la ciudad de una vez eran 10.600 piezas y 2,4 MB. */
   private loadSignals3D() {
     const m = this.map, src = m.getSource("semaforos-3d") as GeoJSONSource | undefined;
     if (!src || !this.on3D || !this.signalsOn || !this.signalRows) return;
     if (m.getZoom() < SIGNAL_3D_MIN_ZOOM - 0.4) return;
-    const all = (this.signalPts ??= signalPoints(this.signalRows).map((p) => ({ lon: p.lon, lat: p.lat })));
-    const b = m.getBounds(), padX = (b.getEast() - b.getWest()) * 0.3, padY = (b.getNorth() - b.getSouth()) * 0.3;
-    const near = all.filter((p) => p.lon > b.getWest() - padX && p.lon < b.getEast() + padX && p.lat > b.getSouth() - padY && p.lat < b.getNorth() + padY).slice(0, 400);
-    const key = near.length + "|" + (near[0] ? `${near[0].lon},${near[0].lat}` : "") + "|" + (near[near.length - 1] ? `${near[near.length - 1]!.lon},${near[near.length - 1]!.lat}` : "");
+    const all = (this.signalPts ??= signalPoints(this.signalRows));
+    const near = this.signalsInView(all, 400);
+    const key = near.length + "|" + (near[0] ? `${near[0].lon},${near[0].lat}` : "") + "|" + (near[near.length - 1] ? `${near[near.length - 1]!.lon},${near[near.length - 1]!.lat}` : "") + "|" + this.litKey;
     if (key === this.signals3dKey) return;
     this.signals3dKey = key;
-    // poste en «L» con el brazo sobre la calle más cercana (se calcula una vez por semáforo, todos los nuevos de una vez)
-    const net = this.armNet;
-    if (net) {
-      const miss = near.filter((p) => !this.arms.has(`${p.lon},${p.lat}`));
-      signalArms(net, miss).forEach((a, i) => this.arms.set(`${miss[i]!.lon},${miss[i]!.lat}`, a));
-    }
-    src.setData(signalVolumes(near.map((p) => ({ ...p, arm: this.arms.get(`${p.lon},${p.lat}`) ?? null }))) as FeatureCollection);
+    this.fillArms(near);
+    src.setData(signalVolumes(near.map((p) => ({ ...p, color: this.lit.length ? litColorAt(this.lit, p.lon, p.lat) : null, arm: this.arms.get(`${p.lon},${p.lat}`) ?? null }))) as FeatureCollection);
   }
   private armNet: TransitNetwork | null = null;
+  /** Semáforos medidos con su luz de ahora (solo en el modo de pruebas) y hacia dónde va el tráfico de cada uno. */
+  private lit: readonly LitSignal[] = [];
+  private litKey = "";
+  private headings = new Map<string, { e: number; n: number } | null>();
   private arms = new Map<string, SignalArm | null>();
   private signalsOn = true;
   private busesOn = true;
@@ -698,7 +731,7 @@ export class MapController {
     const m = this.map;
     const vis = (ids: string[], on: boolean) => ids.forEach((id) => m.getLayer(id) && m.setLayoutProperty(id, "visibility", on ? "visible" : "none"));
     this.streetsOn = t.streets; vis(streetLayers(this.scheme), t.streets); vis([...sidedIds("stops-circles"), "platform-tags", "station-base-fill", "station-base-line", "station-links-fill", "station-links-line", "station-capsule-fill", "station-capsule-line", "station-doors", "station-capsule-labels", "station-chips", "portal-chips"], t.stops); vis(["network-lines"], t.network); vis(["network-portal"], t.stops && !t.network); vis(["trafico-casing", "trafico-lines", "trafico-flow-0", "trafico-flow-1", "trafico-flow-2", "trafico-flow-3"], t.traffic); this.setFlow(t.traffic); vis(["semaforos-dots", "semaforos-icons", "semaforos-labels"], t.signals); vis(BUS_LAYERS, t.buses);
-    this.signalsOn = t.signals; this.busesOn = t.buses; this.stopsOn = t.stops; this.paint3D();
+    this.signalsOn = t.signals; this.busesOn = t.buses; this.stopsOn = t.stops; this.loadSignalsNear(); this.paint3D();
   }
 
   /** Velocidad de los buses en las calles (cada tramo con su banda de color). */
@@ -740,7 +773,7 @@ export class MapController {
   /** Pone los semáforos en el mapa (se llama la primera vez que el usuario enciende la capa). */
   setSignals(rows: readonly SignalRow[]) {
     this.signalsLoaded = true;
-    this.signalRows = rows; this.signalPts = null; this.signals3dKey = ""; this.paint3D();
+    this.signalRows = rows; this.signalPts = null; this.signals3dKey = ""; this.signalsNearKey = ""; this.loadSignalsNear(); this.paint3D();
     (this.map.getSource("semaforos") as GeoJSONSource | undefined)?.setData({
       type: "FeatureCollection",
       // cada semáforo en su sitio (de OpenStreetMap) y, donde no se sabe, el punto del cruce; el de TransMilenio lleva «TM»
@@ -839,7 +872,7 @@ export class MapController {
   /** Dibuja la red de rutas y las paradas del GTFS. */
   setNetwork(net: TransitNetwork, labels?: PlatformSource) {
     if (labels) this.labels = labels;
-    if (this.armNet !== net) { this.armNet = net; this.arms.clear(); this.signals3dKey = ""; }
+    if (this.armNet !== net) { this.armNet = net; this.arms.clear(); this.headings.clear(); this.signals3dKey = ""; this.signalsNearKey = ""; if (this.lit.length) this.setLiveSignals(this.lit); this.loadSignalsNear(); }
     const t = this.theme;
     const lines: Feature<LineString>[] = [];
     for (const [rid, shapes] of net.shapes) {
@@ -1003,11 +1036,15 @@ export class MapController {
     st.setData({ type: "FeatureCollection", features: stops.map((s) => ({ type: "Feature", properties: this.withSector({ id: s.id, color }, s.id), geometry: { type: "Point", coordinates: [s.p.lon, s.p.lat] } })) });
   }
 
-  /** Semáforos medidos con su color de ahora (vacío para quitarlos). */
-  setLiveSignals(list: readonly { lon: number; lat: number; color: string }[]) {
-    (this.map.getSource("signal-live") as GeoJSONSource | undefined)?.setData(!list.length ? EMPTY : {
-      type: "FeatureCollection", features: list.map((p) => ({ type: "Feature", properties: { color: p.color }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })),
-    });
+  /** Semáforos medidos con su luz de ahora (vacío para quitarlos). */
+  setLiveSignals(list: readonly LitSignal[]) {
+    this.lit = list;
+    const net = this.armNet, id = (s: LitSignal) => `${s.lon},${s.lat}`;
+    if (net) { const miss = list.filter((s) => !this.headings.has(id(s))); if (miss.length) signalHeadings(net, miss).forEach((h, i) => this.headings.set(id(miss[i]!), h)); }
+    (this.map.getSource("signal-live") as GeoJSONSource | undefined)?.setData(signalGlowGeo(list, (s) => this.headings.get(id(s)) ?? null));
+    // en 3D cambia también la tapa de color del semáforo con volumen (una vez por cambio, no en cada paso del fundido)
+    const key = list.map((s) => s.lights.reduce((a, b) => (b.o > a.o ? b : a)).c).join("");
+    if (key !== this.litKey) { this.litKey = key; this.loadSignals3D(); }
   }
 
   /** Tramos de la ruta elegida con un aviso vigente (vacío para quitarlos). */

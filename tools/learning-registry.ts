@@ -73,7 +73,7 @@ export const LEARNINGS: readonly Learning[] = [
   { id: "color-del-semaforo", name: "Color del semáforo ahora", state: "prueba", kind: "inferido",
     what: "El color que debería tener un semáforo medido, según su ciclo.", effect: "Se ve solo en el modo de pruebas del dueño.",
     evidence: "Coincidió con la calle en un cruce (inicio del rojo a ≤0,7 s, 2026-11-17).", next: "No es para el público: alguien podría guiarse por la app para cruzar.",
-    symbols: ["liveSignalColors", "useLiveSignals"], only: ["packages/application/src/signal-timing.ts", "apps/web/src/ui/SignalTimer.tsx", "apps/mobile/src/map/liveSignals.ts", "apps/mobile/src/map/TransitMap.tsx"] },
+    symbols: ["litSignals", "useLiveSignals"], only: ["packages/application/src/signal-glow.ts", "apps/web/src/ui/SignalTimer.tsx", "apps/mobile/src/map/liveSignals.ts", "apps/mobile/src/map/TransitMap.tsx"] },
   { id: "historial-de-pasos", name: "Llegada y salida real en cada parada", state: "prueba", kind: "calculado",
     what: "A qué hora llegó y salió cada bus de cada parada según su GPS, con su margen de error.", effect: "Ninguno: solo se guarda.",
     evidence: "Grabando desde el 2026-12-26; falta auditar el primer día completo.", next: "30 días buenos antes de construir algo encima.",

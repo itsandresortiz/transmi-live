@@ -9,7 +9,7 @@ import { nowMs } from "@/clock";
 import { useTransitVersion } from "@/hooks";
 import { useColors } from "@/ui/theme";
 import { useAccessibility } from "@/accessibility";
-import { BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, deep3d, zoomKeepingTilt, STATION_3D_MIN_ZOOM, busVolumes, platformTag, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
+import { litColorAt, SIGNAL_LIGHT_COLOR, signalGlowGeo, signalHeadings, signalRot, BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, deep3d, zoomKeepingTilt, STATION_3D_MIN_ZOOM, busVolumes, platformTag, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
 import { TRUNK_LINES } from "@transmi/domain";
 import { useSemaforos } from "./semaforos";
 import { useTestsMode } from "@/tests";
@@ -243,22 +243,32 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   }, [geo]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const signalsJson = useSemaforos(showSignals);
+  // solo en modo de pruebas: la luz que deberían tener ahora los semáforos medidos a mano (vacío para los demás)
+  const testsOn = useTestsMode((t) => t.on);
+  const lit = useLiveSignals(testsOn && showSignals && active);
+  const headings = useMemo(() => new globalThis.Map(signalHeadings(transit.network, lit).map((h, i) => [`${lit[i]!.lon},${lit[i]!.lat}`, h])), [transit.network, lit.length]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const liveSignalsJson = useMemo(() => JSON.stringify(signalGlowGeo(lit, (x) => headings.get(`${x.lon},${x.lat}`) ?? null)), [lit, headings]);
+  const litColors = lit.map((x) => x.lights.reduce((a, b) => (b.o > a.o ? b : a)).c).join("");      // cambia una vez por cambio de luz, no en cada paso del fundido
   const armsRef = useRef<{ net: unknown; map: globalThis.Map<string, SignalArm | null> }>({ net: null, map: new globalThis.Map() });
-  // vista 3D de cerca: los semáforos de la pantalla como poste y caja, sin luces de color (el color en vivo no se muestra al público)
-  const signalPts = useMemo(() => {
-    if (!view3d) return null;
-    try { return (JSON.parse(signalsJson) as FeatureCollection<Point>).features.map((f) => ({ lon: f.geometry.coordinates[0]!, lat: f.geometry.coordinates[1]! })); } catch { return null; }
-  }, [view3d, signalsJson]);
-  const signals3dJson = useMemo(() => {
-    const pts = signalPts && view && view.zoom >= SIGNAL_3D_MIN_ZOOM - 0.3 ? signalPts.filter((p) => p.lon > view.west && p.lon < view.east && p.lat > view.south && p.lat < view.north).slice(0, 400) : [];
-    // poste en «L» con el brazo sobre la calle más cercana (se calcula una vez por semáforo, todos los nuevos de una vez)
+  // de cerca, solo los semáforos de la pantalla, cada uno con la calle que controla: el ícono va atravesado a ella y en 3D lleva el poste
+  // en «L» con el brazo encima (se calcula una vez por semáforo, todos los nuevos de una vez)
+  const signalFeatures = useMemo(() => { try { return (JSON.parse(signalsJson) as FeatureCollection<Point>).features; } catch { return []; } }, [signalsJson]);
+  const nearSignals = useMemo(() => {
+    if (!showSignals || !view || view.zoom < 15) return [];
+    const padX = (view.east - view.west) * 0.3, padY = (view.north - view.south) * 0.3;
+    const list = signalFeatures.flatMap((f) => {
+      const lon = f.geometry.coordinates[0]!, lat = f.geometry.coordinates[1]!;
+      return lon > view.west - padX && lon < view.east + padX && lat > view.south - padY && lat < view.north + padY ? [{ lon, lat, f }] : [];
+    }).slice(0, 600);
     const net = transit.network;
     if (armsRef.current.net !== net) armsRef.current = { net, map: new globalThis.Map() };
-    const arms = armsRef.current.map;
-    const miss = pts.filter((p) => !arms.has(`${p.lon},${p.lat}`));
+    const arms = armsRef.current.map, miss = list.filter((p) => !arms.has(`${p.lon},${p.lat}`));
     signalArms(net, miss).forEach((a, i) => arms.set(`${miss[i]!.lon},${miss[i]!.lat}`, a));
-    return JSON.stringify(signalVolumes(pts.map((p) => ({ ...p, arm: arms.get(`${p.lon},${p.lat}`) ?? null }))));
-  }, [signalPts, view, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
+    return list.map((p) => ({ ...p, arm: arms.get(`${p.lon},${p.lat}`) ?? null }));
+  }, [signalFeatures, showSignals, view, transit.network]);
+  const nearSignalsJson = useMemo(() => JSON.stringify({ type: "FeatureCollection", features: nearSignals.map((p) => ({ ...p.f, properties: { ...p.f.properties, rot: signalRot(p.arm) } })) }), [nearSignals]);
+  // vista 3D: poste y caja, sin luces de color para el público
+  const signals3dJson = useMemo(() => JSON.stringify(signalVolumes(!view3d || !view || view.zoom < SIGNAL_3D_MIN_ZOOM - 0.3 ? [] : nearSignals.slice(0, 400).map((p) => ({ lon: p.lon, lat: p.lat, color: lit.length ? litColorAt(lit, p.lon, p.lat) : null, arm: p.arm })))), [nearSignals, view3d, view, litColors]);   // eslint-disable-line react-hooks/exhaustive-deps
   /** Vista 3D de cerca: árboles con volumen en los parques (y los de verdad, si ya están publicados). */
   // vista 3D: la estación plana se vuelve invisible desde el zoom de la de volumen (las capas planas se pintaban encima de los edificios y
   // árboles); sigue ahí para poder tocarla
@@ -267,8 +277,6 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   const stationTrees = useMemo(() => (geo ? plazaTrees(geo.plazas) : []), [geo]);
   const ideca = useBuildings3d(view3d, view, lastCenter, c.dark), idecaReady = ideca.ready;
   const trees3dJson = useTrees3d(mapRef, view3d, view, lastCenter, c.dark, stationPolys, stationTrees);
-  const testsOn = useTestsMode((t) => t.on);
-  const liveSignalsJson = useLiveSignals(testsOn && showSignals && active);
   /** El viaje que se está siguiendo, como líneas y puntos. Las capas están siempre montadas: sin viaje, los datos van vacíos. */
   const tripLines = useMemo(() => JSON.stringify({
     type: "FeatureCollection",
@@ -453,16 +461,20 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
       {(
         <GeoJSONSource id="semaforos" data={signalsJson} onPress={(e) => { if (!useTestsMode.getState().on) return; const pr = e.nativeEvent.features[0]?.properties; if (pr?.title) Alert.alert(String(pr.title), String(pr.text ?? "")); }}>
           <Layer id="semaforos-dots" type="circle" minzoom={13.2} maxzoom={15.4} {...sp({ visibility: showSignals ? "visible" : "none", circleRadius: ["interpolate", ["linear"], ["zoom"], 13.2, 1.6, 15.4, 3.2], circleColor: "#e8503f", circleStrokeColor: "#ffffff", circleStrokeWidth: 1 })} />
-          <Layer id="semaforos-icons" type="symbol" minzoom={15.4} {...sp({ visibility: showSignals ? "visible" : "none", iconImage: "semaforo", iconSize: ["interpolate", ["linear"], ["zoom"], 15.4, 0.2, 18, 0.36], iconAllowOverlap: true, iconIgnorePlacement: true, iconOpacity: view3d ? ["step", ["zoom"], 1, SIGNAL_3D_MIN_ZOOM, 0] : 1 })} />
           <Layer id="semaforos-labels" type="symbol" minzoom={17.2} {...sp({ visibility: showSignals ? "visible" : "none", textField: ["get", "dir"], textFont: ["Noto Sans Regular"], textSize: 10.5, textOffset: [0, 1.35], textAnchor: "top", textOptional: true, textColor: c.dark ? "#b4b4bb" : "#6c6c70", textHaloColor: c.dark ? "#0b0b0d" : "#eef0f3", textHaloWidth: 1.2 })} />
         </GeoJSONSource>
       )}
+      <GeoJSONSource id="semaforos-cerca" data={nearSignalsJson} onPress={(e) => { if (!useTestsMode.getState().on) return; const pr = e.nativeEvent.features[0]?.properties; if (pr?.title) Alert.alert(String(pr.title), String(pr.text ?? "")); }}>
+        <Layer id="semaforos-icons" type="symbol" minzoom={15.4} {...sp({ visibility: showSignals ? "visible" : "none", iconImage: "semaforo", iconSize: ["interpolate", ["linear"], ["zoom"], 15.4, 0.2, 18, 0.36], iconRotate: ["get", "rot"], iconRotationAlignment: "map", iconAllowOverlap: true, iconIgnorePlacement: true, iconOpacity: view3d ? ["step", ["zoom"], 1, SIGNAL_3D_MIN_ZOOM, 0] : 1 })} />
+      </GeoJSONSource>
       <GeoJSONSource id="semaforos-3d" data={signals3dJson}>
         <Layer id="semaforos-3d" type="fill-extrusion" minzoom={SIGNAL_3D_MIN_ZOOM} {...sp({ visibility: view3d && showSignals ? "visible" : "none", fillExtrusionColor: ["get", "c"], fillExtrusionBase: ["get", "b"], fillExtrusionHeight: ["get", "h"], fillExtrusionOpacity: 0.95 })} />
       </GeoJSONSource>
-      {/* solo en modo de pruebas: los semáforos medidos a mano con el color que deberían tener ahora (siempre montada, vacía si no) */}
+      {/* solo en modo de pruebas: la luz de los semáforos medidos (siempre montada, vacía si no). El reflejo mide ~44 m en la calzada, sea cual sea el acercamiento */}
       <GeoJSONSource id="signal-live" data={liveSignalsJson}>
-        <Layer id="signal-live-dot" type="circle" minzoom={13} {...sp({ circleRadius: ["interpolate", ["linear"], ["zoom"], 13, 5, 18, 11], circleColor: ["get", "color"], circleStrokeColor: "#ffffff", circleStrokeWidth: 2, circleTranslate: [14, -14] })} />
+        <Layer id="signal-ground" type="symbol" beforeId={UNDER_3D} minzoom={15} filter={["==", ["get", "k"], "calzada"] as never} {...sp({ iconImage: ["concat", "calzada-", ["get", "c"]], iconSize: ["interpolate", ["exponential", 2], ["zoom"], 15, 0.117, 16.5, 0.19, 21, 3.72], iconRotate: ["get", "rot"], iconRotationAlignment: "map", iconPitchAlignment: "map", iconAllowOverlap: true, iconIgnorePlacement: true, iconOpacity: ["get", "o"] })} />
+        <Layer id="signal-live-dot" type="circle" minzoom={13.2} maxzoom={15.4} filter={["!=", ["get", "k"], "calzada"] as never} {...sp({ circleRadius: ["interpolate", ["linear"], ["zoom"], 13.2, 3, 15.4, 5], circleColor: ["match", ["get", "c"], "g", SIGNAL_LIGHT_COLOR.g, "y", SIGNAL_LIGHT_COLOR.y, SIGNAL_LIGHT_COLOR.r], circleOpacity: ["get", "o"], circleStrokeColor: "#ffffff", circleStrokeWidth: 1.5, circleStrokeOpacity: ["get", "o"] })} />
+        <Layer id="signal-lamp" type="symbol" minzoom={15.4} filter={["!=", ["get", "k"], "calzada"] as never} {...sp({ iconImage: ["concat", ["get", "k"], "-", ["get", "c"]], iconSize: ["interpolate", ["linear"], ["zoom"], 15.4, 0.2, 18, 0.36], iconRotate: ["get", "rot"], iconRotationAlignment: "map", iconAllowOverlap: true, iconIgnorePlacement: true, iconOpacity: view3d ? ["step", ["zoom"], ["get", "o"], SIGNAL_3D_MIN_ZOOM, 0] : ["get", "o"] })} />
       </GeoJSONSource>
       <GeoJSONSource id="focus-stop" data={focusJson}>
         <Layer id="focus-stop-halo" type="circle" {...sp({ circleRadius: 20, circleColor: "#e11d2e", circleOpacity: 0.18 })} />

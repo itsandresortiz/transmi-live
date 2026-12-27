@@ -222,10 +222,12 @@ export interface SignalVolumeInput {
   lon: number; lat: number;
   /** Solo en el modo de pruebas: el color estimado de ahora (la tapa de la caja). Al público, nunca. */ color?: string | null;
   /** Poste en «L» (ver signal-arms.ts): pie del poste y brazo sobre la calle. Sin él, el poste recto con la caja arriba. */
-  arm?: { lon: number; lat: number; fe: number; fn: number; len: number } | null;
+  arm?: { lon: number; lat: number; fe: number; fn: number; len: number; /** Sentido del tráfico (este, norte): la luz mira hacia los carros que llegan. */ te?: number; tn?: number } | null;
 }
 const POLE = "#3a3f47", HEAD = "#1e2127", SIGNAL_TOP = 5.3;
-/** Poste en «L»: alto del poste, del brazo y de cada cara (tres luces, una encima de otra, colgando del brazo). */
+/** Alto de la parte encendida (modo de pruebas). */
+const LIT_H = 0.45;
+/** Poste en «L»: alto del poste, del brazo y de cada cara (colgando del brazo). */
 const L_POLE_TOP = 6.4, ARM_LOW = 6.0, ARM_HIGH = 6.25, FACE_TOP = 6.0, FACE_LOW = 4.85;
 
 /** Semáforos en 3D, sin luces de color (decisión del proyecto: el color en vivo no se muestra al público). Casi todos los de Bogotá son
@@ -245,15 +247,16 @@ export function signalVolumes(points: readonly SignalVolumeInput[]): FeatureColl
       const faces = a.len >= 4.5 ? [a.len - 0.35, a.len * 0.5] : [a.len - 0.35];
       for (const at of faces) {
         // cara de frente a los carros: angosta a lo largo del brazo, más ancha de lado a lado
-        features.push(boxFeature("", a.lon, a.lat, kx, ky, a.fe, a.fn, at, 0, 0.5, 0.55, 0, HEAD, FACE_LOW, p.color ? FACE_TOP - 0.15 : FACE_TOP));
-        if (p.color) features.push(boxFeature("", a.lon, a.lat, kx, ky, a.fe, a.fn, at, 0, 0.5, 0.55, 0, p.color, FACE_TOP - 0.15, FACE_TOP));
+        features.push(boxFeature("", a.lon, a.lat, kx, ky, a.fe, a.fn, at, 0, 0.5, 0.55, 0, HEAD, FACE_LOW, FACE_TOP));
+        // la luz, en la cara que ven los carros que llegan (del lado contrario a su marcha)
+        if (p.color) features.push(boxFeature("", a.lon, a.lat, kx, ky, a.fe, a.fn, at, (a.te ?? 0) * a.fn - (a.tn ?? 0) * a.fe > 0 ? -0.33 : 0.33, 0.5, 0.16, 0, p.color, FACE_TOP - LIT_H - 0.3, FACE_TOP - 0.1));
       }
       continue;
     }
     const kx = 1 / (111_320 * Math.cos((p.lat * Math.PI) / 180)), ky = 1 / 110_540;
     features.push(boxFeature("", p.lon, p.lat, kx, ky, 0, 1, 0, 0, 0.45, 0.45, 0, POLE, 0, SIGNAL_TOP - 0.2));
-    features.push(boxFeature("", p.lon, p.lat, kx, ky, 0, 1, 0, 0, 0.9, 0.9, 0, HEAD, 3.6, p.color ? SIGNAL_TOP - 0.2 : SIGNAL_TOP));
-    if (p.color) features.push(boxFeature("", p.lon, p.lat, kx, ky, 0, 1, 0, 0, 0.9, 0.9, 0, p.color, SIGNAL_TOP - 0.2, SIGNAL_TOP));
+    features.push(boxFeature("", p.lon, p.lat, kx, ky, 0, 1, 0, 0, 0.9, 0.9, 0, HEAD, 3.6, p.color ? SIGNAL_TOP - LIT_H : SIGNAL_TOP));
+    if (p.color) features.push(boxFeature("", p.lon, p.lat, kx, ky, 0, 1, 0, 0, 0.9, 0.9, 0, p.color, SIGNAL_TOP - LIT_H, SIGNAL_TOP));
   }
   return { type: "FeatureCollection", features };
 }

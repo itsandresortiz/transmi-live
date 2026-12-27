@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { alertKey, firstRun, useAlertsSeen } from "./ui/alertsSeen";
 import { createRoot } from "react-dom/client";
-import { type SignalRow, deep3d, prepareNetworkInSlices, simulatedCabins, alertStretch, connectionStatus, routeAlertViews, trafficSegments, trunkStations, rideAhead, upcomingAtStop, type ConnectionStatus, serviceClosedNow } from "@transmi/application";
+import { type SignalRow, litTick, deep3d, prepareNetworkInSlices, simulatedCabins, alertStretch, connectionStatus, routeAlertViews, trafficSegments, trunkStations, rideAhead, upcomingAtStop, type ConnectionStatus, serviceClosedNow } from "@transmi/application";
 import { RoadPath, SYSTEM_LABEL, toWorld } from "@transmi/domain";
 import { CONFIG, liveData, loadDepartures, loadHopProfile, loadServiceEnds, loadSignalWaits, networkSource, transit } from "./composition-root";
 import { nowMs, nowSec } from "./clock";
@@ -241,12 +241,14 @@ export function App() {
     void loadSharedMeasurements();      // las medidas guardadas en el proyecto: se ven desde cualquier navegador (no solo donde se midió)
     const reload = setInterval(() => void loadSharedMeasurements(), 120_000);      // y se releen cada 2 min (una medición nueva aparece sin recargar)
     let last = "";
-    const id = setInterval(() => {
-      const m = mc.current; if (!m) return;
-      const list = ui.layers.signals ? liveSignals(nowMs()) : [], key = JSON.stringify(list);
-      if (key !== last) { last = key; void m.ready.then(() => m.setLiveSignals(list)); }
-    }, 250);
-    return () => { clearInterval(id); clearInterval(reload); };
+    let id: ReturnType<typeof setTimeout>;
+    const step = () => {
+      const m = mc.current, list = ui.layers.signals ? liveSignals(nowMs()) : [], key = JSON.stringify(list);
+      if (m && key !== last) { last = key; void m.ready.then(() => m.setLiveSignals(list)); }
+      id = setTimeout(step, litTick(list));      // seguido mientras una luz se funde con otra
+    };
+    step();
+    return () => { clearTimeout(id); clearInterval(reload); };
   }, [ui.layers.signals]);
 
   /* semáforos: el archivo se baja solo la primera vez que se enciende la capa */

@@ -239,13 +239,6 @@ export function measuredSignals(data: unknown): { lat: number; lon: number; titl
   });
 }
 
-/** Los semáforos medidos con el color que deberían tener en `t` (para pintarlos en el mapa). */
-export function liveSignalColors(measured: readonly { lat: number; lon: number; marks: readonly SignalMark[]; inverse?: boolean }[], t: number): { lon: number; lat: number; c: SignalColor }[] {
-  const out: { lon: number; lat: number; c: SignalColor }[] = [];
-  for (const m of measured) { const model = signalModelAt(m.marks, t); if (model) out.push({ lon: m.lon, lat: m.lat, c: m.inverse ? opposite(model, t) : signalNow(model, t).c }); }
-  return out;
-}
-
 /** Color de un semáforo que alterna con el medido: verde mientras aquel está en rojo; amarillo en los ~2 s antes de que aquel pase a
  *  verde (es cuando este debe cerrar); rojo mientras aquel está en verde o en su amarillo (despeje). */
 export function opposite(m: SignalModel, t: number): SignalColor {

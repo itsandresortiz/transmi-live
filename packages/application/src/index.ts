@@ -9,6 +9,7 @@ export * from "./alert-view";
 export * from "./last-bus";
 export * from "./signals";
 export * from "./signal-timing";
+export * from "./signal-glow";
 export * from "./signal-learning";
 export * from "./cable";
 export * from "./cable-upcoming";
