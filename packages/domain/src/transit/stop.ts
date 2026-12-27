@@ -21,6 +21,13 @@ export interface StopLabel {
 const WAGON_RE = /^(.*?)\s+([A-F])\s*-\s*\d(?:\s*ó\s*\d)?(?:-[a-z]+)?\.?\s*$/i;
 const PLATFORM_RE = /^(.*?)\s+T-?\s?(\d+[A-Z]?)(?:\s+([A-Z]))?\.?\s*$/i;
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
+const DOOR_RE = /\s[A-F]\s*-\s*(\d)(?:\s*ó\s*(\d))?(?:-[a-z]+)?\.?\s*$/i;
+/** Puerta(s) del vagón donde para el bus, según el nombre oficial: «Héroes A - 1 ó 5» → «Puerta 1 o 5»; vacío si el nombre no la trae.
+ *  Un vagón tiene varias: sin esto, Héroes se lee «1, 1, 2, 2, 3, 3, 3» y no se sabe cuál es cuál. Ojo: el número no dice el sentido (ver 07-decisions). */
+export function stopDoorOf(name: string): string {
+  const m = DOOR_RE.exec(name);
+  return m ? `Puerta ${m[1]}${m[2] ? ` o ${m[2]}` : ""}` : "";
+}
 
 /** Interpreta el nombre de una parada del GTFS de TransMilenio. En las estaciones la **letra** es el vagón
  *  (A = vagón 1, B = vagón 2…): se comprobó con rutas conocidas; los números («2 ó 5», «4») cambian entre sentidos y no son el vagón.

@@ -54,6 +54,7 @@
 - Código nativo de los módulos (`apps/mobile/modules/*/android`, `*/ios`) **va en git**: el `.gitignore` de la app solo ignora `/android/` y `/ios/` de la raíz (los que genera `expo prebuild`). Antes del 2026-11-24 la regla `android/` tapaba los módulos.
 
 ## Diseño / UI
+- **Poca información por pantalla** (dueño, 2026-12-27: «muy Apple design, tampoco llenar de tanta info al usuario»): no repetir un dato en dos sitios, nada de rayitas ni subtítulos de relleno; el detalle aparece al tocar. La frase completa va en la etiqueta para VoiceOver.
 - Títulos grandes (`type.hero`, `type.largeTitle`; en la web `.dcard h2`, `.sh h2`) en la **letra ancha** `TMWide-ExtraBold` (Archivo Expanded ExtraBold, OFL). Todo lo demás, letra del sistema; los números grandes usan `type.number`. No ponerle `fontWeight` a un texto con la letra ancha.
 - Apariencia tipo app de Apple (el dueño lo recalca: «diseño muy premium tipo Apple», 2026-12-18): tipografía del sistema, Liquid Glass, esquinas continuas, hápticos suaves, animaciones con muelles, cuidado con el margen superior bajo el encabezado nativo (`contentInsetAdjustmentBehavior="automatic"`).
 - **Curvas concéntricas**: cuando una forma redondeada contiene otra pegada a su borde, radio exterior = radio interior + margen (p. ej. pista 28 con margen 8 y burbuja 20). No meter una píldora dentro de una tarjeta de esquinas distintas con poco margen.
