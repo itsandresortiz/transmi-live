@@ -9,7 +9,7 @@ import { nowMs } from "@/clock";
 import { useTransitVersion } from "@/hooks";
 import { useColors } from "@/ui/theme";
 import { useAccessibility } from "@/accessibility";
-import { litColorAt, SIGNAL_LIGHT_COLOR, signalGlowGeo, signalHeadings, signalRot, BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, deep3d, zoomKeepingTilt, STATION_3D_MIN_ZOOM, busVolumes, platformTag, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
+import { litColorAt, SIGNAL_LIGHT_COLOR, signalGlowGeo, signalHeadings, signalRot, BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, deep3d, zoomKeepingTilt, STATION_3D_MIN_ZOOM, busVolumes, platformTag, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, fireworksDay, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
 import { TRUNK_LINES } from "@transmi/domain";
 import { useSemaforos } from "./semaforos";
 import { useTestsMode } from "@/tests";
@@ -75,8 +75,6 @@ interface Props {
 }
 
 /** El mapa de buses en vivo: base, trazado de la ruta, paradas (al acercarse), buses y tu ubicación. */
-/** TransMiCable en obra (no cambia mientras corre la app). */
-const UPCOMING = upcomingCablesGeo();
 
 export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMap({ system = null, routeId = null, focusStopId = null, highlightIds = [], trip = null, onlyRoutes = null, active = true, showSignals = true, showStations = true, showTraffic = false, view3d: want3d = false, onView, compact = false, calm = false, attributionPosition = { bottom: 100, right: 8 }, onBus, onStop, children }, ref) {
   const c = useColors();
@@ -169,6 +167,11 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     }
     return { lines: { type: "FeatureCollection", features: lines } as FeatureCollection<LineString>, stops: { type: "FeatureCollection", features: [...stops.values()] } as FeatureCollection<Point> };
   }, [transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** El cable que aún no viene en los datos oficiales (San Cristóbal): cambia solo el día en que abre, también con la app abierta. */
+  const [today, setToday] = useState(() => fireworksDay(nowMs()));
+  useEffect(() => { const id = setInterval(() => setToday(fireworksDay(nowMs())), 60_000); return () => clearInterval(id); }, []);
+  const upcoming = useMemo(() => upcomingCablesGeo(transit, nowMs()), [transit.network, today]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Cabinas del cable SIMULADAS según el horario oficial (TransMilenio no envía su ubicación): solo con el cable en pantalla, una vez por
    *  segundo, más suaves que los buses. Al tocar una se puede empezar «Voy en esta cabina». */
@@ -401,12 +404,12 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
       <GeoJSONSource id="cable-line" data={cable.lines}>
         <Layer id="cable-line" type="line" beforeId={UNDER_3D} {...sp({ lineColor: c.dark ? "#e8e8ed" : "#1c1c1e", lineOpacity: 0.9, lineWidth: ["interpolate", ["linear"], ["zoom"], 10, 1.5, 14, 3, 17, 5], lineDasharray: [2, 1.2], lineCap: "butt", lineJoin: "round" })} />
       </GeoJSONSource>
-      {/* TransMiCable en obra (San Cristóbal): tenue, punteado y con «Próximamente»; siempre montado */}
-      <GeoJSONSource id="cable-upcoming-line" data={UPCOMING.lines as never}>
-        <Layer id="cable-upcoming-line" type="line" beforeId={UNDER_3D} {...sp({ lineColor: c.dark ? "#e8e8ed" : "#1c1c1e", lineOpacity: 0.35, lineWidth: ["interpolate", ["linear"], ["zoom"], 10, 1.2, 14, 2.6, 17, 4], lineDasharray: [1, 1.6], lineCap: "butt", lineJoin: "round" })} />
+      {/* TransMiCable que aún no viene en los datos oficiales (San Cristóbal): tenue hasta que abre; siempre montado */}
+      <GeoJSONSource id="cable-upcoming-line" data={upcoming.lines as never}>
+        <Layer id="cable-upcoming-line" type="line" beforeId={UNDER_3D} {...sp({ lineColor: c.dark ? "#e8e8ed" : "#1c1c1e", lineOpacity: ["get", "op"], lineWidth: ["interpolate", ["linear"], ["zoom"], 10, 1.5, 14, 3, 17, 5], lineDasharray: [2, 1.2], lineCap: "butt", lineJoin: "round" })} />
       </GeoJSONSource>
-      <GeoJSONSource id="cable-upcoming-stations" data={UPCOMING.stations as never} onPress={(e) => { const p = e.nativeEvent.features[0]?.properties; if (p?.name) Alert.alert(`${String(p.line)}: ${String(p.name)}`, `${String(p.note)}. Todavía no presta servicio: cuando TransMilenio lo abra, aparecerá aquí con su horario.`); }}>
-        <Layer id="cable-upcoming-station" type="symbol" minzoom={11} {...sp({ iconImage: "cabina", iconSize: ["interpolate", ["linear"], ["zoom"], 11, 0.18, 15, 0.3], iconRotate: ["get", "rot"], iconRotationAlignment: "map", iconAllowOverlap: true, iconIgnorePlacement: true, iconOpacity: 0.35, textField: ["step", ["zoom"], "", 12.5, ["concat", ["get", "name"], "\nPróximamente"]], textFont: ["Noto Sans Regular"], textSize: 11.5, textOffset: [0, 1.6], textAnchor: "top", textOptional: true, textColor: c.dark ? "#b4b4bb" : "#6c6c70", textHaloColor: nameHalo, textHaloWidth: 2 })} />
+      <GeoJSONSource id="cable-upcoming-stations" data={upcoming.stations as never} onPress={(e) => { const p = e.nativeEvent.features[0]?.properties; if (p?.name) Alert.alert(`${String(p.line)}: ${String(p.name)}`, String(p.note)); }}>
+        <Layer id="cable-upcoming-station" type="symbol" minzoom={11} {...sp({ iconImage: "cabina", iconSize: ["interpolate", ["linear"], ["zoom"], 11, 0.18, 15, 0.3], iconRotate: ["get", "rot"], iconRotationAlignment: "map", iconAllowOverlap: true, iconIgnorePlacement: true, iconOpacity: ["get", "op"], textField: ["step", ["zoom"], "", 12.5, ["concat", ["get", "name"], "\n", ["get", "tag"]]], textFont: ["Noto Sans Regular"], textSize: 11.5, textOffset: [0, 1.6], textAnchor: "top", textOptional: true, textColor: c.dark ? "#b4b4bb" : "#6c6c70", textHaloColor: nameHalo, textHaloWidth: 2 })} />
       </GeoJSONSource>
       <GeoJSONSource id="cable-cabins" data={cabins} onPress={(e) => { const f = e.nativeEvent.features[0]?.properties?.from; if (typeof f === "number") onCabin(f); }}>
         <Layer id="cable-cabin" type="symbol" minzoom={12.5} {...sp({ iconImage: "cabina", iconSize: ["interpolate", ["linear"], ["zoom"], 12.5, 0.14, 15, 0.22, 18, 0.34], iconRotate: ["get", "rot"], iconRotationAlignment: "map", iconAllowOverlap: true, iconIgnorePlacement: true, iconOpacity: 0.72 })} />

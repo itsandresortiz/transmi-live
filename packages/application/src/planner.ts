@@ -206,7 +206,8 @@ function buildIndex(state: TransitState): Index {
   const station = stopIds.map((id) => { const st = state.stopById(id), l = st ? state.labelOf(st) : undefined; return l?.wagon != null ? l.title : ""; });
   const trunkKey = stopIds.map((id) => { const st = state.stopById(id), l = st ? state.labelOf(st) : undefined; return l?.wagon != null || l?.platform ? trunkStationKey(l.title) : ""; });
   // las plataformas de alimentadores de un portal («Portal Suba Alim Plat1», «Portal Norte Alimentación») están adentro: pasar a ellas no es
-  // salir del sistema. Se les da la estación del portal más cercano (a menos de 500 m)
+  // salir del sistema. Se les da la estación del portal más cercano (a menos de 500 m). Igual la estación
+  // del TransMiCable junto al portal (Portal Tunal): el transbordo no cobra otro pasaje, y contarlo como salida escondía los viajes con cable
   const portals = stopIds.map((id, i) => ({ i, st: state.stopById(id) })).filter((x) => x.st && state.labelOf(x.st).platform);
   stopIds.forEach((id, i) => {
     if (trunkKey[i]) return;
@@ -214,7 +215,7 @@ function buildIndex(state: TransitState): Index {
     if (!st) return;
     let best = 500, key = "";
     for (const p of portals) { const d = hav(st.position, p.st!.position); if (d < best) { best = d; key = trunkKey[p.i]!; } }
-    if (key && (/alim/i.test(st.name) || atStop[i]!.some((x) => patterns[x.p]!.route.system === "alimentador"))) trunkKey[i] = key;
+    if (key && (/alim/i.test(st.name) || atStop[i]!.some((x) => patterns[x.p]!.route.system === "alimentador" || patterns[x.p]!.route.system === "cable"))) trunkKey[i] = key;
   });
   const out: Index = { trunkKey, timeKey: "", stopIds, stopIdx, lat: Float64Array.from(lat), lon: Float64Array.from(lon), patterns, atStop, grid, neighbors: new Map(), byRoute, station, head, learned: state.network.learnedTransfers };
   indexCache.set(state.network, out);

@@ -169,7 +169,7 @@ export default function StopSheet() {
           <Card style={{ gap: space[1] }}>
             <Text style={[type.caption, { color: c.muted }]}>TRANSMICABLE · SEGÚN HORARIO</Text>
             <Text style={[type.headline, { color: c.text }]}>{cable.text.replace(" (según horario)", "")}</Text>
-            <Text style={[type.caption, { color: c.muted }]}>Portal Tunal · Juan Pablo II · Manitas · Mirador del Paraíso. Las cabinas no envían su ubicación: esto sale del horario oficial de TransMilenio.</Text>
+            <Text style={[type.caption, { color: c.muted }]}>{/tunal/i.test(here[0]!.longName) ? "Portal Tunal · Juan Pablo II · Manitas · Mirador del Paraíso. " : ""}Las cabinas no envían su ubicación: esto sale del horario oficial de TransMilenio.</Text>
             {/* «Voy en el cable»: como «Voy en este bus», con tu ubicación (las cabinas no envían la suya). Un botón por sentido */}
             {cableTrips.map((t) => <PrimaryButton key={t.id} symbol="cablecar.fill" label={`Voy en el cable hacia ${t.to.replace(" · TransMiCable", "")}`} onPress={() => { useRide.getState().set(t.id, null); router.push({ pathname: "/ride/[id]", params: { id: t.id } }); }} />)}
           </Card>

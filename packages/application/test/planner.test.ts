@@ -51,6 +51,17 @@ describe("planificador de viajes", () => {
     expect(names).toEqual(["X1", "Z2"]);
     expect(best!.waitSeconds).toBeGreaterThan(0);
   });
+  it("pasar del portal al TransMiCable no es salir del sistema (no se esconde ni se dice que hay otro pasaje)", () => {
+    const s0 = world(), net = new TransitNetwork();
+    for (const [id, x] of s0.network.stops) net.stops.set(id, id === "A4" ? { ...x, name: "Portal Tunal T1" } : x);
+    for (const [id, x] of s0.network.routes) net.routes.set(id, id === "2" ? { ...x, system: "cable" } : x);
+    for (const [id, x] of s0.network.shapes) net.shapes.set(id, x);
+    const s = new TransitState(); s.setNetwork(net);
+    expect(s.labelOf(net.stops.get("A4")!).platform).toBeTruthy();
+    const best = planTrip(s, at(0, 0.0003), { name: "d", position: net.stops.get("B3")!.position }, { nowMs: now }).find((x) => x.legs.some((l) => l.kind === "ride" && l.system === "cable"));
+    expect(best).toBeTruthy();
+    expect(best!.exits ?? 0).toBe(0);
+  });
   it("elige la parada por la caminata real por las calles, no en línea recta", () => {
     const o = at(1.6, 0.0003), d = at(8, 0.0003);
     const first = (r: Itinerary[]) => (r[0]!.legs.find((l) => l.kind === "ride") as { board: { id: string } }).board.id;

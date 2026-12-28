@@ -39,3 +39,26 @@ describe("cabinas simuladas según el horario", () => {
     expect(early.length).toBeGreaterThan(0); expect(early.length).toBeLessThanOrEqual(2);
   });
 });
+
+import { UPCOMING_CABLES, upcomingCableSay, upcomingCablesGeo } from "../src";
+describe("cable que aún no viene en los datos oficiales (San Cristóbal)", () => {
+  const c = UPCOMING_CABLES[0]!, say = (iso: string) => upcomingCableSay(c, Date.parse(iso));
+  it("cambia solo a la medianoche de Bogotá del día en que abre", () => {
+    expect(say("2026-12-29T04:59:00Z")).toMatchObject({ open: false, tag: "Abre el 29 de diciembre" });
+    expect(say("2026-12-29T05:01:00Z")).toMatchObject({ open: true, tag: "Abre hoy" });
+    expect(say("2026-12-30T05:01:00Z")).toMatchObject({ open: true, tag: "Horario por confirmar" });
+    expect(say("2027-02-01T12:00:00Z").note).toContain("En operación desde el 29 de diciembre");
+  });
+  it("deja de dibujarse cuando TransMilenio la agrega a sus datos, y no por el otro cable", () => {
+    const s3 = new TransitState(), net = new TransitNetwork(), now = Date.parse("2026-12-30T12:00:00Z");
+    const add = (id: string, lat: number, lon: number) => {
+      net.routes.set(id, { id, shortName: "CABLE", longName: "", system: "cable" } as never);
+      net.stops.set(`${id}s`, { id: `${id}s`, code: "", name: id, position: { lat, lon } });
+      net.shapes.set(id, [{ routeId: id, direction: "0", headsign: "", points: [{ lat, lon }, { lat: lat - 0.01, lon }], stopIds: [`${id}s`] }]);
+    };
+    add("C_1", 4.5692, -74.1397); s3.setNetwork(net);
+    expect(upcomingCablesGeo(s3, now).stations.features.map((f) => [f.properties.name, f.properties.op])).toEqual([["20 de Julio", 1], ["La Victoria", 1], ["Altamira", 1]]);
+    add("C_2", 4.5662, -74.0951);
+    expect(upcomingCablesGeo(s3, now).lines.features).toHaveLength(0);
+  });
+});

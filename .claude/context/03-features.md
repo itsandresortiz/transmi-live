@@ -68,7 +68,7 @@ Una sola página con mapa a pantalla completa y una hoja deslizable (`ui/Sheet.t
 
 - **Mensajes del dueño** (web y app desde 1.0.1): `mensajes.json` en la raíz del repo → en la línea de «En vivo», AL LADO del estado (desde 2026-11-19: «En vivo · hace N s | ● mensaje», el mensaje se desliza si no cabe, siempre hacia la izquierda como una cinta desde 2026-12-21; antes lo reemplazaba) y primera tarjeta de Avisos, rotulado «Aviso de TransMi LIVE». Cómo escribirlos: clave `como_usarlo` y `ejemplo` dentro del mismo archivo.
 
-- **TransMiCable** (2026-11-21, web y app): línea y estaciones siempre visibles en el mapa (cabina roja y negra), ficha de estación con el horario oficial (cada 10–16 s, «según horario», nunca «en vivo»: las cabinas no reportan posición), incluido en «Cómo llegar». Solo la línea de Ciudad Bolívar (C_1); la de San Cristóbal no está en el GTFS.
+- **TransMiCable** (2026-11-21, web y app): línea y estaciones siempre visibles en el mapa (cabina roja y negra), ficha de estación con el horario oficial (cada 10–16 s, «según horario», nunca «en vivo»: las cabinas no reportan posición), incluido en «Cómo llegar». Solo la línea de Ciudad Bolívar (C_1); la de San Cristóbal no está en el GTFS. **San Cristóbal** (2026-12-28): cambia sola el día de apertura (`opens` en `cable-upcoming.ts`, 29-dic-2026): tenue «Abre el 29 de diciembre» → normal «Abre hoy» → «Horario por confirmar»; sin horas, cabinas ni «Cómo llegar» hasta que venga en el GTFS (entonces la nuestra se esconde sola). El paso portal → cable no cuenta como salir del sistema.
 
 ## Añadido 2026-11-24 (1.0.9)
 - **Mapa sin conexión** (app): `src/map/offlineMap.ts`, interruptor en Más → «Mapa sin conexión».

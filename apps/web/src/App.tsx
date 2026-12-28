@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { alertKey, firstRun, useAlertsSeen } from "./ui/alertsSeen";
 import { createRoot } from "react-dom/client";
-import { type SignalRow, litTick, deep3d, prepareNetworkInSlices, simulatedCabins, alertStretch, connectionStatus, routeAlertViews, trafficSegments, trunkStations, rideAhead, upcomingAtStop, type ConnectionStatus, serviceClosedNow } from "@transmi/application";
+import { type SignalRow, litTick, deep3d, prepareNetworkInSlices, simulatedCabins, fireworksDay, upcomingCablesGeo, alertStretch, connectionStatus, routeAlertViews, trafficSegments, trunkStations, rideAhead, upcomingAtStop, type ConnectionStatus, serviceClosedNow } from "@transmi/application";
 import { RoadPath, SYSTEM_LABEL, toWorld } from "@transmi/domain";
 import { CONFIG, liveData, loadDepartures, loadHopProfile, loadServiceEnds, loadSignalWaits, networkSource, transit } from "./composition-root";
 import { nowMs, nowSec } from "./clock";
@@ -280,6 +280,14 @@ export function App() {
     const id = setInterval(tick, 500);
     return () => clearInterval(id);
   }, [net]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // el cable que aún no viene en los datos oficiales (San Cristóbal): cambia solo el día en que abre, también con la página abierta
+  useEffect(() => {
+    let day = "";
+    const tick = () => { const m = mc.current, d = fireworksDay(nowMs()); if (!m || d === day) return; day = d; void m.ready.then(() => m.setUpcomingCables(upcomingCablesGeo(transit, nowMs()))); };
+    tick();
+    const id = setInterval(tick, 60_000);
+    return () => clearInterval(id);
+  }, [net]);
   useEffect(() => { br.current?.setFollow(ui.followId); }, [ui.followId]);
   useEffect(() => { br.current?.setFollowPaused(ui.followPaused); }, [ui.followPaused]);
   useEffect(() => {

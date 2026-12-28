@@ -65,7 +65,7 @@ export function StopView({ th, act }: { th: MapTheme; act: Actions }) {
         <div className="card">
           <span className="rb" style={{ ["--c" as string]: routeBadgeColor(th, cable[0]!) }}>TransMiCable</span>
           <div className="ct">{cableInfo(transit, cable[0]!.id, nowSec * 1000)?.text ?? "Horario no disponible"}</div>
-          <div className="cs">Recorrido: Portal Tunal · Juan Pablo II · Manitas · Mirador del Paraíso. Las cabinas no envían su ubicación: esto sale del horario oficial de TransMilenio.</div>
+          <div className="cs">{/tunal/i.test(cable[0]!.longName) ? "Recorrido: Portal Tunal · Juan Pablo II · Manitas · Mirador del Paraíso. " : ""}Las cabinas no envían su ubicación: esto sale del horario oficial de TransMilenio.</div>
         </div>
       ) : many ? (
         <>

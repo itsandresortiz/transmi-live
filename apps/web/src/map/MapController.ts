@@ -150,7 +150,7 @@ export class MapController {
     }
     if (!m.hasImage("cabina")) m.addImage("cabina", cableCabinImage(3), { pixelRatio: 3 });
     this.src("cable-line"); this.src("cable-stations"); this.src("cable-cabins");
-    { const up = upcomingCablesGeo(); this.src("cable-upcoming-line", up.lines as never); this.src("cable-upcoming-stations", up.stations as never); }
+    this.src("cable-upcoming-line"); this.src("cable-upcoming-stations");
 
     const lineLayout = { "line-cap": "round", "line-join": "round" } as const;
     m.addLayer({
@@ -264,13 +264,13 @@ export class MapController {
       id: "semaforos-icons", type: "symbol", source: "semaforos-cerca", minzoom: 15.4,
       layout: { "icon-image": "semaforo", "icon-size": ["interpolate", ["linear"], ["zoom"], 15.4, 0.55, 18, 0.95], "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
     });
-    // TransMiCable en obra (San Cristóbal): tenue, punteado y con «Próximamente»; no es servicio
+    // TransMiCable que aún no viene en los datos oficiales (San Cristóbal): tenue hasta que abre; después, normal y con «Horario por confirmar»
     m.addLayer({ id: "cable-upcoming-line", type: "line", source: "cable-upcoming-line", layout: lineLayout,
-      paint: { "line-color": t.system.cable, "line-opacity": 0.35, "line-width": zoomWidth([9, 1.2], [14, 2.6], [18, 4]), "line-dasharray": [1, 1.6] } });
+      paint: { "line-color": t.system.cable, "line-opacity": ["get", "op"], "line-width": zoomWidth([9, 1.5], [14, 3], [18, 5]), "line-dasharray": [2, 1.2] } });
     m.addLayer({ id: "cable-upcoming-stations", type: "symbol", source: "cable-upcoming-stations", minzoom: 11,
       layout: { "icon-image": "cabina", "icon-size": ["interpolate", ["linear"], ["zoom"], 11, 0.5, 15, 0.85], "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-allow-overlap": true,
-        "text-field": ["step", ["zoom"], "", 12.5, ["concat", ["get", "name"], "\nPróximamente"]], "text-font": FONT, "text-size": 11.5, "text-offset": [0, 1.5], "text-anchor": "top", "text-optional": true },
-      paint: { "icon-opacity": 0.35, "text-color": t.label, "text-halo-color": t.halo, "text-halo-width": 1.6, "text-opacity": 0.85 } });
+        "text-field": ["step", ["zoom"], "", 12.5, ["concat", ["get", "name"], "\n", ["get", "tag"]]], "text-font": FONT, "text-size": 11.5, "text-offset": [0, 1.5], "text-anchor": "top", "text-optional": true },
+      paint: { "icon-opacity": ["get", "op"], "text-color": t.label, "text-halo-color": t.halo, "text-halo-width": 1.6, "text-opacity": 0.85 } });
     // cabinas SIMULADAS según el horario (TransMilenio no envía su ubicación): más suaves que los buses para no pasar por reales
     m.addLayer({ id: "cable-cabins", type: "symbol", source: "cable-cabins", minzoom: 12.5,
       layout: { "icon-image": "cabina", "icon-size": ["interpolate", ["linear"], ["zoom"], 12.5, 0.45, 15, 0.75, 18, 1.1], "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
@@ -860,6 +860,10 @@ export class MapController {
   }
 
   /** Cabinas del cable simuladas según el horario (las pone App cada medio segundo). */
+  setUpcomingCables(geo: ReturnType<typeof upcomingCablesGeo>) {
+    (this.map.getSource("cable-upcoming-line") as GeoJSONSource | undefined)?.setData(geo.lines as never);
+    (this.map.getSource("cable-upcoming-stations") as GeoJSONSource | undefined)?.setData(geo.stations as never);
+  }
   setCabins(data: FeatureCollection<Point>) { (this.map.getSource("cable-cabins") as GeoJSONSource | undefined)?.setData(data); }
   /** ¿Se ve el cable en pantalla con zoom suficiente? (para no calcular cabinas que nadie ve) */
   cabinsVisible(): boolean {
