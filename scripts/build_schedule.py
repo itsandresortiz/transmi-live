@@ -8,6 +8,7 @@ Uso: python3 scripts/build_schedule.py GTFS.zip schedule.json
 """
 import csv, datetime, io, json, statistics, sys, zipfile
 from collections import Counter, defaultdict
+from patch_gtfs import suspended
 
 BUCKETS = [(0, 5), (5, 7), (7, 9), (9, 12), (12, 15), (15, 17), (17, 20), (20, 48)]   # horas del día (el horario pasa de 24 h)
 
@@ -69,9 +70,13 @@ def main(src, dst):
         pass
     dates = {d: c.most_common(1)[0][0] for d, c in special.items()}
     fill_holidays(dates, datetime.date.today())
-    # viaje representativo por ruta y sentido (igual que slim_gtfs.py)
+    # viaje representativo por ruta y sentido (igual que slim_gtfs.py); las rutas suspendidas hoy quedan sin horario
+    off_now = suspended()
+    off_ids = {r["route_id"] for r in rows(z, "routes.txt") if r["route_short_name"] in off_now} if off_now else set()
+    if off_ids: print("rutas suspendidas, sin horario:", ", ".join(sorted(off_now)))
     shape_count, trip_key, trip_info = Counter(), {}, {}
     for r in rows(z, "trips.txt"):
+        if r["route_id"] in off_ids: continue
         key = (r["route_id"], r.get("direction_id", ""), r.get("shape_id", ""))
         shape_count[key] += 1
         trip_key[r["trip_id"]] = key
@@ -221,7 +226,8 @@ def main(src, dst):
     with open(dst, "w") as f:
         json.dump(out, f, separators=(",", ":"))
     # primer y último viaje programado de cada ruta por tipo de día: sirve para marcar «último servicio»
-    se = {"v": 2, "routes": {}, "dates": dates}
+    # una ruta suspendida queda anotada sin días: así «Cómo llegar» sabe que hoy no sale (sin anotarla sería «horario desconocido»)
+    se = {"v": 2, "routes": {rid: {} for rid in off_ids}, "dates": dates}
     for (rid, dtype), (first, last) in ends.items():
         r = se["routes"].setdefault(rid, {})
         r[dtype] = {"first": [first[1], first[0]], "last": [last[1], last[0]]}

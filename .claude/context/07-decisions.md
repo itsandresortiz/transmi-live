@@ -4,6 +4,11 @@ Formato: **Decisión** · contexto · alternativa descartada · por qué. (Más 
 
 ## 2026-12
 
+### Los cierres temporales se corrigen en el GTFS, no solo en la red (2026-12-28)
+- Contexto: `TEMP_STOP_CHANGES` cambia la red pero no `departures.json`: el vagón cerrado seguía con horas programadas y el que recibe la ruta no las tenía.
+- Decisión: los cierres nuevos van en `STOP_CHANGES` de `scripts/patch_gtfs.py`, antes de sacar red y horarios. `TEMP_STOP_CHANGES` queda como estaba, vacío de casos vigentes.
+- Trade-off: el cambio de fecha entra con la red de la madrugada (~4:30 a. m.) y un teléfono con copia guardada puede tardar hasta 12 h.
+
 ### «Más» corta y una ventana «Ajustes» (2026-12-28)
 El dueño: «tiene muchas cosas». Quedó a la vista lo de todos los días; apariencia, casa y trabajo, mapa sin conexión, compartir, privacidad y créditos (se tocan una vez) van en «Ajustes». Descartado: plegar secciones dentro de Más (sigue larga y no es como en iPhone).
 

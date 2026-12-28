@@ -136,7 +136,9 @@ export function applyStopPatches(dto: NetworkDto, patches: readonly StopPatch[] 
  *  Solo vale entre `from` y `to` (fechas de Bogotá, ambas incluidas); fuera de esas fechas no hace nada, así que no hay que acordarse
  *  de borrarlo. Como el GTFS no trae estos cierres y los avisos en vivo tampoco, sin esto «Cómo llegar» mandaría a la gente a un
  *  vagón cerrado. Se aplica al armar la red: en el workflow «GTFS diario» (así les llega también a las apps ya publicadas) y en cada
- *  apertura de la web y de la app. */
+ *  apertura de la web y de la app.
+ *  Ojo: aquí solo cambia la red, no las horas programadas de cada parada. Los cierres nuevos van en `STOP_CHANGES` de
+ *  scripts/patch_gtfs.py, que corrige las dos cosas a la vez. */
 export interface TempStopChange {
   /** Lo que anunció TransMilenio y cuándo. */
   why: string;
@@ -239,6 +241,22 @@ export function applyTempStopChanges(dto: NetworkDto, nowMs = Date.now(), change
  *  publicada (`NetworkDto.notices`): basta cambiarlo aquí y esperar la red de la madrugada (o lanzar «GTFS diario»). */
 export interface TempNotice { title: string; text: string; routes: string[]; stops: string[]; from: string; to: string }
 export const TEMP_NOTICES: readonly TempNotice[] = [
+  // Calle 53 - Universidad Manuela Beltrán (cartel oficial, 2026-12-28). Los cambios de vagón y la suspensión están en scripts/patch_gtfs.py
+  {
+    title: "Calle 53: vagón 3 cerrado hacia el sur",
+    text: "Del 28 de diciembre al 6 de enero el vagón 3 de Calle 53 - Universidad Manuela Beltrán está cerrado en sentido norte-sur. La ruta 8 para en el vagón 2 y la J24 en el vagón 1. Hacia el norte todo sigue igual. Del 7 al 11 de enero se cierra el vagón 1.",
+    routes: ["8", "J24"], stops: ["74434", "74432", "74430"], from: "2026-12-28", to: "2027-01-06",
+  },
+  {
+    title: "Calle 53: vagón 1 cerrado hacia el sur",
+    text: "Del 7 al 11 de enero el vagón 1 de Calle 53 - Universidad Manuela Beltrán está cerrado en sentido norte-sur. Las rutas H15 y H27 paran en el vagón 3 y la H20 en el vagón 2. La 8 y la J24 vuelven al vagón 3. Hacia el norte todo sigue igual.",
+    routes: ["H15", "H20", "H27", "8", "J24"], stops: ["74430", "74432", "74434"], from: "2027-01-07", to: "2027-01-11",
+  },
+  {
+    title: "La B23 y la K23 no operan hasta el 9 de enero",
+    text: "TransMilenio suspende la ruta B23-K23 por temporada, del 28 de diciembre al 9 de enero.",
+    routes: ["B23", "K23"], stops: [], from: "2026-12-28", to: "2027-01-09",
+  },
   {
     // anuncio de TransMilenio (2026-12-18); aún no vienen en el GTFS: cuando lleguen, la app las mostrará y calculará sola
     title: "Nuevas rutas D80 y M80 por la Calle 80",

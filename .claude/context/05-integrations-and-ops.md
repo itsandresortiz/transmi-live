@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | `deploy-web.yml` («Publicar app web») | `push` a `main` (si cambian `apps/**`, `packages/**`, `tools/seo.ts`, `tools/semaforos.ts`, lockfiles), lunes 09:17 UTC, manual | `npm ci` → `npm test` → build → SEO → semáforos → Pages. **Si las pruebas fallan no se publica**. Tiene concurrencia (un push nuevo cancela el anterior) |
 | `live-data.yml` («Datos en vivo») | cada 5 min + se re-lanza a sí mismo | Copia `positions/tripupdates/alerts` a `live-data` (`scripts/live_loop.sh`) |
-| `gtfs-daily.yml` | 04:30 Bogotá y manual | `patch_gtfs.py` (recorridos cambiados que TransMilenio publicó solo para algunos días, lista `REROUTES`) → `slim_gtfs.py` → `gtfs-lite.zip`; `build_schedule.py` → rama `schedule-data` |
+| `gtfs-daily.yml` | 04:30 Bogotá y manual | `patch_gtfs.py` (recorridos cambiados que TransMilenio publicó solo para algunos días, lista `REROUTES`; cierres temporales de vagones `STOP_CHANGES` y rutas suspendidas `SUSPENDED`) → `slim_gtfs.py` → `gtfs-lite.zip`; `build_schedule.py` → rama `schedule-data` |
 | `health.yml` («Vigilancia de datos») | Cada ~30 min, lanzada por `live-data.yml` (el horario :11 y :41 es respaldo: GitHub lo atrasa 4–8 h) | Abre/actualiza/cierra un issue `salud-datos` si los datos fallan |
 | `historia.yml` | continuo, turnos de 5 h 30 min (se relanza solo; lo revisa `live-data`) | Historial de pasos de buses, retrasos y avisos en el borrador `historia-AAAA-MM` (ver `04`). |
 | `historia-cierre.yml` | 3:23, 4:23 y 7:23 a. m. y al relevar turno | Une los días terminados, los comprueba (`calidad-DIA`) y actualiza el cuadro de control; si algo no cuadra conserva los parciales y `health` avisa |
