@@ -113,3 +113,4 @@ No se muestra nada si falta el dato, pasa de una hora, es más viejo que 10 min 
 ## Buscador de lugares (2026-12-28; web ya, app desde la 1.1.4)
 - En «Cómo llegar» y en el buscador general: estaciones y paradas, luego «Lugares» (oficiales, barrios y negocios; en el teléfono, sin señal) y al final «Direcciones y más lugares» (Catastro y Photon, con red). Cada fila: nombre, dirección o clase y la estación de TransMilenio más cercana. Orden: parecido del nombre, zona pedida, cercanía y confianza.
 - Mapa: nombres de parques (verde) y centros comerciales (café) desde el zoom 14.
+- Paso a paso: «Bájate en» es un paso propio (`AlightStep` en la app, `.step.alight` en la web), con `stopParts` y `transferNext` de `text-format.ts`.

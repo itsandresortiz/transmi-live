@@ -1,5 +1,5 @@
-import { durText, hm, metersText as meters, mins, transferDetail, transferTitle, transfersText } from "@transmi/application";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { durText, hm, metersText as meters, mins, stopParts, transferDetail, transferNext, transfersText } from "@transmi/application";
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
 import { type Itinerary, type Leg, type PlanPlace, type RideLeg, type WalkLeg, type LegDeparture, alertView, destinationNotices, diagnosePlan, nextDepartures, normalizePlace, placeToPlan, sameSpot, searchPlanPlaces, transfersOf, TRAVEL_CHOICES } from "@transmi/application";
 import { usePlaceIndex } from "./lugaresOficiales";
@@ -375,7 +375,7 @@ function Steps({ it, th, act, nowS }: { it: Itinerary; th: MapTheme; act: Action
       {it.legs.map((l, i) => isWalk(l) ? (tpAt.get(i + 1) && i > 0 ? (
         <li key={i} className="step walk">
           <span className="sico" style={{ color: "var(--accent)" }}><Swap /></span>
-          <div><b>{transferTitle(tpAt.get(i + 1)!)}</b><div className="sd">{transferDetail(tpAt.get(i + 1)!)}</div></div>
+          <div><b>{transferNext(tpAt.get(i + 1)!)}</b><div className="sd">{transferDetail(tpAt.get(i + 1)!, tpAt.get(i + 1)!.boardStation !== tpAt.get(i + 1)!.station)}</div></div>
         </li>
       ) : (
         <li key={i} className="step walk">
@@ -383,19 +383,17 @@ function Steps({ it, th, act, nowS }: { it: Itinerary; th: MapTheme; act: Action
           <div><b>Camina {durText(l.seconds)}</b> <small>({meters(l.meters)})</small><div className="sd">hasta {l.toName}</div></div>
         </li>
       )) : (
-        <li key={i} className="step ride" style={{ ["--c" as string]: routeBadgeColor(th, transit.routeById(l.routeId), l.system) }}>
+        <Fragment key={i}><li className="step ride" style={{ ["--c" as string]: routeBadgeColor(th, transit.routeById(l.routeId), l.system) }}>
           <span className="rb sm">{l.shortName}</span>
           <div>
             <b>{l.headsign ? `${l.shortName} hacia ${l.headsign}` : `${SYSTEM_LABEL[l.system]} ${l.shortName}`}</b>
             <div className="sd">Sube en <b>{l.board.name}</b></div>
             {i === it.legs.findIndex(isRide) ? <NextBus leg={l} nowS={nowS} compact />
               : <div className="sd">Pasa cada ~{mins(l.headwaySeconds)} min · espera aprox. {durText(l.waitSeconds)}</div>}
-            <div className="sd">{l.stops} {l.stops === 1 ? "parada" : "paradas"} · {durText(l.rideSeconds)}</div>
             {l.between.length > 0 && (
               <details className="via"><summary>Ver las {l.between.length} {l.between.length === 1 ? "parada intermedia" : "paradas intermedias"}</summary>
                 <ul>{l.between.map((b) => <li key={b.id}>{b.name}</li>)}</ul></details>
             )}
-            <div className="sd">Baja en <b>{l.alight.name}</b></div>
             {l.lowFrequency && <div className="swarn">Esta ruta pasa con poca frecuencia (cada ~{mins(l.headwaySeconds)} min).</div>}
             {l.alerts > 0 && <div className="swarn">Hay {l.alerts} {l.alerts === 1 ? "aviso" : "avisos"} de servicio en esta ruta. <button className="tlink" onClick={() => setTab("avisos")}>Ver avisos</button></div>}
             <div className="sbtns">
@@ -405,6 +403,11 @@ function Steps({ it, th, act, nowS }: { it: Itinerary; th: MapTheme; act: Action
             </div>
           </div>
         </li>
+        <li className="step alight" style={{ ["--c" as string]: routeBadgeColor(th, transit.routeById(l.routeId), l.system) }}>
+          <span className="adot" aria-hidden="true" />
+          <div><div className="ah">Bájate en</div><b>{stopParts(l.alight.name).station}</b>
+            <div className="sd">{[stopParts(l.alight.name).wagon, `${l.stops} ${l.stops === 1 ? "parada" : "paradas"}`, durText(l.rideSeconds)].filter(Boolean).join(" · ")}</div></div>
+        </li></Fragment>
       ))}
       <li className="step end"><span className="sico"><Pin /></span><div><b>Llegas a las {hm(it.arriveAt)}</b>
         {it.legs.some(isRide) && <div className="sbtns"><button className="btn sm primary" onClick={() => useTrip.getState().start(it, usePlanner.getState().dest?.name ?? "")}>Seguir este viaje</button></div>}

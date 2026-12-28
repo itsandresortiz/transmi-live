@@ -18,10 +18,11 @@ export interface StopLabel {
   platform?: string;
 }
 
-const WAGON_RE = /^(.*?)\s+([A-F])\s*-\s*\d(?:\s*ó\s*\d)?(?:-[a-z]+)?\.?\s*$/i;
+// casi todas traen guion («Héroes A - 1 ó 5»); las de Puentelargo no («Puentelargo B 4 ó 6 II»): sin guion se exige la pareja de puertas
+const WAGON_RE = /^(.*?)\s+([A-F])(?:\s*-\s*\d(?:\s*ó\s*\d)?|\s+\d\s*ó\s*\d)(?:-[a-z]+)?(?:\s+I{1,3})?\.?\s*$/i;
 const PLATFORM_RE = /^(.*?)\s+T-?\s?(\d+[A-Z]?)(?:\s+([A-Z]))?\.?\s*$/i;
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
-const DOOR_RE = /\s[A-F]\s*-\s*(\d)(?:\s*ó\s*(\d))?(?:-[a-z]+)?\.?\s*$/i;
+const DOOR_RE = /\s[A-F](?:\s*-\s*|\s+(?=\d\s*ó))(\d)(?:\s*ó\s*(\d))?(?:-[a-z]+)?(?:\s+I{1,3})?\.?\s*$/i;
 /** Puerta(s) del vagón donde para el bus, según el nombre oficial: «Héroes A - 1 ó 5» → «Puerta 1 o 5»; vacío si el nombre no la trae.
  *  Un vagón tiene varias: sin esto, Héroes se lee «1, 1, 2, 2, 3, 3, 3» y no se sabe cuál es cuál. Ojo: el número no dice el sentido (ver 07-decisions). */
 export function stopDoorOf(name: string): string {

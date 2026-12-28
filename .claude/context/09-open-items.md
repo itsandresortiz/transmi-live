@@ -3,6 +3,7 @@
 Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mover a `08-changelog.md` cuando se resuelva.
 
 ## Por probar con el dueño (no verificado en dispositivo)
+- **«Bájate en» destacado** (2026-12-28, visto en navegador, sin ver en teléfono; 1.1.4): paso a paso con trasbordo, letra grande y Android.
 - **Buscador de lugares nuevo** (2026-12-28, web vista en navegador; app sin ver en teléfono, va en la 1.1.4): probar «smartfit calle 100», «teatro republik», «crepes gran estacion», «exito suba», con y sin señal (tras abrirlo una vez); que la primera apertura de «Cómo llegar» no se trabe mientras arma la lista, sobre todo en un Android modesto. Límites: faltan muchas tiendas D1/Ara y negocios pequeños (la fuente no es segura con ellos; el buscador público los completa); algunas sedes salen sin dirección (se distinguen por la estación cercana); algún negocio cerrado puede seguir saliendo.
 - **Nombres de centros comerciales en el mapa** (2026-12-28, web vista en navegador, app 1.1.4 sin ver): de cerca (zoom ≥14). Vienen de OpenStreetMap: a veces sale uno pequeño o que no lo es («Halley»).
 - **Saber qué busca la gente** (idea del dueño, 2026-12-28, sin construir, espera su sí): anónimo, solo conteos; búsquedas sin resultado y viajes por zonas. Exige servidor, privacidad y declaraciones de las tiendas.

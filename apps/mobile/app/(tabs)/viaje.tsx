@@ -10,7 +10,7 @@ import { router, useIsFocused } from "expo-router";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { SymbolView } from "@/ui/Symbol";
 import * as Haptics from "expo-haptics";
-import { TRAVEL_CHOICES, alertView, destinationNotices, type Itinerary, type PlanPlace, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, sameSpot, searchPlanPlaces, tidyName, transferDetail, transferTitle, transfersOf, tripGeometry } from "@transmi/application";
+import { TRAVEL_CHOICES, alertView, destinationNotices, type Itinerary, type PlanPlace, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, sameSpot, searchPlanPlaces, tidyName, stopParts, transferDetail, transferNext, transfersOf, tripGeometry } from "@transmi/application";
 import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { placeText } from "@/trip";
 import { NextBus } from "@/ui/NextBus";
@@ -429,12 +429,27 @@ function Step({ icon, line, children }: { icon: ReactNode; line?: string; childr
 /** El paso del trasbordo: en qué estación, de qué vagón a cuál, cuánto caminas y qué bus tomas. */
 function TransferStep({ t }: { t: TransferPoint }) {
   const c = useColors();
-  const title = transferTitle(t), detail = transferDetail(t);
+  const same = t.boardStation === t.station, title = transferNext(t), detail = transferDetail(t, !same);
   return (
     <Step line={c.line} icon={<View style={[styles.swapDot, { backgroundColor: c.accent + "22" }]}><SymbolView name="arrow.triangle.swap" tintColor={c.accent} size={14} /></View>}>
-      <View accessible accessibilityLabel={`${title}. ${detail}`}>
+      <View accessible accessibilityLabel={`Trasbordo. ${title}. ${detail}`}>
         <Text style={[type.eyebrow, { color: c.accent }]}>TRASBORDO</Text>
         <Text style={[type.headline, { color: c.text }]}>{title}</Text>
+        {detail ? <Text style={[type.caption, { color: c.muted }]}>{detail}</Text> : null}
+      </View>
+    </Step>
+  );
+}
+
+/** Dónde te bajas: paso propio al final de la línea de la ruta, con la estación en grande (dentro de los datos del bus se perdía). */
+function AlightStep({ l }: { l: RideLeg }) {
+  const c = useColors(), color = legColor(l.system, c.dark), { station, wagon } = stopParts(l.alight.name);
+  const detail = [wagon, `${l.stops} ${l.stops === 1 ? "parada" : "paradas"}`, durText(l.rideSeconds)].filter(Boolean).join(" · ");
+  return (
+    <Step line={c.line} icon={<View style={[styles.alightDot, { borderColor: color, backgroundColor: c.card }]} />}>
+      <View accessible accessibilityLabel={`Bájate en ${station}. ${detail}`}>
+        <Text style={[type.eyebrow, { color: c.muted }]}>BÁJATE EN</Text>
+        <Text style={[type.headline, { color: c.text, fontSize: 21, lineHeight: 26, fontWeight: "800" }]}>{station}</Text>
         <Text style={[type.caption, { color: c.muted }]}>{detail}</Text>
       </View>
     </Step>
@@ -495,12 +510,11 @@ function TripCard({ it, open, onPress, now }: { it: Itinerary; open: boolean; on
                     <Text style={[type.headline, { color: c.text }]}>{l.headsign ? `Hacia ${tidyName(l.headsign)}` : `${SYSTEM_LABEL[l.system]} ${l.shortName}`}</Text>
                     <Text style={[type.caption, { color: c.muted }]}>Sube en {l.board.name}</Text>
                     {i === firstAt ? <NextBus leg={l} now={now} compact /> : <Text style={[type.caption, { color: c.muted }]}>Pasa cada ~{mins(l.headwaySeconds)} min · espera aprox. {durText(l.waitSeconds)}</Text>}
-                    <Text style={[type.caption, { color: c.muted }]}>{l.stops} {l.stops === 1 ? "parada" : "paradas"} · {durText(l.rideSeconds)}</Text>
                     {l.lowFrequency ? <Text style={[type.caption, { color: "#d97706" }]}>Pasa con poca frecuencia (cada ~{mins(l.headwaySeconds)} min).</Text> : null}
-                    <Text style={[type.caption, { color: c.text, fontWeight: "700", marginTop: 2 }]}>Baja en {l.alight.name}</Text>
                     <Text style={[type.caption, { color: c.accent, marginTop: 2 }]}>Ver el bus en vivo y sus paradas ›</Text>
                   </Step>
                 </Tap>
+                <AlightStep l={l} />
               </View>
             ))}
             <Step icon={<SymbolView name="mappin.circle.fill" tintColor={c.accent} size={22} />}><Text style={[type.headline, { color: c.text, minHeight: 30, lineHeight: 30 }]}>Llegas a las {hm(it.arriveAt)}</Text></Step>
@@ -550,6 +564,7 @@ const styles = StyleSheet.create({
   lane: { width: 56, alignItems: "center" },
   laneIcon: { minHeight: 30, alignItems: "center", justifyContent: "center" },
   laneLine: { flex: 1, width: 3, borderRadius: 2, marginVertical: 4, minHeight: 12 },
+  alightDot: { width: 18, height: 18, borderRadius: 9, borderWidth: 5 },
   swapDot: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   tpLine: { flexDirection: "row", alignItems: "center", gap: space[2] },
   sheet: { position: "absolute", left: 0, right: 0, bottom: 0, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderCurve: "continuous", ...lift(-2, 16, 0.18) },
