@@ -28,7 +28,8 @@ else
 fi
 
 # 2) la copia de respaldo (rama live-data) se está actualizando
-MJ=$(curl -fsS -m 25 "$RAW/live-data/meta.json?t=$NOW" 2>/dev/null || true)
+# con reintentos, como abajo: leída justo mientras la rama se reescribe, falla (falsa alarma del 2026-12-28, 6:36 a. m.)
+MJ=$(curl -fsS -m 25 --retry 4 --retry-delay 5 --retry-all-errors "$RAW/live-data/meta.json?t=$NOW" 2>/dev/null || true)
 AT=$(echo "$MJ" | sed -n 's/.*"at":\([0-9]*\).*/\1/p')
 if [ -z "$AT" ]; then bad "No se pudo leer meta.json de la rama live-data."
 else
