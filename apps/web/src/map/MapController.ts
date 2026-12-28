@@ -4,7 +4,8 @@ import baseDark from "./base-dark.json";
 import maplibregl, { type ExpressionSpecification, type GeoJSONSource, type Map as MLMap, type Popup } from "maplibre-gl";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
 import type { GeoPoint, RouteShape, SystemType, TransitNetwork } from "@transmi/domain";
-import { type SignalRow, type LitSignal, litColorAt, SIGNAL_LIGHT_COLOR, signalGlowGeo, signalHeadings, signalRot, BUILDINGS_3D_FILTER, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, STATION_3D_MIN_ZOOM, stationVolumes, plazaTrees, upcomingCablesGeo, flowDash, type SignalArm, signalArms, signalPoints, signalVolumes, platformTag, type PlatformSource, trafficBand } from "@transmi/application";
+import { BADGE_COLORS, SIGN_RATIO, routeBadgeCanvas, stopSignCanvas } from "./stopSign";
+import { type SignalRow, type LitSignal, litColorAt, SIGNAL_LIGHT_COLOR, signalGlowGeo, signalHeadings, signalRot, BUILDINGS_3D_FILTER, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, STATION_3D_MIN_ZOOM, stationVolumes, plazaTrees, upcomingCablesGeo, flowDash, type SignalArm, signalArms, signalPoints, signalVolumes, platformTag, SIGN, SIGN_DETAIL_ZOOM, badgeSlot, signsThatFit, stopSign, type StopSign, type PlatformSource, trafficBand } from "@transmi/application";
 import * as geo from "./geodata";
 import { busSprite } from "./sprites";
 import type { StationGeometry } from "./stations";
@@ -54,6 +55,8 @@ function sideScreen(k: number, z: number, bearing: number): [number, number] {
   const [ux, uy] = sideVec(k), a = (-bearing * Math.PI) / 180;      // el desplazamiento «de mapa» gira con el mapa
   return [(ux * Math.cos(a) - uy * Math.sin(a)) * px, (ux * Math.sin(a) + uy * Math.cos(a)) * px];
 }
+/** Desde qué acercamiento los paraderos son un letrero y no un punto. */
+const SIGN_ZOOM = 15;
 const sidedIds = (id: string) => [id, ...Array.from({ length: SECTORS }, (_, k) => `${id}-${k}`)];
 /** Nombres de calles del mapa base, según la apariencia (los juegos claro y oscuro llaman distinto a sus capas). */
 const streetLayers = (scheme: Scheme) => (scheme === "dark" ? ["bd-highway_name_other", "bd-highway_name_motorway", "bd-road_oneway", "bd-road_oneway_opposite"] : ["bl-highway-name-path", "bl-highway-name-minor", "bl-highway-name-major", "bl-highway-shield-non-us"]);
@@ -122,11 +125,12 @@ export class MapController {
   }
 
   /** Una capa de círculos y sus 8 variantes, cada una desplazada hacia el lado derecho de la vía en una dirección distinta. */
-  private addSided(def: { id: string; source: string; minzoom?: number; paint: Record<string, unknown> }) {
-    const base = { type: "circle", source: def.source, ...(def.minzoom != null ? { minzoom: def.minzoom } : {}) } as const;
-    this.map.addLayer({ ...base, id: def.id, filter: ["!", ["has", "k"]], paint: def.paint } as never);
+  private addSided(def: { id: string; source: string; minzoom?: number; paint: Record<string, unknown>; /** Con imagen en vez de círculo. */ layout?: Record<string, unknown>; only?: unknown[] }) {
+    const kind = def.layout ? "icon" : "circle", and = (f: unknown[]) => (def.only ? ["all", def.only, f] : f);
+    const base = { type: def.layout ? "symbol" : "circle", source: def.source, ...(def.minzoom != null ? { minzoom: def.minzoom } : {}), ...(def.layout ? { layout: def.layout } : {}) } as const;
+    this.map.addLayer({ ...base, id: def.id, filter: and(["!", ["has", "k"]]), paint: def.paint } as never);
     for (let k = 0; k < SECTORS; k++)
-      this.map.addLayer({ ...base, id: `${def.id}-${k}`, filter: ["==", ["get", "k"], k], paint: { ...def.paint, "circle-translate": sideExpr(k), "circle-translate-anchor": "map" } } as never);
+      this.map.addLayer({ ...base, id: `${def.id}-${k}`, filter: and(["==", ["get", "k"], k]), paint: { ...def.paint, [`${kind}-translate`]: sideExpr(k), [`${kind}-translate-anchor`]: "map" } } as never);
   }
   /** Dirección (0-7) hacia donde se corre cada parada para quedar a la derecha de la vía. */
   private stopSector = new Map<string, number>();
@@ -148,6 +152,9 @@ export class MapController {
       const cv = make(c);
       if (!m.hasImage(`${name}-${c}`)) m.addImage(`${name}-${c}`, cv.getContext("2d")!.getImageData(0, 0, cv.width, cv.height), { pixelRatio: ratio });
     }
+    const put = (name: string, cv: HTMLCanvasElement) => { if (!m.hasImage(name)) m.addImage(name, cv.getContext("2d")!.getImageData(0, 0, cv.width, cv.height), { pixelRatio: SIGN_RATIO }); };
+    put("paradero", stopSignCanvas()); for (const k of Object.keys(BADGE_COLORS)) put(`ruta-${k}`, routeBadgeCanvas(k));
+    this.src("stop-signs");
     if (!m.hasImage("cabina")) m.addImage("cabina", cableCabinImage(3), { pixelRatio: 3 });
     this.src("cable-line"); this.src("cable-stations"); this.src("cable-cabins");
     this.src("cable-upcoming-line"); this.src("cable-upcoming-stations");
@@ -308,7 +315,19 @@ export class MapController {
     // plataformas de portal (p = 1), más grandes. El zoom solo puede ir en el «interpolate» de arriba del todo: con un «*» alrededor
     // MapLibre rechazaba la capa y los puntos de las paradas no se dibujaban (30-nov a 4-dic)
     this.addSided({ id: "stops-circles", source: "stops", minzoom: 13.5,
-      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 13.5, ["match", ["get", "p"], 1, 3.7, 2.2], 17, ["match", ["get", "p"], 1, 6.8, 4]], "circle-color": t.surface, "circle-stroke-color": t.label, "circle-stroke-width": ["match", ["get", "p"], 1, 2, 1] } });
+      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 13.5, ["match", ["get", "p"], 1, 3.7, 2.2], 17, ["match", ["get", "p"], 1, 6.8, 4]], "circle-color": t.surface, "circle-stroke-color": t.label, "circle-stroke-width": ["match", ["get", "p"], 1, 2, 1],
+        // los paraderos de la calle (p = 2) pasan de punto a letrero al acercarse; el punto invisible sigue sirviendo para tocarlos
+        "circle-opacity": ["step", ["zoom"], 1, SIGN_ZOOM, ["match", ["get", "p"], 2, 0, 1]], "circle-stroke-opacity": ["step", ["zoom"], 1, SIGN_ZOOM, ["match", ["get", "p"], 2, 0, 1]] } });
+    this.addSided({ id: "stops-signs", source: "stops", minzoom: SIGN_ZOOM, only: ["==", ["get", "p"], 2], paint: {},
+      layout: { "icon-image": "paradero", "icon-size": ["interpolate", ["linear"], ["zoom"], SIGN_ZOOM, 0.5, SIGN_DETAIL_ZOOM, 0.8, 17.5, 1], "icon-allow-overlap": true, "icon-ignore-placement": true } });
+    // nombre y rutas de los paraderos que caben (ver placeStopSigns)
+    m.addLayer({ id: "stop-sign-names", type: "symbol", source: "stop-signs", filter: ["has", "name"],
+      layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": 12, "text-offset": ["get", "o"], "text-max-width": 40, "text-allow-overlap": true, "text-ignore-placement": true },
+      paint: { "text-color": t.labelStrong, "text-halo-color": t.surface, "text-halo-width": 1.8 } });
+    m.addLayer({ id: "stop-sign-routes", type: "symbol", source: "stop-signs", filter: ["has", "t"],
+      layout: { "icon-image": ["get", "img"], "icon-offset": ["get", "io"], "icon-allow-overlap": true, "icon-ignore-placement": true, "text-field": ["get", "t"], "text-font": FONT, "text-size": 10.5, "text-offset": ["get", "o"], "text-max-width": 40, "text-allow-overlap": true, "text-ignore-placement": true },
+      paint: { "text-color": "#ffffff" } });
+    m.on("moveend", () => this.placeStopSigns());
     // número de la plataforma y sus rutas junto al punto (los portales tienen varias juntas: sin esto no se sabía cuál era cuál)
     m.addLayer({ id: "platform-tags", type: "symbol", source: "stops", minzoom: 15.5, filter: ["==", ["get", "p"], 1],
       layout: { "text-field": ["get", "tag"], "text-font": FONT, "text-size": 12, "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1, "text-justify": "auto", "text-max-width": 12 },
@@ -421,7 +440,7 @@ export class MapController {
     const pick = (pt: { x: number; y: number }): Hit | null => {
       const bus = this.busHit?.(pt);
       if (bus) return { kind: "bus", id: bus };
-      const layers = [...sidedIds("route-stops"), "station-capsule-fill", "station-base-fill", ...sidedIds("stops-circles"), "platform-tags", "estaciones-circles", "cable-stations", "cable-cabins", "bus-dots", "bus-dots-minor"].filter((l) => m.getLayer(l));      // cable-stations: tocar una estación del cable abre su ficha
+      const layers = [...sidedIds("route-stops"), "station-capsule-fill", "station-base-fill", ...sidedIds("stops-circles"), "platform-tags", "stop-sign-names", "stop-sign-routes", "estaciones-circles", "cable-stations", "cable-cabins", "bus-dots", "bus-dots-minor"].filter((l) => m.getLayer(l));      // cable-stations: tocar una estación del cable abre su ficha
       const feats = m.queryRenderedFeatures([[pt.x - TOUCH_PAD, pt.y - TOUCH_PAD], [pt.x + TOUCH_PAD, pt.y + TOUCH_PAD]], { layers });
       let best: Hit | null = null, bd = Infinity;
       for (const f of feats) {
@@ -435,8 +454,8 @@ export class MapController {
         const kk = f.properties?.k;
         if ((f.layer.id.startsWith("route-stops") || f.layer.id.startsWith("stops-circles")) && typeof kk === "number") { const [ox, oy] = sideScreen(kk, m.getZoom(), m.getBearing()); q.x += ox; q.y += oy; }   // el punto está dibujado a un lado de la vía
         // a igual distancia gana la parada de una ruta resaltada, luego la parada, luego la estación
-        const rank = f.layer.id.startsWith("route-stops") ? 0 : f.layer.id.startsWith("stops-circles") || f.layer.id === "platform-tags" ? 1 : f.layer.id === "station-capsule-fill" ? 5 : f.layer.id === "station-base-fill" ? 8 : 2;
-        const d = f.layer.id === "platform-tags" ? 2 : Math.hypot(q.x - pt.x, q.y - pt.y) + rank * 3;      // se tocó el letrero de la plataforma: es esa
+        const rank = f.layer.id.startsWith("route-stops") ? 0 : f.layer.id.startsWith("stops-circles") || f.layer.id === "platform-tags" || f.layer.id.startsWith("stop-sign-") ? 1 : f.layer.id === "station-capsule-fill" ? 5 : f.layer.id === "station-base-fill" ? 8 : 2;
+        const d = f.layer.id === "platform-tags" ? 2 : f.layer.id.startsWith("stop-sign-") ? 12 : Math.hypot(q.x - pt.x, q.y - pt.y) + rank * 3;      // se tocó el letrero de la plataforma: es esa
         if (d >= bd) continue;
         if (f.layer.id.startsWith("bus-dots")) { bd = d; best = { kind: "bus", id: String(f.properties?.id) }; }
         else if (f.layer.id === "station-capsule-fill" || f.layer.id === "station-base-fill") { bd = d; best = { kind: "group", id: String(f.properties?.all) }; }
@@ -724,13 +743,14 @@ export class MapController {
     m.setPaintProperty("network-portal", "line-color", this.scheme === "dark" ? "#7d889c" : "#8c96a8");
     for (const id of sidedIds("stops-circles")) { m.setPaintProperty(id, "circle-color", t.surface); m.setPaintProperty(id, "circle-stroke-color", t.label); }
     if (m.getLayer("platform-tags")) { m.setPaintProperty("platform-tags", "text-color", t.labelStrong); m.setPaintProperty("platform-tags", "text-halo-color", t.surface); }
+    if (m.getLayer("stop-sign-names")) { m.setPaintProperty("stop-sign-names", "text-color", t.labelStrong); m.setPaintProperty("stop-sign-names", "text-halo-color", t.surface); }
     for (const id of sidedIds("route-stops")) m.setPaintProperty(id, "circle-color", t.surface);
   }
 
   setToggles(t: LayerToggles) {
     const m = this.map;
     const vis = (ids: string[], on: boolean) => ids.forEach((id) => m.getLayer(id) && m.setLayoutProperty(id, "visibility", on ? "visible" : "none"));
-    this.streetsOn = t.streets; vis(streetLayers(this.scheme), t.streets); vis([...sidedIds("stops-circles"), "platform-tags", "station-base-fill", "station-base-line", "station-links-fill", "station-links-line", "station-capsule-fill", "station-capsule-line", "station-doors", "station-capsule-labels", "station-chips", "portal-chips"], t.stops); vis(["network-lines"], t.network); vis(["network-portal"], t.stops && !t.network); vis(["trafico-casing", "trafico-lines", "trafico-flow-0", "trafico-flow-1", "trafico-flow-2", "trafico-flow-3"], t.traffic); this.setFlow(t.traffic); vis(["semaforos-dots", "semaforos-icons", "semaforos-labels"], t.signals); vis(BUS_LAYERS, t.buses);
+    this.streetsOn = t.streets; vis(streetLayers(this.scheme), t.streets); vis([...sidedIds("stops-circles"), ...sidedIds("stops-signs"), "stop-sign-names", "stop-sign-routes", "platform-tags", "station-base-fill", "station-base-line", "station-links-fill", "station-links-line", "station-capsule-fill", "station-capsule-line", "station-doors", "station-capsule-labels", "station-chips", "portal-chips"], t.stops); vis(["network-lines"], t.network); vis(["network-portal"], t.stops && !t.network); vis(["trafico-casing", "trafico-lines", "trafico-flow-0", "trafico-flow-1", "trafico-flow-2", "trafico-flow-3"], t.traffic); this.setFlow(t.traffic); vis(["semaforos-dots", "semaforos-icons", "semaforos-labels"], t.signals); vis(BUS_LAYERS, t.buses);
     this.signalsOn = t.signals; this.busesOn = t.buses; this.stopsOn = t.stops; this.loadSignalsNear(); this.paint3D();
   }
 
@@ -910,13 +930,37 @@ export class MapController {
       const k = this.stopSector.get(s.id);
       // plataformas de portal: su número y las rutas que salen de ahí («T4 · F19»), con un punto más grande
       const tag = this.labels && this.labels.network === net ? platformTag(this.labels, s.id) : null;
-      const props: Record<string, unknown> = { id: s.id, p: tag ? 1 : 0 };
+      const props: Record<string, unknown> = { id: s.id, p: tag ? 1 : this.labels?.network === net && stopSign(this.labels, s.id) ? 2 : 0 };
       if (k != null && !tag) props.k = k;      // la plataforma va en su sitio exacto, no corrida a un lado de la vía
       if (tag) props.tag = tag;
       stops.push({ type: "Feature", properties: props, geometry: { type: "Point", coordinates: [s.position.lon, s.position.lat] } });
     }
     (this.map.getSource("stops") as GeoJSONSource).setData({ type: "FeatureCollection", features: stops });
+    this.stopFeatures = stops; this.placeStopSigns();
     this.networkLoaded = true;
+  }
+  private stopFeatures: Feature<Point>[] = [];
+  private signsEmpty = true;
+  /** De cerca, el nombre del paradero y las rutas que paran ahí, en los que caben sin montarse; se reparte cada vez que el mapa se queda quieto. */
+  private placeStopSigns() {
+    const m = this.map, src = m.getSource("stop-signs") as GeoJSONSource | undefined, z = m.getZoom(), labels = this.labels;
+    if (!src) return;
+    if (z < SIGN_DETAIL_ZOOM || !labels) { if (!this.signsEmpty) { this.signsEmpty = true; src.setData(EMPTY); } return; }
+    const b = m.getBounds(), { clientWidth: w, clientHeight: h } = m.getContainer(), pts: { id: string; at: number[]; x: number; y: number; ox: number; oy: number; sign: StopSign }[] = [];
+    for (const f of this.stopFeatures) {
+      const [lon, lat] = f.geometry.coordinates as [number, number];
+      if (f.properties?.p !== 2 || lon < b.getWest() || lon > b.getEast() || lat < b.getSouth() || lat > b.getNorth()) continue;
+      const sign = stopSign(labels, String(f.properties.id)); if (!sign) continue;
+      const q = m.project([lon, lat]), k = f.properties.k as number | undefined, [ox, oy] = k != null ? sideScreen(k, z, m.getBearing()) : [0, 0];
+      pts.push({ id: String(f.properties.id), at: [lon, lat], x: q.x + ox, y: q.y + oy, ox, oy, sign });
+    }
+    const open = signsThatFit(pts, { x: w / 2, y: h / 2 }), features: Feature<Point>[] = [];
+    for (const p of pts) if (open.has(p.id)) {
+      const geometry = { type: "Point" as const, coordinates: p.at };
+      features.push({ type: "Feature", geometry, properties: { id: p.id, name: p.sign.name, o: [p.ox / 12, (p.oy + SIGN.nameY) / 12] } });
+      p.sign.badges.forEach((bd, i) => { const x = p.ox + (badgeSlot(i, p.sign.badges.length) * SIGN.pitch) / 2, y = p.oy + SIGN.badgeY; features.push({ type: "Feature", geometry, properties: { id: p.id, t: bd.text, img: `ruta-${bd.system}`, io: [x, y], o: [x / 10.5, y / 10.5] } }); });
+    }
+    this.signsEmpty = false; src.setData({ type: "FeatureCollection", features });
   }
   private netRef: TransitNetwork | null = null;
   /** Centros de los portales (de estaciones.json): lon, lat. */

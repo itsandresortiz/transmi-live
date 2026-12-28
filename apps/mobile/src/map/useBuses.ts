@@ -11,7 +11,7 @@ import { useRide } from "@/ride";
 import { snappedPosition } from "@/rideSnap";
 import { isVirtualRide, virtualParts } from "@/virtualRide";
 
-export interface Viewport { west: number; south: number; east: number; north: number; zoom: number }
+export interface Viewport { west: number; south: number; east: number; north: number; zoom: number; bearing?: number; pitch?: number }
 
 /** Cuántos buses se dibujan según el zoom: lejos no se distinguen y cada actualización cuesta. */
 const capFor = (zoom: number) => (zoom < 11 ? 500 : zoom < 13 ? 700 : 900);

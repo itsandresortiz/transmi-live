@@ -22,6 +22,13 @@ export const BUS_SPRITES: Record<string, number> = {
   "calzada-r": require("../../assets/semaforos/calzada-r.png"),
   "calzada-y": require("../../assets/semaforos/calzada-y.png"),
   "calzada-g": require("../../assets/semaforos/calzada-g.png"),
+  // paraderos: el letrero azul y el fondo de cada ruta (npx tsx tools/stop-sprites.ts)
+  paradero: require("../../assets/paraderos/paradero.png"),
+  "ruta-zonal": require("../../assets/paraderos/ruta-zonal.png"),
+  "ruta-alimentador": require("../../assets/paraderos/ruta-alimentador.png"),
+  "ruta-dual": require("../../assets/paraderos/ruta-dual.png"),
+  "ruta-otro": require("../../assets/paraderos/ruta-otro.png"),
+  "ruta-mas": require("../../assets/paraderos/ruta-mas.png"),
   cabina: require("../../assets/cabina.png"),      // TransMiCable: cabina roja con negro (sale de cableCabinImage de la web)
 };
 
