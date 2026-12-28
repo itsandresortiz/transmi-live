@@ -24,7 +24,7 @@ import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { locateMe, locateQuietly } from "@/location";
 import { FeedStatus } from "@/ui/FeedStatus";
 import { Glass, RoundButton, Tap, Toggle } from "@/ui/kit";
-import { usePlanner } from "@/planner/store";
+import { useBusWatch } from "@/busWatch";
 import { StationBubble } from "@/ui/StationBubble";
 import { GlassSegments } from "@/ui/GlassSegments";
 import { SYSTEM_COLOR, space, type, useColors, useOnMap } from "@/ui/theme";
@@ -164,7 +164,8 @@ export default function Mapa() {
     if (!v.deep && useMapLayers.getState().view3d) useMapLayers.getState().set3d(false);
   }, []);
   // burbuja de la estación o el portal que se tocó
-  const [bubble, setBubble] = useState<(Bubble & { line?: string }) | null>(null);
+  const [bubble, setBubble] = useState<Bubble | null>(null);
+  const watch = useBusWatch((s) => s.w);
   const win = useWindowDimensions();
   const bubblePos = useSharedValue({ x: 0, y: 0, on: false });
   const cam = useRef<{ lat: number; lon: number; zoom: number; bearing: number; pitch: number } | null>(null), fix = useRef<{ x: number; y: number } | null>(null);
@@ -193,7 +194,7 @@ export default function Mapa() {
     if (!b) { setBubble(null); router.navigate({ pathname: "/stop/[id]", params: { id } }); return; }
     void Haptics.selectionAsync();
     bubblePos.value = { ...bubblePos.value, on: false };
-    setBubble({ ...b, line: map.current?.lineOf(id) });
+    setBubble(b);
   };
   const rotated = !!center && Math.abs(((center.bearing + 180) % 360) - 180) > 1.5;      // la brújula solo se muestra cuando el mapa está girado
   const away = !me || !center || hav(center, me) > AWAY_METERS || center.zoom < 12.5;       // el botón solo hace falta cuando te alejaste (o aún no sabemos dónde estás)
@@ -216,9 +217,10 @@ export default function Mapa() {
         onBus={(id) => { void Haptics.selectionAsync(); if (id.startsWith("comp:")) router.navigate({ pathname: "/route/[id]", params: { id: id.split(":")[1]! } }); /* bus que solo conoce quien va en él: su ruta */ else if (id === useRide.getState().busId && useRide.getState().alightId) router.navigate({ pathname: "/ride/[id]", params: { id } }); else router.navigate({ pathname: "/bus/[id]", params: { id } }); }}
         onStop={openStop} />
       </View>
-      {bubble && focused ? <StationBubble key={bubble.stopId} bubble={bubble} line={bubble.line} pos={bubblePos} width={win.width} onClose={closeBubble}
+      {bubble && focused ? <StationBubble key={bubble.stopId} bubble={bubble} watching={!!watch && bubble.stopIds.includes(watch.stopId)} pos={bubblePos} width={win.width} onClose={closeBubble}
         onOpen={() => { router.navigate({ pathname: "/stop/[id]", params: { id: bubble.stopId } }); }}
-        onGo={() => { usePlanner.getState().setDest({ name: bubble.title, position: bubble.at, stopIds: bubble.stopIds }); setBubble(null); router.navigate("/viaje"); }} /> : null}
+        // la campana: con un aviso ya puesto en esta estación abre ese (ahí se cancela); si no, a elegir el bus que se espera
+        onBell={() => router.navigate(watch && bubble.stopIds.includes(watch.stopId) ? { pathname: "/stop/[id]", params: { id: watch.stopId, route: watch.routeId } } : { pathname: "/avisarme/[id]", params: { id: bubble.stopId, ...(bubble.one ? { one: "1" } : {}) } })} /> : null}
       {/* velo bajo la hora y la batería: el mapa es claro y el texto del sistema no siempre contrasta */}
       <View pointerEvents="none" style={[styles.scrim, { height: insets.top + 6 }]}>
         {[0.3, 0.2, 0.12, 0.06].map((o, i) => <View key={i} style={{ flex: 1, backgroundColor: c.dark ? `rgba(0,0,0,${o})` : `rgba(255,255,255,${o + 0.2})` }} />)}

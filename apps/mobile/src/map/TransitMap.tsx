@@ -40,7 +40,7 @@ const PITCH_3D = 58, BUILD_MIN_Z = 15;
 /** Sin sombra de los cerros en la app: en MapLibre iPhone 6.31 los colores del sombreado pasaron a ser una lista y la librería de
  *  React Native aún manda un solo color: la app se cerraba al abrir el mapa (1.1.0, 2026-11-27). En Android pasa lo mismo al revés. */
 
-export interface TransitMapHandle { flyTo(lat: number, lon: number, zoom?: number): void; /** Desliza la cámara sin el «salto» de flyTo (seguir un bus). */ glideTo(lat: number, lon: number, zoom: number, ms: number): void; resetNorth(): void; fit(points: { lat: number; lon: number }[], padding?: number, bottomExtra?: number): void; /** Qué punto del mapa queda bajo ese punto de la pantalla (medido desde la esquina del mapa). */ pointAt(x: number, y: number): Promise<{ lat: number; lon: number } | null>; /** En qué punto de la pantalla queda ese sitio (medido desde la esquina del mapa). */ screenOf(lat: number, lon: number): Promise<{ x: number; y: number } | null>; /** Letra de la línea de una estación (A, B, C…). */ lineOf(stopId: string): string | undefined }
+export interface TransitMapHandle { flyTo(lat: number, lon: number, zoom?: number): void; /** Desliza la cámara sin el «salto» de flyTo (seguir un bus). */ glideTo(lat: number, lon: number, zoom: number, ms: number): void; resetNorth(): void; fit(points: { lat: number; lon: number }[], padding?: number, bottomExtra?: number): void; /** Qué punto del mapa queda bajo ese punto de la pantalla (medido desde la esquina del mapa). */ pointAt(x: number, y: number): Promise<{ lat: number; lon: number } | null>; /** En qué punto de la pantalla queda ese sitio (medido desde la esquina del mapa). */ screenOf(lat: number, lon: number): Promise<{ x: number; y: number } | null> }
 interface Props {
   /** Filtro del mapa: solo TransMilenio o solo SITP. */
   system?: ServiceGroup | null;
@@ -62,7 +62,7 @@ interface Props {
   showTraffic?: boolean;
   /** Avisa dónde quedó el centro del mapa y su zoom cada vez que termina de moverse. */
   onView?(v: { lat: number; lon: number; zoom: number; bearing: number; deep: boolean }): void;
-  /** Sitio que se está mirando (la estación tocada): se marca con un punto. */
+  /** La estación tocada: se marca con un letrero rojo, bajo su burbuja. */
   mark?: { lat: number; lon: number } | null;
   /** La cámara en cada momento mientras el mapa se mueve. */
   onCamera?(v: { lat: number; lon: number; zoom: number; bearing: number; pitch: number }): void;
@@ -89,7 +89,6 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   const { reduceMotion } = useAccessibility();
   const camera = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
-  const lines = useRef<Record<string, string>>({});      // letra de la línea de cada parada de estación o portal
   const lastCenter = useRef<[number, number]>(BOGOTA);      // el centro actual, para girar a norte sin moverse
   const [view, setView] = useState<Viewport | null>(null);
   // con el 3D encendido, el mapa solo se inclina y levanta edificios desde el acercamiento en que los buses ya tienen volumen; al alejarse
@@ -114,7 +113,6 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     screenOf: async (lat, lon) => {
       try { const p = await mapRef.current?.project([lon, lat]); return p && Number.isFinite(p[0]) && Number.isFinite(p[1]) ? { x: p[0], y: p[1] } : null; } catch { return null; }
     },
-    lineOf: (id) => lines.current[id],
     fit: (pts, padding = 60, bottomExtra = 220) => {
       const ok = pts.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
       if (!ok.length) return;
@@ -266,7 +264,6 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
       const l = st.stops.map((s) => lineOfStop[s.id]).find((x) => !!x) ?? "X";
       features.push({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: { title: st.title, portal, l, letter: l === "X" ? "" : l, stop: st.stops[0]!.id } });
     }
-    lines.current = lineOfStop;
     // los portales no tienen vagones (tienen plataformas): se agregan con su nombre y su línea, sin repetir los que ya estén
     for (const p of PORTALS) {
       if (features.some((f) => f.properties?.portal && hav({ lat: f.geometry.coordinates[1]!, lon: f.geometry.coordinates[0]! }, p) < 400)) continue;
@@ -345,10 +342,11 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   const lineJson = useMemo(() => JSON.stringify(line), [line]);
   const stopsJson = useMemo(() => JSON.stringify(stops), [stops]);
 
+  const markJson = useMemo(() => JSON.stringify({ type: "FeatureCollection", features: mark ? [{ type: "Feature", geometry: { type: "Point", coordinates: [mark.lon, mark.lat] }, properties: {} }] : [] }), [mark]);
   const focusJson = useMemo(() => {
-    const at = focusStopId ? transit.stopById(focusStopId)?.position : mark;
+    const at = focusStopId ? transit.stopById(focusStopId)?.position : undefined;
     return JSON.stringify({ type: "FeatureCollection", features: at ? [{ type: "Feature", geometry: { type: "Point", coordinates: [at.lon, at.lat] }, properties: {} }] : [] });
-  }, [focusStopId, mark, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focusStopId, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // mientras se acerca o se aleja con los dedos (no solo al soltar): si no, al alejar se veía el mapa inclinado con los buses ya planos.
   // `user`: lo movió la persona (no la cámara al inclinarse): eso decide siempre; lo demás no, justo después de inclinar o enderezar
@@ -538,6 +536,11 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
             {...sp({ iconImage: ["get", "img"], iconSize: 0.25, iconTranslate: [(k * SIGN.pitch) / 2, SIGN.badgeY], iconAllowOverlap: true, iconIgnorePlacement: true,
               textField: ["get", "t"], textFont: ["Noto Sans Bold"], textSize: 10.5, textMaxWidth: 40, textTranslate: [(k * SIGN.pitch) / 2, SIGN.badgeY], textAllowOverlap: true, textIgnorePlacement: true, textColor: "#ffffff" })} />
         ))}
+      </GeoJSONSource>
+
+      {/* la estación o el portal tocado, bajo la punta de su burbuja (siempre montada, vacía si no hay) */}
+      <GeoJSONSource id="station-mark" data={markJson}>
+        <Layer id="station-mark" type="symbol" {...sp({ iconImage: "estacion", iconSize: 0.25, iconAllowOverlap: true, iconIgnorePlacement: true })} />
       </GeoJSONSource>
 
       <GeoJSONSource id="trip-lines" data={tripLines}>

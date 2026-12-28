@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TransitState, arrivalNote, boardEta, boardRoutes, quietNote, quietRoutesAt, lineTone, stationBubble, soonestByRoute, staleBus, stationDoors, stationPlaces, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
+import { TransitState, arrivalNote, boardEta, boardRoutes, quietNote, quietRoutesAt, stationBubble, soonestByRoute, staleBus, stationDoors, stationPlaces, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
 import { TransitNetwork, type Route } from "@transmi/domain";
 
 const NOW = 1_000_000;
@@ -48,8 +48,7 @@ describe("tablero de una estación", () => {
     const far = stationBubble(st, "b2", true)!;
     expect([far.title, far.detail, [...far.stopIds].sort()]).toEqual(["Héroes", "Estación · 2 vagones", ["a1", "a4", "b2"]]);
     expect(far.at.lat).toBeCloseTo(4.6681, 5);
-    expect(stationBubble(st, "a1", false)).toMatchObject({ detail: "Vagón 1 · 8, B11, B74", at: { lat: 4.668, lon: -74.06 } });
+    expect(stationBubble(st, "a1", false)).toMatchObject({ one: true, detail: "Vagón 1 · 8, B11, B74", at: { lat: 4.668, lon: -74.06 } });
     expect(stationBubble(st, "no", true)).toBeNull();
   });
-  it("el ícono va oscuro sobre las líneas claras", () => { expect([lineTone("C", false).darkIcon, lineTone("A", false).darkIcon, lineTone("X", false)]).toEqual([true, false, { color: "#e11d2e", darkIcon: false }]); });
 });

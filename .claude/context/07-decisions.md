@@ -4,6 +4,7 @@ Formato: **Decisión** · contexto · alternativa descartada · por qué. (Más 
 
 ## 2026-12
 
+- **Burbuja de estación: siempre roja y con campana** (2026-12-28, dueño, con una foto de referencia). Descartado: el color de la línea en el círculo y el botón «Cómo llegar». El aviso sigue siendo por bus: la campana lleva a elegir cuál se espera.
 - **Rutas de los paraderos: una capa por puesto de la fila** (2026-12-28, app). El mapa nativo no acepta imágenes dibujadas en el momento y los desplazamientos calculados por dato no se pueden comprobar aquí (un tipo distinto cierra la app, como en la 1.1.0); con siete capas fijas y `iconTranslate`/`textTranslate` constantes se va por un camino ya probado. Qué letreros caben lo decide `signsThatFit`, no el mapa, que escondería unas rutas sí y otras no.
 - **Burbuja de estación encima del mapa, no dentro** (2026-12-28, app). El vidrio de Apple solo existe en vistas normales; se calcula su sitio con la cámara y se corrige con el propio mapa al quedar quieto. Descartado: el marcador nativo de la librería (sin probar en teléfono) y poner vidrio en todas las estaciones a la vez (pesado y tapa el mapa).
 - **Elegir un punto: pin fijo y nombre desde el teléfono** (2026-12-28). Alternativas: tocar el mapa como en la web (el dedo tapa el sitio y es menos exacto) y preguntar el nombre a un buscador de internet (falla sin señal y envía el punto exacto de la persona). Se pregunta al mapa por el punto de la pantalla (`unproject`), no por su centro, que puede contar con los márgenes de un encuadre anterior.
