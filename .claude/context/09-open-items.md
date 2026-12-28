@@ -3,6 +3,7 @@
 Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mover a `08-changelog.md` cuando se resuelva.
 
 ## Por probar con el dueño (no verificado en dispositivo)
+- **«Elegir en el mapa»** (2026-12-28, vista en navegador con un mapa falso, sin ver en teléfono; 1.1.4): que la punta del pin caiga justo en el sitio elegido (iPhone y Android, también después de haber visto un viaje), que el nombre cambie al soltar el mapa, tocar una parada lleva el pin a ella, la X y el botón atrás de Android, y guardar casa/trabajo desde el mapa.
 - **«Bájate en» destacado** (2026-12-28, visto en navegador, sin ver en teléfono; 1.1.4): paso a paso con trasbordo, letra grande y Android.
 - **Buscador de lugares nuevo** (2026-12-28, web vista en navegador; app sin ver en teléfono, va en la 1.1.4): probar «smartfit calle 100», «teatro republik», «crepes gran estacion», «exito suba», con y sin señal (tras abrirlo una vez); que la primera apertura de «Cómo llegar» no se trabe mientras arma la lista, sobre todo en un Android modesto. Límites: faltan muchas tiendas D1/Ara y negocios pequeños (la fuente no es segura con ellos; el buscador público los completa); algunas sedes salen sin dirección (se distinguen por la estación cercana); algún negocio cerrado puede seguir saliendo.
 - **Nombres de centros comerciales en el mapa** (2026-12-28, web vista en navegador, app 1.1.4 sin ver): de cerca (zoom ≥14). Vienen de OpenStreetMap: a veces sale uno pequeño o que no lo es («Halley»).

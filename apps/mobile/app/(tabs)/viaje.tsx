@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { downText } from "@/lastService";
-import { ActivityIndicator, Keyboard, PanResponder, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, BackHandler, Keyboard, PanResponder, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { StatusBar } from "expo-status-bar";
 import { useAccessibility } from "@/accessibility";
@@ -10,7 +10,7 @@ import { router, useIsFocused } from "expo-router";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { SymbolView } from "@/ui/Symbol";
 import * as Haptics from "expo-haptics";
-import { TRAVEL_CHOICES, alertView, destinationNotices, type Itinerary, type PlanPlace, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, sameSpot, searchPlanPlaces, tidyName, stopParts, transferDetail, transferNext, transfersOf, tripGeometry } from "@transmi/application";
+import { type PlaceIndex, TRAVEL_CHOICES, alertView, describePoint, destinationNotices, type Itinerary, type PlanPlace, type RideLeg, type TransferPoint, normalizePlace, placeToPlan, sameSpot, searchPlanPlaces, tidyName, stopParts, transferDetail, transferNext, transfersOf, tripGeometry } from "@transmi/application";
 import { TransitMap, type TransitMapHandle } from "@/map/TransitMap";
 import { placeText } from "@/trip";
 import { NextBus } from "@/ui/NextBus";
@@ -41,6 +41,8 @@ export default function Viaje() {
   useTransitVersion();
   const [editing, setEditing] = useState<Field | null>(null);
   const [text, setText] = useState("");
+  // «Elegir en el mapa»: la hoja se esconde y queda el mapa completo con un pin fijo en el centro
+  const [picking, setPicking] = useState<Field | null>(null);
   // al tocar un campo se ve lo que ya tenía (seleccionado: si escribes, lo reemplazas). Mientras no escribas nada se muestran «Recientes»,
   // no resultados de búsqueda para ese nombre; antes se borraba todo al tocar y, sin escribir, volvía a aparecer
   const [typed, setTyped] = useState(false);
@@ -79,19 +81,21 @@ export default function Viaje() {
   useEffect(() => {
     if (placed.current.dest === p.dest && placed.current.origin === p.origin) return;
     placed.current = { dest: p.dest, origin: p.origin };
-    setEditing(null); setText("");
+    setEditing(null); setText(""); setPicking(null);
     if (usePlanner.getState().saveAs) usePlanner.getState().setSaveAs(null);
   }, [p.dest, p.origin]);
   const recents = useRecents((r) => r.places);
-  const choose = (place: PlanPlace) => {
+  const choose = (place: PlanPlace, field: Field | null = editing) => {
     useRecents.getState().addPlace(place);
-    if (editing === "origin") p.setOrigin(place);
+    if (field === "origin") p.setOrigin(place);
     else {
       p.setDest(place);
       if (saveAs) { saved.setPlace(saveAs, place); usePlanner.getState().setSaveAs(null); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
     }
     setEditing(null); setText(""); Keyboard.dismiss();
   };
+  const pickOnMap = () => { setPicking(editing); setEditing(null); setText(""); Keyboard.dismiss(); };
+  const stopPicking = () => { const f = picking; setPicking(null); if (saveAs) setEditing(f); };      // guardando casa o trabajo se vuelve al buscador
   const useMe = () => { p.setOrigin(null); setEditing(null); setText(""); Keyboard.dismiss(); };
   // Al elegir un lugar el campo puede seguir con el cursor puesto: si la persona vuelve a escribir o borra ahí mismo,
   // no llega un «foco» nuevo, así que la búsqueda se reabre también con el primer cambio de texto.
@@ -109,9 +113,10 @@ export default function Viaje() {
   return (
     <View style={[styles.screen, { backgroundColor: c.bg }]}>
       {tabFocused ? <StatusBar style={c.dark ? "light" : "dark"} /> : null}
-      <PlanMap it={selected ?? null} bottom={sheet.height} />
-      <View pointerEvents="none" style={[styles.feed, { top: insets.top + space[2] }]}><FeedStatus light /></View>
-      <Animated.View style={[styles.sheet, { backgroundColor: c.bg }, sheet.style]}>
+      <PlanMap it={picking ? null : selected ?? null} bottom={sheet.height}
+        pick={picking ? { field: picking, saveAs, from: (picking === "origin" ? p.origin : saveAs ? null : p.dest)?.position ?? null, places: placeIx, onCancel: stopPicking, onDone: (pl) => { const f = picking; setPicking(null); choose(pl, f); } } : null} />
+      {picking ? null : <View pointerEvents="none" style={[styles.feed, { top: insets.top + space[2] }]}><FeedStatus light /></View>}
+      <Animated.View style={[styles.sheet, { backgroundColor: c.bg, display: picking ? "none" : "flex" }, sheet.style]}>
         <View {...sheet.pan} style={styles.grab} accessible accessibilityRole="adjustable" accessibilityLabel="Tamaño de la lista"
           accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={(e) => sheet.step(e.nativeEvent.actionName === "increment" ? 1 : -1)}>
           <Tap onPress={() => sheet.step(sheet.snap === 2 ? -2 : 1)} accessibilityLabel={sheet.snap === 2 ? "Bajar la lista para ver el mapa" : "Subir la lista"} style={styles.grabTap}>
@@ -145,13 +150,15 @@ export default function Viaje() {
         {editing ? (
           <View style={styles.pad}>
             {editing === "origin" ? <Row symbol="location.fill" title="Mi ubicación" sub="Usar donde estoy ahora" onPress={useMe} /> : null}
+            {!q ? <Row symbol="mappin" title="Elegir en el mapa" sub="Mueve el mapa hasta el punto exacto" onPress={pickOnMap} /> : null}
             {!q && recents.length ? <RecentPlaces places={recents} onPick={choose} /> : null}
             {local.map((r) => <Row key={`l${r.name}${r.position.lat}`} symbol={r.kind === "Portal" ? "building.2.fill" : r.kind === "Estación" ? "tram.fill" : "signpost.right.fill"} tint={r.kind === "Paradero" ? SYSTEM_COLOR.zonal : SYSTEM_COLOR.troncal} title={r.name} sub={r.detail} onPress={() => choose(r)} />)}
             {official.map((r) => <Row key={`o${r.name}${r.position.lat}`} symbol="mappin.circle.fill" tint={c.accent} title={r.name} sub={r.detail} onPress={() => choose(r)} />)}
             {remote.filter((r) => !official.some((o) => sameName(o.name, r.name) || sameSpot(o, r))).map((r) => <Row key={`r${r.name}${r.position.lat}`} symbol="mappin.circle.fill" title={r.name.split(" · ")[0]!} sub={r.detail ?? `Dirección o lugar · ${r.name.split(" · ").slice(1).join(" · ") || "Bogotá"}`} onPress={() => choose(r)} />)}
             {busy ? <ActivityIndicator style={{ marginTop: space[3] }} /> : null}
             {q.length >= 3 && !busy && !official.length && !remote.length && downText().offline ? <Text style={[type.caption, { color: c.muted, padding: space[3] }]}>Sin conexión: ahora no se pueden buscar direcciones.</Text> : null}
-            {q.length >= 3 && !busy && !local.length && !official.length && !remote.length ? <Text style={[type.body, { color: c.muted, padding: space[3] }]}>No encontramos «{q}». Prueba con una estación, una calle con número o un lugar conocido.</Text> : null}
+            {q.length >= 3 && !busy && !local.length && !official.length && !remote.length ? <Text style={[type.body, { color: c.muted, padding: space[3] }]}>No encontramos «{q}». Prueba con una estación, una calle con número o un lugar conocido, o búscalo tú en el mapa.</Text> : null}
+            {q.length >= 3 && !busy && !local.length && !official.length && !remote.length ? <Row symbol="mappin" title="Elegir en el mapa" sub="Mueve el mapa hasta el punto exacto" onPress={pickOnMap} /> : null}
           </View>
         ) : p.dest ? (
           <>
@@ -168,9 +175,8 @@ export default function Viaje() {
           </>
         ) : (
           <View style={styles.pad}>
-            <Card><Text style={[type.headline, { color: c.text }]}>Elige un destino</Text><Text style={[type.body, { color: c.muted, marginTop: space[1] }]}>Te mostramos las mejores opciones con los buses que van en vivo, los trasbordos y cuánto caminas.</Text></Card>
             {/* lo que buscaste hace poco: un toque y sale el viaje, sin escribirlo otra vez */}
-            {recents.length ? <View style={{ marginTop: space[4] }}><RecentPlaces places={recents.slice(0, 4)} onPick={(pl) => { useRecents.getState().addPlace(pl); p.setDest(pl); }} /></View> : null}
+            {recents.length ? <RecentPlaces places={recents.slice(0, 4)} onPick={(pl) => { useRecents.getState().addPlace(pl); p.setDest(pl); }} /> : null}
           </View>
         )}
       </ScrollView>
@@ -212,7 +218,7 @@ function useSheet(force: 0 | 1 | 2 | null) {
 
 /** El mapa a pantalla completa detrás de la hoja: el viaje elegido (caminata punteada, recorrido de cada bus, dónde subir y bajar y los
  *  buses de esas rutas en vivo), encuadrado en la parte que deja libre la hoja. */
-function PlanMap({ it, bottom }: { it: Itinerary | null; bottom: number }) {
+function PlanMap({ it, bottom, pick }: { it: Itinerary | null; bottom: number; pick: Omit<PickProps, "map" | "moves" | "moving"> | null }) {
   const map = useRef<TransitMapHandle>(null);
   const focused = useIsFocused();
   const insets = useSafeAreaInsets();
@@ -222,20 +228,86 @@ function PlanMap({ it, bottom }: { it: Itinerary | null; bottom: number }) {
   const routeIds = useMemo(() => (it ? it.legs.flatMap((l) => (isRide(l) ? [l.routeId] : [])) : []), [shape]);   // eslint-disable-line react-hooks/exhaustive-deps
   const { height: H } = useWindowDimensions();
   const located = useRef(false);
+  // eligiendo un punto: cada vez que el mapa se queda quieto se mira qué hay bajo el pin
+  const [moves, setMoves] = useState(0), [moving, setMoving] = useState(false);
+  const picking = !!pick;
+  const onView = useCallback(() => { setMoving(false); setMoves((n) => n + 1); }, []);
+  const onMoveStart = useCallback(() => setMoving(true), []);
   const fit = (manual = false) => {
+    if (picking) return;
     // con la hoja alta casi no queda mapa: un margen más grande que el mapa mismo no es un encuadre válido (no se intenta)
     if (bottom > H * 0.7) return;
     const pts = geo ? geo.legs.flatMap((l) => l.line) : [];
     if (pts.length > 1) map.current?.fit(pts, 56, bottom - insets.bottom);
     else if (manual || !located.current) { located.current = true; void locateMe().then((m) => { if (m) map.current?.flyTo(m.lat, m.lon, 14.5); }).catch(() => undefined); }
   };
-  useEffect(() => { const t = setTimeout(fit, 450); return () => clearTimeout(t); }, [geo, bottom]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = setTimeout(fit, 450); return () => clearTimeout(t); }, [geo, bottom, picking]);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <TransitMap ref={map} compact active={focused} trip={geo} onlyRoutes={geo ? routeIds : []} showSignals={false} attributionPosition={{ top: insets.top + 56, left: 8 }}
-        onBus={(bid) => router.push({ pathname: "/bus/[id]", params: { id: bid } })} onStop={(sid) => router.push({ pathname: "/stop/[id]", params: { id: sid } })} />
+        onView={picking ? onView : undefined} onMoveStart={picking ? onMoveStart : undefined}
+        // eligiendo un punto, tocar una parada lleva el pin hasta ella en vez de abrir su ficha
+        onBus={(bid) => { if (!picking) router.push({ pathname: "/bus/[id]", params: { id: bid } }); }}
+        onStop={(sid) => { if (!picking) { router.push({ pathname: "/stop/[id]", params: { id: sid } }); return; } const s = transit.stopById(sid); if (s) map.current?.flyTo(s.position.lat, s.position.lon, 17); }} />
+      {pick ? <PickPoint {...pick} map={map} moves={moves} moving={moving} /> : (
       <View style={[styles.mapBtn, { bottom: bottom + space[3] }]}><RoundButton symbol={geo ? "viewfinder" : "location.fill"} label={geo ? "Encuadrar el viaje en el mapa" : "Ir a mi ubicación"} onPress={() => fit(true)} size={44} light /></View>
+      )}
     </>
+  );
+}
+
+interface PickProps {
+  field: Field; saveAs: "home" | "work" | null;
+  /** Lo que ya había en ese campo: el mapa arranca ahí (si no, donde estás). */
+  from: { lat: number; lon: number } | null;
+  places: PlaceIndex | null; map: RefObject<TransitMapHandle | null>; moves: number; moving: boolean;
+  onCancel(): void; onDone(p: PlanPlace): void;
+}
+/** Elegir un punto en el mapa: el pin se queda en el centro y lo que se mueve es el mapa (el dedo no tapa el sitio, como al tocar). */
+function PickPoint({ field, saveAs, from, places, map, moves, moving, onCancel, onDone }: PickProps) {
+  const c = useColors(), insets = useSafeAreaInsets(), { reduceMotion } = useAccessibility();
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [spot, setSpot] = useState<PlanPlace | null>(null);
+  const seen = useRef(moves);
+  seen.current = moves;
+  // `first`: al abrir. Si la ubicación tarda y la persona ya movió el mapa, no se le quita de donde lo puso
+  const toMe = (first = false) => { const at = seen.current; void locateMe().then((m) => { if (m && !(first && seen.current !== at)) map.current?.flyTo(m.lat, m.lon, 16.5); }).catch(() => undefined); };
+  useEffect(() => { if (from) map.current?.flyTo(from.lat, from.lon, 16.5); else toMe(true); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!size) return;
+    let on = true;
+    void map.current?.pointAt(size.w / 2, size.h / 2).then((at) => { if (on && at) setSpot(describePoint(transit, places, at)); });
+    return () => { on = false; };
+  }, [moves, size, places]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const focused = useIsFocused();
+  useEffect(() => { if (!focused) return; const sub = BackHandler.addEventListener("hardwareBackPress", () => { onCancel(); return true; }); return () => sub.remove(); }, [onCancel, focused]);
+  // el pin se levanta un poco mientras el mapa se mueve y cae al soltar
+  const up = useSharedValue(0);
+  useEffect(() => { up.value = reduceMotion ? 0 : moving ? withTiming(1, { duration: 120 }) : withSpring(0, { damping: 14, stiffness: 260 }); }, [moving, reduceMotion, up]);
+  const pin = useAnimatedStyle(() => ({ transform: [{ translateY: -up.value * 12 }] }));
+  const what = saveAs === "home" ? "Tu casa" : saveAs === "work" ? "Tu trabajo" : field === "origin" ? "Punto de partida" : "Destino";
+  return (
+    <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setSize((s) => (s && s.w === w && s.h === h ? s : { w, h })); }}>
+      <View pointerEvents="none" style={styles.pinWrap} accessible={false}>
+        <Animated.View style={[styles.pin, pin]}>
+          <View style={[styles.pinHead, { backgroundColor: c.accent }]}><View style={styles.pinHole} /></View>
+          <View style={[styles.pinStem, { backgroundColor: c.accent }]} />
+        </Animated.View>
+        <View style={styles.pinFoot} />
+      </View>
+      <View style={[styles.pickX, { top: insets.top + space[2] }]}><RoundButton symbol="xmark" label="Cancelar y volver" onPress={onCancel} size={44} light /></View>
+      <View pointerEvents="box-none" style={[styles.pickBox, { bottom: insets.bottom + space[3] }]}>
+        <View style={{ alignSelf: "flex-end" }}><RoundButton symbol="location.fill" label="Ir a mi ubicación" onPress={() => toMe()} size={44} light /></View>
+        <Card style={{ gap: space[3] }}>
+          <View accessible accessibilityLiveRegion="polite" style={{ opacity: moving ? 0.5 : 1 }}>
+            <Text style={[type.eyebrow, { color: c.muted }]}>{what.toUpperCase()}</Text>
+            <Text style={[type.headline, { color: c.text, fontSize: 20, lineHeight: 26 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{spot?.name ?? "Mueve el mapa"}</Text>
+            <Text style={[type.caption, { color: c.muted }]} numberOfLines={1}>{spot?.detail ?? "Pon el pin en el punto exacto"}</Text>
+          </View>
+          <PrimaryButton label="Elegir este punto" disabled={!spot || moving} onPress={() => { if (spot) onDone(spot); }} />
+        </Card>
+      </View>
+    </View>
   );
 }
 
@@ -572,6 +644,15 @@ const styles = StyleSheet.create({
   grabTap: { paddingHorizontal: space[8], paddingVertical: space[2] },
   handle: { width: 40, height: 5, borderRadius: 3 },
   feed: { position: "absolute", left: space[4], right: space[4], alignItems: "flex-start" },
+  // la punta del pin queda justo en el centro del mapa
+  pinWrap: { position: "absolute", left: "50%", top: "50%", width: 40, height: 52, marginLeft: -20, marginTop: -52, alignItems: "center" },
+  pin: { alignItems: "center", zIndex: 1 },
+  pinHead: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", ...lift(3, 8, 0.3) },
+  pinHole: { width: 12, height: 12, borderRadius: 6, backgroundColor: "#ffffff" },
+  pinStem: { width: 3, height: 18, marginTop: -1, borderBottomLeftRadius: 2, borderBottomRightRadius: 2 },
+  pinFoot: { position: "absolute", bottom: -3, width: 10, height: 6, borderRadius: 5, backgroundColor: "rgba(0,0,0,0.35)" },
+  pickX: { position: "absolute", left: space[4] },
+  pickBox: { position: "absolute", left: space[4], right: space[4], gap: space[3] },
   mapBtn: { position: "absolute", right: space[4] },
 });
 

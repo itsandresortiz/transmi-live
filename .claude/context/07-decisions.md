@@ -4,6 +4,7 @@ Formato: **Decisión** · contexto · alternativa descartada · por qué. (Más 
 
 ## 2026-12
 
+- **Elegir un punto: pin fijo y nombre desde el teléfono** (2026-12-28). Alternativas: tocar el mapa como en la web (el dedo tapa el sitio y es menos exacto) y preguntar el nombre a un buscador de internet (falla sin señal y envía el punto exacto de la persona). Se pregunta al mapa por el punto de la pantalla (`unproject`), no por su centro, que puede contar con los márgenes de un encuadre anterior.
 ### Negocios de Overture Maps, buscados en el teléfono (2026-12-28)
 - **Contexto**: el dueño quiere buscar «casi como Uber» («Smartfit calle 100»). Catastro trae 1 de 93 Smart Fit; el buscador público de OpenStreetMap (Photon) no entiende zonas ni errores.
 - **Decisión**: Overture Maps (abierto, CDLA-Permissive 2.0 / Apache 2.0, mensual), filtrado por clase y confianza, unido a Catastro (lo oficial manda) y publicado en un archivo de ~1 MB que se busca en el teléfono. La zona se deduce sola: vías por las direcciones de los demás lugares; barrios y localidades, de Catastro.

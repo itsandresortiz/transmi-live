@@ -40,7 +40,7 @@ const PITCH_3D = 58, BUILD_MIN_Z = 15;
 /** Sin sombra de los cerros en la app: en MapLibre iPhone 6.31 los colores del sombreado pasaron a ser una lista y la librería de
  *  React Native aún manda un solo color: la app se cerraba al abrir el mapa (1.1.0, 2026-11-27). En Android pasa lo mismo al revés. */
 
-export interface TransitMapHandle { flyTo(lat: number, lon: number, zoom?: number): void; /** Desliza la cámara sin el «salto» de flyTo (seguir un bus). */ glideTo(lat: number, lon: number, zoom: number, ms: number): void; resetNorth(): void; fit(points: { lat: number; lon: number }[], padding?: number, bottomExtra?: number): void }
+export interface TransitMapHandle { flyTo(lat: number, lon: number, zoom?: number): void; /** Desliza la cámara sin el «salto» de flyTo (seguir un bus). */ glideTo(lat: number, lon: number, zoom: number, ms: number): void; resetNorth(): void; fit(points: { lat: number; lon: number }[], padding?: number, bottomExtra?: number): void; /** Qué punto del mapa queda bajo ese punto de la pantalla (medido desde la esquina del mapa). */ pointAt(x: number, y: number): Promise<{ lat: number; lon: number } | null> }
 interface Props {
   /** Filtro del mapa: solo TransMilenio o solo SITP. */
   system?: ServiceGroup | null;
@@ -62,6 +62,8 @@ interface Props {
   showTraffic?: boolean;
   /** Avisa dónde quedó el centro del mapa y su zoom cada vez que termina de moverse. */
   onView?(v: { lat: number; lon: number; zoom: number; bearing: number; deep: boolean }): void;
+  /** Avisa cuando el mapa empieza a moverse. */
+  onMoveStart?(): void;
   /** Vista 3D: cámara inclinada, se puede inclinar con dos dedos, edificios con volumen y sombra de los cerros. */
   view3d?: boolean;
   /** Mapa pequeño dentro de otra pantalla: sin brújula. */
@@ -76,7 +78,7 @@ interface Props {
 
 /** El mapa de buses en vivo: base, trazado de la ruta, paradas (al acercarse), buses y tu ubicación. */
 
-export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMap({ system = null, routeId = null, focusStopId = null, highlightIds = [], trip = null, onlyRoutes = null, active = true, showSignals = true, showStations = true, showTraffic = false, view3d: want3d = false, onView, compact = false, calm = false, attributionPosition = { bottom: 100, right: 8 }, onBus, onStop, children }, ref) {
+export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMap({ system = null, routeId = null, focusStopId = null, highlightIds = [], trip = null, onlyRoutes = null, active = true, showSignals = true, showStations = true, showTraffic = false, view3d: want3d = false, onView, onMoveStart, compact = false, calm = false, attributionPosition = { bottom: 100, right: 8 }, onBus, onStop, children }, ref) {
   const c = useColors();
   const { reduceMotion } = useAccessibility();
   const camera = useRef<CameraRef>(null);
@@ -98,6 +100,10 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     // a velocidad pareja (sin acelerar ni frenar en cada paso): pasos seguidos se ven como un solo movimiento
     glideTo: (lat, lon, zoom, ms) => { if (Date.now() < tiltUntil.current) return;      // siguiendo un bus: un paso a mitad de la inclinación la dejaba a medias
       if (Number.isFinite(lat) && Number.isFinite(lon)) camera.current?.easeTo({ center: [lon, lat], zoom, duration: ms, easing: "linear" }); },
+    // se pregunta al mapa por ese punto de la pantalla, no por «su centro»: tras encuadrar un viaje el centro puede contar con márgenes
+    pointAt: async (x, y) => {
+      try { const p = await mapRef.current?.unproject([x, y]); return p && Number.isFinite(p[0]) && Number.isFinite(p[1]) ? { lat: p[1], lon: p[0] } : null; } catch { return null; }
+    },
     fit: (pts, padding = 60, bottomExtra = 220) => {
       const ok = pts.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
       if (!ok.length) return;
@@ -364,7 +370,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
 
   const startPitch = view3d ? (lastView.pitch > 1 ? lastView.pitch : PITCH_3D) : 0;
   return (
-    <Map ref={mapRef} key={c.dark ? "oscuro" : "claro"} style={StyleSheet.absoluteFill} mapStyle={c.dark ? MAP_STYLE.dark : MAP_STYLE.light} logo={false} attribution attributionPosition={attributionPosition} compass={false} touchPitch={view3d} onRegionDidChange={onRegion} onRegionIsChanging={want3d ? onRegionMoving : undefined} onDidFinishLoadingMap={() => undefined}>
+    <Map ref={mapRef} key={c.dark ? "oscuro" : "claro"} style={StyleSheet.absoluteFill} mapStyle={c.dark ? MAP_STYLE.dark : MAP_STYLE.light} logo={false} attribution attributionPosition={attributionPosition} compass={false} touchPitch={view3d} onRegionWillChange={onMoveStart} onRegionDidChange={onRegion} onRegionIsChanging={want3d ? onRegionMoving : undefined} onDidFinishLoadingMap={() => undefined}>
       <Camera ref={camera} initialViewState={compact ? { center: BOGOTA, zoom: 11.6 } : { center: lastView.center, zoom: Platform.OS === "ios" ? zoomKeepingTilt(lastView.zoom, 0, startPitch) : lastView.zoom, pitch: startPitch }} minZoom={9} maxZoom={19} />
       {/* vista 3D: edificios con volumen. Siempre montadas (no se agregan ni quitan capas en caliente): se
           muestran u ocultan con `visibility`. Van debajo de los nombres de calles del mapa base y de todo lo de TransMi LIVE. */}

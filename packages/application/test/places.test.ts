@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PlaceIndex, decodePlaces, encodePlaces, looksLikeAddress, normalizePlace, parseCatastroGeocode, placeQueryTokens, sameSpot, type Place } from "../src/places";
+import { PlaceIndex, decodePlaces, describePoint, encodePlaces, looksLikeAddress, normalizePlace, parseCatastroGeocode, placeQueryTokens, sameSpot, type Place } from "../src/places";
 
 const P = (name: string, category: string, lat = 4.65, lon = -74.06): Place => ({ name, category, position: { lat, lon } });
 const idx = new PlaceIndex([
@@ -83,4 +83,11 @@ describe("negocios: nombre + zona, sedes y errores al escribir", () => {
     expect(sameSpot({ name: "Gimnasio Smart Fit", position: at }, { name: "Smart Fit · Carrera 19", position: { lat: 4.6872, lon: -74.0521 } })).toBe(true);
     expect(sameSpot({ name: "Smart Fit", position: at }, { name: "Smart Fit", position: { lat: 4.7, lon: -74.05 } })).toBe(false);
   });
+});
+
+it("un punto elegido en el mapa se dice con lo que tiene al lado", () => {
+  const ix = new PlaceIndex(city);
+  expect(describePoint(null, ix, { lat: 4.6672, lon: -74.0537 })).toMatchObject({ name: "Cerca de Centro Comercial Andino", position: { lat: 4.6672, lon: -74.0537 } });      // y no el cine, que queda más cerca
+  expect(ix.nearest({ lat: 4.745, lon: -74.085 })).toBeNull();      // una localidad no es un sitio
+  expect(describePoint(null, null, { lat: 4.5, lon: -74.2 }).name).toBe("Punto en el mapa");
 });

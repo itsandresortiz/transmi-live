@@ -325,6 +325,18 @@ export class PlaceIndex {
     return out;
   }
 
+  /** El lugar conocido más cercano a un punto (los importantes ganan a un local pequeño que quede apenas más cerca). */
+  nearest(at: GeoPoint, maxM = 150): Place | null {
+    const dLat = maxM / 110_000, dLon = maxM / 110_000;
+    let best: Place | null = null, score = Infinity;
+    for (const p of this.places) {
+      if (Math.abs(p.position.lat - at.lat) > dLat || Math.abs(p.position.lon - at.lon) > dLon || AREA_M[p.category]) continue;
+      const d = meters(at, p.position), s = d - 30 * (p.weight ?? PLACE_CATEGORIES[p.category]?.weight ?? 0);
+      if (d <= maxM && s < score) { best = p; score = s; }
+    }
+    return best;
+  }
+
   /** Lo escrito y, después, con dos palabras pegadas («home center» → «homecenter») o una separada («smartfit» → «smart fit»), si así existe. */
   private spellings(q: readonly string[]): string[][] {
     const out: string[][] = [[...q]];
@@ -380,6 +392,23 @@ export function placeToPlan(state: TransitState | null, p: Place): PlanPlace {
   const label = p.address ?? PLACE_CATEGORIES[p.category]?.label ?? (p.category || "Lugar");
   const st = state ? nearestTrunkStation(state, p.position) : null;
   return { name: p.name, position: p.position, detail: st ? `${label} · a ${st.meters} m de ${st.name}` : label };
+}
+
+/** Un punto elegido en el mapa, dicho con lo que tiene al lado: la estación si es ahí mismo, si no el lugar conocido o la parada más cercana.
+ *  Todo sale de lo que ya está en el teléfono: funciona sin señal y el punto no se envía a nadie. */
+export function describePoint(state: TransitState | null, places: PlaceIndex | null, at: GeoPoint): PlanPlace {
+  const st = state ? nearestTrunkStation(state, at) : null;
+  const far = st ? `A ${st.meters} m de ${st.name}` : undefined;
+  if (st && st.meters <= 80) return { name: `Cerca de ${st.name}`, position: at, detail: "Estación de TransMilenio" };
+  const pl = places?.nearest(at);
+  if (pl) return { name: `Cerca de ${pl.name}`, position: at, detail: far ?? pl.address };
+  let stop: string | null = null, best = 250;
+  if (state) for (const s of state.network.stops.values()) {
+    if (Math.abs(s.position.lat - at.lat) > 0.0025 || !state.isServed(s.id)) continue;
+    const d = meters(at, s.position);
+    if (d < best) { best = d; stop = state.labelOf(s).title; }
+  }
+  return { name: stop ? `Cerca de la parada ${stop}` : "Punto en el mapa", position: at, detail: far };
 }
 
 /** ¿Lo escrito parece una dirección de Bogotá («Calle 72 # 10-34», «Cra 7 45 20», «AK 68 13 50»)? */

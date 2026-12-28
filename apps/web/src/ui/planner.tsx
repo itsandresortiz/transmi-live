@@ -217,9 +217,7 @@ function Results({ th, act }: { th: MapTheme; act: Actions }) {
   const { results, sel, busy, origin, originMe, dest, error, select, plan, sortBy, computedAt, when, here } = usePlanner();
   const me = useLocation((l) => l.me);
   const now = useNow();
-  if (!dest) return (
-    <div className="empty"><Directions /><b>¿A dónde vas?</b>Elige un destino y te mostramos las mejores opciones con los buses que van en vivo, los trasbordos y cuánto caminas.</div>
-  );
+  if (!dest) return null;      // sin tarjeta de explicación: el campo «¿A dónde vas?» ya lo dice (el dueño, 2026-12-28)
   if (originMe && !me) return (
     <div className="empty"><Locate /><b>Necesitamos tu punto de partida</b>Activa tu ubicación o elige el origen en el campo de arriba.
       <button className="btn primary" style={{ marginTop: 12 }} onClick={() => void useLocation.getState().locate()}>Usar mi ubicación</button></div>
