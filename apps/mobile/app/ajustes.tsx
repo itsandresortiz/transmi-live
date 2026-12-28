@@ -76,7 +76,7 @@ export default function Ajustes() {
         </Group>
         ) : null}
 
-        <Group title="ACERCA DE" footer={`TransMi LIVE ${Constants.expoConfig?.version ?? ""} · Con datos abiertos de TransMilenio. No es una app oficial.\n\nMapa: © OpenStreetMap · Edificios y lugares: Catastro Bogotá (IDECA) · Árboles: Jardín Botánico de Bogotá`}>
+        <Group title="ACERCA DE" footer={`TransMi LIVE ${Constants.expoConfig?.version ?? ""} · Con datos abiertos de TransMilenio. No es una app oficial.\n\nMapa: © OpenStreetMap · Edificios y lugares: Catastro Bogotá (IDECA) · Negocios: Overture Maps · Árboles: Jardín Botánico de Bogotá`}>
           <Row last symbol="hand.raised.fill" tint="#64748b" title="Política de privacidad" onPress={() => void Linking.openURL("https://transmilive.com/privacidad.html")} link />
         </Group>
     </ScrollView>

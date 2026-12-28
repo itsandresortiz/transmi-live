@@ -109,3 +109,7 @@ El dato de TransMilenio es el retraso de **salida** (no cambia en el 95 % de los
 No se muestra nada si falta el dato, pasa de una hora, es más viejo que 10 min o el bus sigue en su primera parada. Se conservan: el dato original en el historial (`retrasos-DIA`, `pasos-DIA`), «A tiempo / N min tarde» del **viaje iniciado** y el aviso «viene con retraso» (comparan tu hora de llegada con la prevista, no usan este dato) y «Datos con retraso» (edad de los datos).
 `test/official-delay-ui.test.ts` falla si otra pantalla usa el dato o habla de puntualidad.
 - **Fuegos artificiales de Año Nuevo** (web y app, 1–5 de enero): sobre el mapa, con «¡Feliz año!»; ver `packages/application/src/new-year.ts`.
+
+## Buscador de lugares (2026-12-28; web ya, app desde la 1.1.4)
+- En «Cómo llegar» y en el buscador general: estaciones y paradas, luego «Lugares» (oficiales, barrios y negocios; en el teléfono, sin señal) y al final «Direcciones y más lugares» (Catastro y Photon, con red). Cada fila: nombre, dirección o clase y la estación de TransMilenio más cercana. Orden: parecido del nombre, zona pedida, cercanía y confianza.
+- Mapa: nombres de parques (verde) y centros comerciales (café) desde el zoom 14.

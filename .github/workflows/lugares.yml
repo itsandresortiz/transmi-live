@@ -1,0 +1,30 @@
+name: Lugares para el buscador
+# A mano (y una vez al mes): junta los lugares, barrios y localidades oficiales de Bogotá (Catastro) con los negocios de Overture Maps y
+# los publica en la rama `lugares`: `lugares2.json.gz` (web y app desde la 1.1.4) y `lugares.json` (solo Catastro, versiones anteriores).
+# Si algo falla no se publica nada y quedan los del mes pasado. Ver tools/lugares.ts, tools/lugares-mezcla.ts y tools/negocios.py.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 8 4 * *"        # día 4 de cada mes, 3:17 a. m. de Bogotá
+permissions:
+  contents: write
+concurrency: { group: lugares, cancel-in-progress: false }
+jobs:
+  lugares:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: npm ci --no-audit --no-fund
+      - run: pip install --quiet pyarrow==27.0.0 requests==2.34.2
+      - run: python3 tools/negocios.py negocios.json
+      - run: npx --yes tsx tools/lugares.ts dist-lugares negocios.json
+      - name: Publicar
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: lugares
+        run: bash scripts/publish.sh dist-lugares

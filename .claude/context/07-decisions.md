@@ -4,6 +4,12 @@ Formato: **Decisión** · contexto · alternativa descartada · por qué. (Más 
 
 ## 2026-12
 
+### Negocios de Overture Maps, buscados en el teléfono (2026-12-28)
+- **Contexto**: el dueño quiere buscar «casi como Uber» («Smartfit calle 100»). Catastro trae 1 de 93 Smart Fit; el buscador público de OpenStreetMap (Photon) no entiende zonas ni errores.
+- **Decisión**: Overture Maps (abierto, CDLA-Permissive 2.0 / Apache 2.0, mensual), filtrado por clase y confianza, unido a Catastro (lo oficial manda) y publicado en un archivo de ~1 MB que se busca en el teléfono. La zona se deduce sola: vías por las direcciones de los demás lugares; barrios y localidades, de Catastro.
+- **Descartado**: servicio de lugares de pago (costo y envía lo que se escribe); los 173.000 sitios completos (~4 MB, muchos dudosos o casas de personas); profesionales y servicios a domicilio (casi nadie va hasta allá y pueden ser datos de personas).
+- **Costo**: algunos errores de la fuente; se quitan los que tienen la dirección lejos del punto (~1.900) y las copias perdidas de sitios conocidos.
+
 ### Los cierres temporales se corrigen en el GTFS, no solo en la red (2026-12-28)
 - Contexto: `TEMP_STOP_CHANGES` cambia la red pero no `departures.json`: el vagón cerrado seguía con horas programadas y el que recibe la ruta no las tenía.
 - Decisión: los cierres nuevos van en `STOP_CHANGES` de `scripts/patch_gtfs.py`, antes de sacar red y horarios. `TEMP_STOP_CHANGES` queda como estaba, vacío de casos vigentes.

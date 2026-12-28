@@ -26,7 +26,7 @@ import { agoShort, etaText, stopsAwayText, untilText } from "./format";
 import { useEffect, useRef } from "react";
 import { useNow, useTransitVersion } from "./hooks";
 import { routeBadgeColor, type MapTheme } from "../map/theme";
-import { placeToPlan, type PlanPlace } from "@transmi/application";
+import { placeToPlan, sameSpot, type PlanPlace } from "@transmi/application";
 import { usePlaceIndex } from "./lugaresOficiales";
 import { geocode } from "./geocode";
 import { RecentSearches, goPlace, rememberSearch } from "./recentSearch";
@@ -46,7 +46,7 @@ function PlacesSection({ query }: { query: string }) {
     return () => { clearTimeout(t); ctl.abort(); };
   }, [q]);   // eslint-disable-line react-hooks/exhaustive-deps
   const places: PlanPlace[] = [...official];
-  for (const r of remote) if (places.length < 4 && !places.some((o) => Math.abs(o.position.lat - r.position.lat) + Math.abs(o.position.lon - r.position.lon) < 0.0008)) places.push(r);
+  for (const r of remote) if (places.length < 4 && !places.some((o) => Math.abs(o.position.lat - r.position.lat) + Math.abs(o.position.lon - r.position.lon) < 0.0008 || sameSpot(o, r))) places.push(r);
   if (!places.length) return null;
   const go = (pl: PlanPlace) => goPlace(pl);
   return (

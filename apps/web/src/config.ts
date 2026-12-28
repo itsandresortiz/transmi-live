@@ -20,9 +20,11 @@ export const CONFIG = {
   /** Edificios de Catastro de Bogotá para la vista 3D, por celdas (los publica el workflow «Árboles y edificios para el mapa 3D», ver
    *  tools/edificios.ts). Si la rama aún no existe, siguen los edificios del mapa base. */
   buildingsBase: "https://raw.githubusercontent.com/itsandresortiz/transmi-live/edificios/",
-  /** Lugares oficiales de Bogotá para buscar destinos (Catastro; los publica el workflow «Árboles y edificios para el mapa 3D», ver
+  /** Lugares de Bogotá para buscar destinos (Catastro y negocios de Overture Maps; los publica el workflow «Lugares para el buscador», ver
    *  tools/lugares.ts). Sin él, el buscador sigue con estaciones, paradas y OpenStreetMap. */
-  placesUrl: "https://raw.githubusercontent.com/itsandresortiz/transmi-live/lugares/lugares.json",
+  placesUrl: "https://raw.githubusercontent.com/itsandresortiz/transmi-live/lugares/lugares2.json.gz",
+  /** Solo los de Catastro (formato anterior): respaldo si el de arriba no se puede bajar o abrir. */
+  placesOldUrl: "https://raw.githubusercontent.com/itsandresortiz/transmi-live/lugares/lugares.json",
   /** Calles para caminar en «Cómo llegar», por celdas (las publica el workflow «Calles para caminar», ver tools/calles-peatonales.ts).
    *  Sin ellas, las caminatas se dibujan en línea recta como antes. */
   streetsBase: "https://raw.githubusercontent.com/itsandresortiz/transmi-live/calles/",

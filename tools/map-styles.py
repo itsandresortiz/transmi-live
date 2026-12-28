@@ -114,6 +114,26 @@ def greens(style, dark):
                    "text-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0.85, 15, 1]}}, before)
 
 
+# nombres de centros comerciales (de OpenStreetMap, ya vienen en el mapa base): mismo tamaño que los de parques, en café sobrio para que no
+# se confundan con ellos ni con los colores de los sistemas de buses. Si no caben, ceden ante estaciones, barrios y paradas.
+MALL = {False: ("#8a5a2b", "rgba(244,242,236,0.92)"), True: ("#dcb98c", "rgba(20,24,26,0.9)")}
+
+
+def malls(style, dark):
+    layers = style["layers"]
+    if any(l["id"] == "poi_mall" for l in layers):
+        return
+    color, halo = MALL[dark]
+    at = next(i for i, l in enumerate(layers) if l["id"] == "poi_park") + 1
+    layers.insert(at, {"id": "poi_mall", "type": "symbol", "source": "openmaptiles", "source-layer": "poi", "minzoom": 14,
+                       "filter": ["all", ["==", ["get", "subclass"], "mall"], ["has", "name"]],
+                       "layout": {"text-field": ["get", "name"], "text-font": ["Noto Sans Regular"],
+                                  "text-size": ["interpolate", ["linear"], ["zoom"], 14, 11, 17, 13.5], "text-max-width": 8,
+                                  "text-padding": 4, "symbol-sort-key": ["get", "rank"]},
+                       "paint": {"text-color": color, "text-halo-color": halo, "text-halo-width": 1.4, "text-halo-blur": 0.4,
+                                 "text-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0.85, 15, 1]}})
+
+
 def load(name, folder):
     if folder:
         return json.load(open(os.path.join(folder, name + ".json"), encoding="utf-8"))
@@ -146,6 +166,7 @@ def build(name, palette, folder):
         for prop, color in changes.items():
             paint[prop] = recolor(paint.get(prop), color)
     greens(style, name == "dark")
+    malls(style, name == "dark")
     missing = sorted(set(palette) - seen)
     if missing:
         print(f"  aviso ({name}): estas capas ya no existen en el estilo original: {', '.join(missing)}")

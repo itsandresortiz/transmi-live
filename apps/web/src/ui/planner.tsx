@@ -1,7 +1,7 @@
 import { durText, hm, metersText as meters, mins, transferDetail, transferTitle, transfersText } from "@transmi/application";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
-import { type Itinerary, type Leg, type PlanPlace, type RideLeg, type WalkLeg, type LegDeparture, alertView, destinationNotices, diagnosePlan, nextDepartures, normalizePlace, placeToPlan, searchPlanPlaces, transfersOf, TRAVEL_CHOICES } from "@transmi/application";
+import { type Itinerary, type Leg, type PlanPlace, type RideLeg, type WalkLeg, type LegDeparture, alertView, destinationNotices, diagnosePlan, nextDepartures, normalizePlace, placeToPlan, sameSpot, searchPlanPlaces, transfersOf, TRAVEL_CHOICES } from "@transmi/application";
 import { usePlaceIndex } from "./lugaresOficiales";
 import { SYSTEM_LABEL } from "@transmi/domain";
 import { transit } from "../composition-root";
@@ -191,7 +191,7 @@ function Suggestions({ field }: { field: Field }) {
       {official.length > 0 && <div className="sec">Lugares</div>}
       {official.map((r) => <Row key={"o" + r.name + r.position.lat} title={r.name} sub={r.detail} icon={<Pin />} onClick={() => pick(r)} />)}
       {(remote.length > 0 || busy) && <div className="sec">Direcciones y más lugares</div>}
-      {remote.filter((r) => !official.some((o) => sameName(o.name, r.name))).map((r) => <Row key={r.name + r.position.lat} title={r.name.split(" · ")[0]!} sub={r.detail ?? `Dirección o lugar · ${r.name.split(" · ").slice(1).join(" · ") || "Bogotá"}`} icon={<Pin />} onClick={() => pick(r)} />)}
+      {remote.filter((r) => !official.some((o) => sameName(o.name, r.name) || sameSpot(o, r))).map((r) => <Row key={r.name + r.position.lat} title={r.name.split(" · ")[0]!} sub={r.detail ?? `Dirección o lugar · ${r.name.split(" · ").slice(1).join(" · ") || "Bogotá"}`} icon={<Pin />} onClick={() => pick(r)} />)}
       {busy && remote.length === 0 && <p className="hint" style={{ padding: "6px 4px" }}>Buscando lugares…</p>}
       {q.length >= 3 && !busy && !local.length && !official.length && !remote.length && <p className="hint" style={{ padding: "10px 4px" }}>No encontramos «{q}». Prueba con el nombre de una estación, una calle con número («Cra 7 # 72») o un lugar conocido.</p>}
       <button className="btn" style={{ margin: "10px 0 4px" }} onClick={() => setEditing(null)}>Listo</button>

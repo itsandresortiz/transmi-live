@@ -3,7 +3,7 @@ import { FlatList, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SymbolView, type SFSymbol } from "@/ui/Symbol";
 import { router } from "expo-router";
-import { describeStopGroup, findBuses, looksLikeBus, matchParts, placeToPlan, searchRoutes, searchStopGroups, type PlanPlace } from "@transmi/application";
+import { describeStopGroup, findBuses, looksLikeBus, matchParts, placeToPlan, sameSpot, searchRoutes, searchStopGroups, type PlanPlace } from "@transmi/application";
 import { SYSTEM_LABEL, systemFullLabel, routeCodes, routeTitle, routeVariant, stopLabelText, type Route } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { useTransitVersion } from "@/hooks";
@@ -72,7 +72,7 @@ export default function Buscar() {
   }, [q, busQuery]);   // eslint-disable-line react-hooks/exhaustive-deps
   const places = useMemo(() => {
     const out: PlanPlace[] = [...official];
-    for (const r of remote) if (out.length < 12 && !out.some((o) => Math.abs(o.position.lat - r.position.lat) + Math.abs(o.position.lon - r.position.lon) < 0.0008)) out.push(r);
+    for (const r of remote) if (out.length < 12 && !out.some((o) => Math.abs(o.position.lat - r.position.lat) + Math.abs(o.position.lon - r.position.lon) < 0.0008 || sameSpot(o, r))) out.push(r);
     return out;
   }, [official, remote]);
   const goTo = (place: PlanPlace) => {

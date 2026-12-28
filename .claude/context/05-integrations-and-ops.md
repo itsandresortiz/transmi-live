@@ -121,3 +121,7 @@ Teselas de elevación «Terrain Tiles» (Mapzen) del Registro de Datos Abiertos 
 - **Lugares** (desde 2026-11-28): `https://serviciosgis.catastrobogota.gov.co/arcgis/rest/services/Mapa_Referencia/Mapa_Referencia/MapServer/2` («Nombre geográfico», ~14.000; de a 500 por `objectIds`). Rama `lugares`, `tools/lugares.ts`.
 - **Direcciones**: `https://catalogopmb.catastrobogota.gov.co/PMBWeb/web/geocodificador2?cmd=geocodificar&query=CALLE 72 10 34` (lo llaman en vivo la web y la app). Ambos hosts están permitidos en el entorno.
 
+
+## Lugares para el buscador (2026-12-28)
+- Workflow `lugares.yml` (día 4 de cada mes y a mano): `tools/negocios.py` baja de Overture Maps solo los pedazos de Bogotá y Soacha; `tools/lugares.ts` agrega Catastro (lugares, sectores, UPZ y localidades) y publica en la rama `lugares`: `lugares2.json.gz` (v2: nombre, clase, punto, dirección, confianza) y `lugares.json` (v1, solo Catastro, para apps hasta la 1.1.3: **no quitarlo**). Si algo falla no publica y queda lo anterior.
+- Atribución obligatoria «Overture Maps» en Ajustes de la app y en el mapa de la web. La app lo guarda como archivo (`cachedBytes`, una semana), no en AsyncStorage.
