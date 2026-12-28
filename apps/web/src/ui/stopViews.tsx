@@ -1,5 +1,5 @@
-import { routeTitle, SYSTEM_LABEL, systemFullLabel } from "@transmi/domain";
-import { cableInfo } from "@transmi/application";
+import { routeTitle, type Stop, systemFullLabel } from "@transmi/domain";
+import { arrivalNote, boardEta, boardRoutes, cableInfo, quietNote, quietRoutesAt, soonestByRoute, staleBus, stationDoors, stationPlaces, upcomingAtStop, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
 import { transit } from "../composition-root";
 import type { MapTheme } from "../map/theme";
 import { routeBadgeColor } from "../map/theme";
@@ -8,12 +8,12 @@ import { StarButton, useUpcoming } from "./mine";
 import { ShareButton } from "./share";
 import { Directions } from "./icons";
 import { openPlannerTo } from "./planner";
-import { nowMs } from "../clock";
+import { nowMs, nowSec as serverNowSec } from "../clock";
 import { FirstBadge, LastBadge, clockOfDay } from "./lastService";
-import { liveDown, noBusSay } from "./liveStatus";
+import { downText, liveDown, noBusSay } from "./liveStatus";
 import { labelOf, stopCode, stopKind, stopTag, stopText } from "./stopname";
 import { routesAtStop, siblingStops, frequencyText } from "@transmi/application";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTransitVersion } from "./hooks";
 import { etaText, stopsAwayText } from "./format";
 import { Rolling } from "./Rolling";
@@ -22,29 +22,44 @@ import type { Actions } from "./views";
 
 const Empty = ({ title, text }: { title: string; text: string }) => <div className="empty"><Bus /><b>{title}</b>{text}</div>;
 
-/** Parada abierta: las rutas que vienen hacia ella y en cuánto llega el próximo bus de cada una. */
+/** Parada, estación o portal. Una estación es un tablero: cada vagón (o plataforma) con sus rutas y en cuánto llega cada una, y el que se toca se
+ *  abre ahí mismo (como en la app). Antes las fichas de arriba y la lista de vagones eran dos pantallas y se decía lo mismo dos veces. */
 export function StopView({ th, act }: { th: MapTheme; act: Actions }) {
-  const { stopId, openStop, setStopRoute } = useUi();
-  const stop = transit.stopById(stopId ?? undefined);
+  const { stopId, groupIds, openStop, openGroup, setStopRoute } = useUi();
+  const version = useTransitVersion();
   const { rows, nowSec } = useUpcoming(stopId, 3);
-  const label = labelOf(stop), tag = stopTag(stop);
+  const [entry] = useState(stopId);
+  const anchor = stopId ?? groupIds?.[0];
+  // el vagón por el que se entró (tocado en el mapa) va de primero; el orden no cambia al abrir otros
+  const stops = useMemo(() => {
+    const all = groupIds?.length && (!stopId || groupIds.includes(stopId)) ? groupIds.map((id) => transit.stopById(id)).filter((x): x is Stop => !!x) : (() => { const st = transit.stopById(anchor); return st ? siblingStops(transit, st) : []; })();
+    return all.filter((x) => x.id === stopId || routesAtStop(transit, x.id).length).sort((a, b) => Number(b.id === entry) - Number(a.id === entry));
+  }, [anchor, stopId, groupIds, entry, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const many = stops.length > 1, stop = transit.stopById(anchor), label = labelOf(stop), title = label?.title ?? "Parada", down = liveDown();
+  const places = useMemo(() => stationPlaces(transit, stops), [stops]), doors = useMemo(() => stationDoors(transit, stops), [stops]);
+  const beat = Math.floor(nowSec / 10);
+  const board = useMemo(() => new Map(many ? stops.map((x) => [x.id, soonestByRoute(upcomingAtStop(transit, x.id, serverNowSec(), 1))] as const) : []), [stops, many, beat, version]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [shut, setShut] = useState(false);
+  const touched = useRef(false), openEl = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!touched.current) return; touched.current = false; openEl.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); }, [stopId, shut]);
   // estación de TransMiCable (todas sus rutas son del cable)
-  const cable = useMemo(() => { const rs = stopId ? routesAtStop(transit, stopId) : []; return rs.length && rs.every((r) => r.system === "cable") ? rs : []; }, [stopId, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const siblings = useMemo(() => (stop ? siblingStops(transit, stop).map((x) => ({ x, names: [...new Set(routesAtStop(transit, x.id).map((r) => r.shortName))].slice(0, 2).join(" ") })) : []), [stop, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const cable = useMemo(() => { const rs = anchor ? routesAtStop(transit, anchor) : []; return rs.length && rs.every((r) => r.system === "cable") ? rs : []; }, [anchor, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const skip = rows.map((r) => `${r.route.id}|${r.direction}`).join(",");
+  const arrivals = stopId && (
+    <>
+      {rows.map((r) => <ArrivalRow key={r.route.id + r.direction} r={r} th={th} nowSec={nowSec} onClick={() => setStopRoute({ routeId: r.route.id, direction: r.direction })} />)}
+      {many && !rows.length && <p className="wnote">{noBusSay([stopId]).title}</p>}
+      <QuietRows stopId={stopId} skipKeys={skip} th={th} act={act} head={!many} />
+    </>
+  );
   return (
     <>
-      <button className="back" onClick={() => openStop(null)}><Back /> Atrás</button>
-      <div className="dcard"><div style={{ flex: 1, minWidth: 0 }}><small className="kick">{stopKind(stop)}</small><h2>{label?.title ?? "Parada"}</h2>
-        <p>{tag && <b className="vtag">{tag}</b>}{tag ? " · " : ""}{cable.length ? "Estación de TransMiCable" : rows.length ? `${rows.length} ${rows.length === 1 ? "ruta viene" : "rutas vienen"} hacia aquí · en vivo` : liveDown() ? "Sin datos en vivo por ahora" : "Sin buses acercándose"}</p></div>{stop && <button className="star" aria-label="Cómo llegar a esta parada" onClick={() => openPlannerTo({ name: label?.title ?? "Parada", position: stop.position })}><Directions /></button>}{stopId && <ShareButton target={{ kind: "parada", id: stopId }} title={label?.title ?? "Parada"} />}{stopId && <StarButton kind="stop" id={stopId} />}</div>
-      {siblings.length > 1 && (
-        <div className="chips" role="group" aria-label="Otros vagones de esta estación">
-          {siblings.map(({ x, names }) => {
-            const t = stopTag(x) || stopCode(x) || "Parada";
-            const dup = siblings.filter((y) => (stopTag(y.x) || stopCode(y.x)) === t).length > 1;      // varias paradas del mismo vagón (una por sentido): se distinguen por sus rutas
-            return <button key={x.id} className="chip" aria-pressed={x.id === stopId} onClick={() => act.openStop(x.id)}>{dup && names ? `${t} · ${names}` : t}</button>;
-          })}
-        </div>
-      )}
+      <button className="back" onClick={() => { openStop(null); openGroup(null); }}><Back /> Atrás</button>
+      <div className="dcard"><div style={{ flex: 1, minWidth: 0 }}><small className="kick">{stop ? stopKind(stop) : "Parada"}</small><h2>{title}</h2>
+        <p>{cable.length ? "Estación de TransMiCable" : many ? (down ? downText().short : places.count) : rows.length ? `${rows.length} ${rows.length === 1 ? "ruta con bus en camino" : "rutas con bus en camino"}` : down ? downText().short : "Sin buses acercándose"}</p></div>
+        {stop && <button className="star" aria-label={many ? "Cómo llegar a esta estación" : "Cómo llegar a esta parada"} onClick={() => openPlannerTo({ name: title, position: stop.position })}><Directions /></button>}
+        {stopId ? <ShareButton target={{ kind: "parada", id: stopId }} title={title} /> : <ShareButton target={{ kind: "estacion", ids: stops.map((x) => x.id) }} title={title} />}
+        {stopId && <StarButton kind="stop" id={stopId} />}</div>
       {cable.length ? (
         // TransMiCable: sus cabinas no reportan posición, así que se dice lo del horario oficial (nunca «en vivo»)
         <div className="card">
@@ -52,68 +67,85 @@ export function StopView({ th, act }: { th: MapTheme; act: Actions }) {
           <div className="ct">{cableInfo(transit, cable[0]!.id, nowSec * 1000)?.text ?? "Horario no disponible"}</div>
           <div className="cs">Recorrido: Portal Tunal · Juan Pablo II · Manitas · Mirador del Paraíso. Las cabinas no envían su ubicación: esto sale del horario oficial de TransMilenio.</div>
         </div>
-      ) : rows.length === 0 ? <NoBuses th={th} stopId={stopId} nowMs={nowSec * 1000} act={act} /> : (
+      ) : many ? (
         <>
-          <div className="sec">Toca una ruta para ver de dónde viene</div>
-          <div className="list">
-            {rows.map((r) => {
-              const first = r.buses[0]!, next = r.buses[1];
+          <div className="sec">{places.pick}</div>
+          <div className="board">
+            {stops.map((x) => {
+              const open = x.id === stopId && !shut;
               return (
-                <button key={r.route.id + r.direction} className="row stoprow" onClick={() => setStopRoute({ routeId: r.route.id, direction: r.direction })}>
-                  <span className="rb" style={{ ["--c" as string]: routeBadgeColor(th, r.route) }}>{r.route.shortName}</span>
-                  <span className="rm">
-                    <span className="rt">{r.headsign ? `Hacia ${r.headsign}` : routeTitle(r.route)}</span>
-                    <span className="rs">{first.official || first.stopsAway === 0 ? "" : "aprox. "}{stopsAwayText(first.stopsAway)}{next ? ` · luego ${etaText(next.etaAt, nowSec)}` : ""}{(first.vehicle && transit.serviceOf(first.vehicle)?.isLast) || (next && transit.serviceOf(next.vehicle)?.isLast) ? " · " : ""}{first.vehicle && transit.serviceOf(first.vehicle)?.isLast ? <LastBadge mark={transit.serviceOf(first.vehicle)} /> : next && transit.serviceOf(next.vehicle)?.isLast ? <><LastBadge mark={transit.serviceOf(next.vehicle)} /></> : null}</span>
-                  </span>
-                  <span className={`etabig${first.etaAt - nowSec <= 60 ? " soon" : ""}${first.vehicle && nowSec - first.vehicle.reportedAt > 90 ? " old" : ""}`} title={first.vehicle && nowSec - first.vehicle.reportedAt > 90 ? `El bus reportó hace ${Math.round(nowSec - first.vehicle.reportedAt)} s: la hora puede variar` : undefined}>{first.stopsAway === 0 ? "Por salir" : <Rolling text={`${first.vehicle && nowSec - first.vehicle.reportedAt > 90 ? "≈ " : ""}${etaText(first.etaAt, nowSec)}`} />}</span>
-                  <span className="chev"><Chevron /></span>
-                </button>
+                <div key={x.id} className={`wagon${open ? " open" : ""}`} ref={open ? openEl : undefined}>
+                  <WagonRow th={th} stopId={x.id} label={stopTag(x) || stopCode(x) || "Parada"} door={doors.get(x.id)} open={open} next={board.get(x.id)} nowSec={nowSec} down={down}
+                    onClick={() => { touched.current = true; if (x.id === stopId) setShut((v) => !v); else { setShut(false); act.openStop(x.id); } }} />
+                  {open && <div className="wbody">{arrivals}</div>}
+                </div>
               );
             })}
           </div>
+        </>
+      ) : rows.length === 0 ? (stopId ? <NoBuses th={th} stopId={stopId} nowMs={nowSec * 1000} act={act} /> : null) : (
+        <>
+          <div className="sec">Toca una ruta para ver de dónde viene</div>
+          <div className="list">{arrivals}</div>
         </>
       )}
     </>
   );
 }
 
-/** Una estación o portal con todos sus vagones o plataformas, cada uno con las rutas que se detienen ahí. */
-export function StationView({ th, act }: { th: MapTheme; act: Actions }) {
-  const { groupIds, openGroup } = useUi();
-  useTransitVersion();
-  const stops = (groupIds ?? []).map((id) => transit.stopById(id)).filter((s): s is NonNullable<typeof s> => !!s);
-  const rows = useMemo(() => stops.map((s) => {
-    const rs = routesAtStop(transit, s.id);
-    const seen = new Set<string>();
-    const names = rs.filter((r) => !seen.has(r.shortName) && !!seen.add(r.shortName)).sort((a, b) => a.shortName.localeCompare(b.shortName, "es", { numeric: true }));
-    // hacia dónde van las rutas que paran en este vagón (destino de la primera)
-    const shape = rs.length ? (transit.network.shapes.get(rs[0]!.id) ?? []).find((sh) => sh.stopIds.includes(s.id)) : undefined;
-    return { s, names, towards: shape?.headsign || rs[0] ? routeTitle(rs[0]) : "" };
-  }), [groupIds, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const title = stops[0] ? labelOf(stops[0])?.title : "Estación";
-  const wagons = stops.some((s) => labelOf(s)?.wagon);
+/** Una ruta que viene hacia la parada: destino, en cuánto llega y el que sigue. A cuántas paradas viene se ve al tocarla. */
+function ArrivalRow({ r, th, nowSec, onClick }: { r: UpcomingRoute; th: MapTheme; nowSec: number; onClick(): void }) {
+  const first = r.buses[0]!, next = r.buses[1], old = staleBus(first, nowSec), note = arrivalNote(r, nowSec);
+  const last = [first, next].map((b) => (b?.vehicle ? transit.serviceOf(b.vehicle) : undefined)).find((m) => m?.isLast);
+  return (
+    <button className="row stoprow" onClick={onClick}>
+      <span className="rb" style={{ ["--c" as string]: routeBadgeColor(th, r.route) }}>{r.route.shortName}</span>
+      <span className="rm">
+        <span className="rt">{r.headsign ? `Hacia ${r.headsign}` : routeTitle(r.route)}</span>
+        {(note || last) && <span className="rs">{note}{last && <>{note ? " · " : ""}<LastBadge mark={last} /></>}</span>}
+      </span>
+      <span className={`etabig${first.etaAt - nowSec <= 60 ? " soon" : ""}${old ? " old" : ""}`} title={old ? `El bus reportó hace ${Math.round(nowSec - first.vehicle.reportedAt)} s: la hora puede variar` : undefined}>{first.stopsAway === 0 ? "Por salir" : <Rolling text={`${old ? "≈ " : ""}${etaText(first.etaAt, nowSec)}`} />}</span>
+    </button>
+  );
+}
+
+/** Un vagón del tablero. Cerrado: sus rutas y los minutos de cada una (las que no traen bus, tenues). Abierto: solo su nombre; los buses van debajo. */
+function WagonRow({ th, stopId, label, door, open, next, nowSec, down, onClick }: { th: MapTheme; stopId: string; label: string; door?: string; open: boolean; next?: ReadonlyMap<string, UpcomingBus>; nowSec: number; down: boolean; onClick(): void }) {
+  const rs = boardRoutes(routesAtStop(transit, stopId)), sign = label.replace(/^(Plataforma|Vagón) /, "");
+  const say = rs.map((r) => { const b = next?.get(r.shortName); return b && !down ? `${r.shortName} ${b.stopsAway === 0 ? "por salir" : `en ${etaText(b.etaAt, nowSec)}`}` : r.shortName; }).join(", ");
+  return (
+    <button className="whead" aria-expanded={open} aria-label={`${label}${door ? `, ${door.toLowerCase()}` : ""}. Rutas ${say}`} onClick={onClick}>
+      <span className={`wsign${sign.length > 3 ? " s4" : sign.length > 2 ? " s3" : ""}`}>{sign}</span>
+      <span className="wmain">
+        {open && <b>{label}</b>}
+        {door && <small>{door}</small>}
+        {!open && <span className="wroutes">
+          {rs.slice(0, 12).map((r) => {
+            const b = down ? undefined : next?.get(r.shortName);
+            return <span key={r.id} className={`wmini${b || down ? "" : " quiet"}`}><i className="rb" style={{ ["--c" as string]: routeBadgeColor(th, r) }}>{r.shortName}</i>{b && <em className={`${b.etaAt - nowSec < 60 ? "soon" : ""}${staleBus(b, nowSec) ? " old" : ""}`}>{staleBus(b, nowSec) ? "≈" : ""}{boardEta(b, nowSec)}</em>}</span>;
+          })}
+          {rs.length > 12 && <small>+{rs.length - 12}</small>}
+        </span>}
+      </span>
+      <span className="wchev"><Chevron /></span>
+    </button>
+  );
+}
+
+/** Las demás rutas que paran aquí sin bus en camino, con su hora según el horario si la hay. */
+function QuietRows({ stopId, skipKeys, th, act, head }: { stopId: string; skipKeys: string; th: MapTheme; act: Actions; head: boolean }) {
+  const version = useTransitVersion(), down = liveDown();
+  const items = useMemo(() => quietRoutesAt(transit, stopId, new Set(skipKeys.split(",")), nowMs()), [stopId, skipKeys, version]);
+  if (!items.length) return null;
   return (
     <>
-      <button className="back" onClick={() => openGroup(null)}><Back /> Atrás</button>
-      <div className="dcard"><div><small className="kick">{stops[0] ? stopKind(stops[0]) : "Estación"}</small><h2>{title}</h2><p>{wagons ? `${stops.length} paradas en ${new Set(stops.map((s) => labelOf(s)?.wagon)).size} vagones` : `${stops.length} paradas`} · toca una para ver sus buses</p></div>{stops[0] && <button className="star" aria-label="Cómo llegar a esta estación" onClick={() => openPlannerTo({ name: title ?? "Estación", position: stops[0]!.position })}><Directions /></button>}<ShareButton target={{ kind: "estacion", ids: stops.map((s) => s.id) }} title={title ?? "Estación"} /></div>
-      <div className="list">
-        {rows.map(({ s, names, towards }) => {
-          const tag = stopTag(s);
-          return (
-            <button key={s.id} className="row stoprow" onClick={() => act.openStop(s.id)}>
-              <span className="rb" style={{ ["--c" as string]: th.troncal }}>{labelOf(s)?.wagon ? `V${labelOf(s)!.wagon}` : labelOf(s)?.platform ?? "·"}</span>
-              <span className="rm">
-                <span className="rt">{tag || s.name}{towards && <i className="apx"> · hacia {towards}</i>}</span>
-                <span className="rs rbadges">
-                  {names.slice(0, 10).map((r) => <span key={r.id} className="rb xs" style={{ ["--c" as string]: routeBadgeColor(th, r) }}>{r.shortName}</span>)}
-                  {names.length > 10 && <span className="more-n">+{names.length - 10}</span>}
-                </span>
-              </span>
-              <span className="chev"><Chevron /></span>
-            </button>
-          );
-        })}
-      </div>
+      {head && <div className="sec">También paran aquí</div>}
+      {items.map((x) => (
+        <button key={x.key} className={`row stoprow${x.state === "ended" || x.state === "before" ? " offrow" : ""}`} onClick={() => act.openRoute(x.route.id)}>
+          <span className="rb" style={{ ["--c" as string]: routeBadgeColor(th, x.route) }}>{x.route.shortName}</span>
+          <span className="rm"><span className="rt">{x.headsign ? `Hacia ${x.headsign}` : routeTitle(x.route)}</span><span className="rs">{quietNote(x, down)}</span></span>
+        </button>
+      ))}
     </>
   );
 }

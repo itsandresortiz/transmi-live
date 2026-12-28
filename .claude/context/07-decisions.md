@@ -4,6 +4,9 @@ Formato: **Decisión** · contexto · alternativa descartada · por qué. (Más 
 
 ## 2026-12
 
+### «Más» corta y una ventana «Ajustes» (2026-12-28)
+El dueño: «tiene muchas cosas». Quedó a la vista lo de todos los días; apariencia, casa y trabajo, mapa sin conexión, compartir, privacidad y créditos (se tocan una vez) van en «Ajustes». Descartado: plegar secciones dentro de Más (sigue larga y no es como en iPhone).
+
 - **Vagones que se abren en su sitio, no fichas arriba** (2026-12-27, app): con fichas, el cambio quedaba fuera de la pantalla y parecía que no pasaba nada. Descartado: bajar la pantalla sola al tocar la ficha (se pierde de vista qué se eligió) y dejar la tabla de rutas por vagón aparte (repetía lo mismo). Costo: calcular los próximos buses de todos los vagones, ~8 ms en Portal Suba en el contenedor, cada 10 s; falta sentirlo en un teléfono modesto.
 - **Los pasos falsos por mal GPS se anotan, no se corrigen todavía** (2026-12-27). Contexto: ~0,07 % de los pasos (el mismo viaje repite parada en menos de 20 min; vale la segunda). Descartado: cambiar el cálculo en el segundo día. Por qué: están muy por debajo del límite de 1 por mil, los datos originales permiten rehacerlo y cambiar la fórmula ahora dejaría días calculados de dos maneras.
 - **Terminal y Calle 187 son dos andenes, no una plaza** (2026-12-27). Contexto: sus carriles van a 42 m con zona verde en medio; la regla de una sola fila las dibujaba de medio lado o corridas. Descartado: pintarlas como plaza de 42 m (taparía el verde) e inventar el paso entre andenes (ya lo trae el mapa base). Umbral: `SPLIT_LANES_M` = 40 (Mandalay, 38 m, sí es plaza de verdad).

@@ -6,7 +6,7 @@ import { OfflineManager, type OfflinePack } from "@maplibre/maplibre-react-nativ
 /** Mapa de Bogotá guardado en el teléfono: sin señal, el mapa base (calles, nombres, parques) se sigue viendo, no solo las zonas que el
  *  teléfono ya había visto. Se baja una sola vez (≈15–25 MB, calles hasta el nivel de barrio) un rato después de abrir la app y se
  *  renueva cada 30 días. Las calles más de cerca (zoom >14) se dibujan agrandando ese nivel. Los buses y rutas no van aquí (las rutas
- *  ya tienen su propia copia). Se puede apagar en Más → «Mapa sin conexión», y entonces se borra. */
+ *  ya tienen su propia copia). Se puede apagar en Más → Ajustes → «Mapa sin conexión», y entonces se borra. */
 const PACK = "bogota-v1";
 /** Bogotá y sus bordes (Soacha, Chía, Funza, Mosquera): oeste, sur, este, norte. */
 const BOUNDS: [number, number, number, number] = [-74.24, 4.46, -73.99, 4.84];

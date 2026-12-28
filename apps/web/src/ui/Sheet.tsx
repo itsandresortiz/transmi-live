@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { siblingStops } from "@transmi/application";
+import { transit } from "../composition-root";
 import { advanced } from "./layout";
 import { Close, Directions, Search } from "./icons";
 import { haptic } from "./haptics";
@@ -17,6 +19,20 @@ export function Sheet({ children }: { children: ReactNode }) {
   // al abrir una ruta, parada o estación el panel pasa a ser «de detalle»: sin buscador ni pestañas (como en Mapas de Apple), con toda la altura para el contenido
   const detail = (tab === "rutas" && !!routeId) || !!stopId || !!groupIds;
   useTransitVersion();
+  // los vagones de una misma estación son una sola vista: al abrir otro no se vuelve a pintar ni a animar todo, y no se pierde por dónde iba
+  const place = useMemo(() => {
+    const st = transit.stopById(stopId ?? groupIds?.[0]);
+    return st ? siblingStops(transit, st).map((x) => x.id).sort()[0] ?? st.id : stopId ?? groupIds?.[0] ?? "";
+  }, [stopId, groupIds, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const viewKey = `${tab}|${routeId ?? ""}|${place}|${stopRoute?.routeId ?? ""}`, depth = (detail ? 1 : 0) + (stopRoute ? 1 : 0);
+  // al entrar a un detalle se empieza arriba; al volver, se queda donde iba
+  const view = useRef<HTMLDivElement>(null), scrolls = useRef(new Map<string, number>()), shownKey = useRef(viewKey), shownDepth = useRef(depth);
+  useLayoutEffect(() => {
+    if (shownKey.current === viewKey) return;
+    const back = depth < shownDepth.current;
+    shownKey.current = viewKey; shownDepth.current = depth;
+    if (view.current) view.current.scrollTop = back ? scrolls.current.get(viewKey) ?? 0 : 0;
+  }, [viewKey, depth]);
   const el = useRef<HTMLElement>(null);
   const drag = useRef<{ y0: number; off0: number; moved: boolean; t: number; y: number; v: number } | null>(null);
 
@@ -82,7 +98,7 @@ export function Sheet({ children }: { children: ReactNode }) {
           ))}
         </div>}
       </div>
-      <div className="view" role="tabpanel" aria-live="polite"><div className="vk" key={`${tab}|${routeId ?? ""}|${stopId ?? ""}|${groupIds?.join(",") ?? ""}|${stopRoute?.routeId ?? ""}`}>{children}</div></div>
+      <div className="view" ref={view} onScroll={(e) => scrolls.current.set(shownKey.current, e.currentTarget.scrollTop)} role="tabpanel" aria-live="polite"><div className="vk" key={viewKey}>{children}</div></div>
     </main>
   );
 }

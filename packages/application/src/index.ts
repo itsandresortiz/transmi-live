@@ -53,6 +53,7 @@ export * from "./raw-log";
 export * from "./official-delay";
 export * from "./planned-time";
 export * from "./next-service";
+export * from "./station-board";
 export * from "./learned-copy";
 export * from "./bus-approach";
 export * from "./recents";

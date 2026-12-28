@@ -34,7 +34,7 @@ import { type Target, formatHash, parseHash } from "./deeplink";
 import { useUi } from "./ui/store";
 import { SignalTimer, liveSignals, loadSharedMeasurements, useSignalTimer } from "./ui/SignalTimer";
 import { OWNER_TESTS } from "./ui/store";
-import { StationView, StopRouteView, StopView } from "./ui/stopViews";
+import { StopRouteView, StopView } from "./ui/stopViews";
 import { type Actions, AlertsView, BusPopup, BusesView, RouteDetailView, RoutesView, StationPopup, StopsView } from "./ui/views";
 
 const POLL_MS = 2500;
@@ -81,8 +81,8 @@ export function App() {
         const first = transit.stopById(ids[0]), m = mc.current; if (!first || !m) return;
         closePopup(); s().openGroup(ids); s().setSheet("full");
         const pts = ids.map((id) => transit.stopById(id)?.position).filter((p): p is NonNullable<typeof p> => !!p);
-        m.showRoute(null, "0", "", () => undefined); m.setFocusStop(null);
-        m.fit(pts, mapPadding(), 17);
+        // al abrir un enlace de estación, el mapa puede no haber cargado todavía
+        void m.ready.then(() => { m.showRoute(null, "0", "", () => undefined); m.setFocusStop(null); m.fit(pts, mapPadding(), 17); });
       },
       followBus(id) {
         const v = transit.fleet.get(id), m = mc.current; if (!v || !m) return;
@@ -471,8 +471,8 @@ export function App() {
       </header>
       <Sheet>
         {ui.tab === "viaje" ? <PlannerView th={th} act={act} />
-          : ui.stopId ? (ui.stopRoute ? <StopRouteView th={th} act={act} /> : <StopView th={th} act={act} />)
-          : ui.groupIds ? <StationView th={th} act={act} />
+          : ui.stopId && ui.stopRoute ? <StopRouteView th={th} act={act} />
+          : ui.stopId || ui.groupIds ? <StopView th={th} act={act} />
           : ui.routeId && ui.tab === "rutas" ? <RouteDetailView id={ui.routeId} th={th} act={act} />
           : ui.tab === "rutas" ? <RoutesView th={th} act={act} />
           : ui.tab === "buses" ? <BusesView th={th} act={act} />

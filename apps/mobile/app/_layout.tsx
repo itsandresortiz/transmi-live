@@ -61,6 +61,7 @@ export default function RootLayout() {
         <Stack.Screen name="enbus" options={{ presentation: "modal", headerShown: true, ...ANDROID_HEADER, title: "¿En qué bus vas?", headerTintColor: "#e11d2e" }} />
         <Stack.Screen name="cerca" options={{ presentation: "modal", headerShown: true, ...ANDROID_HEADER, title: "Cerca de mí", headerTintColor: "#e11d2e" }} />
         <Stack.Screen name="favoritos" options={{ presentation: "modal", headerShown: true, ...ANDROID_HEADER, title: "Favoritos", headerTintColor: "#e11d2e" }} />
+        <Stack.Screen name="ajustes" options={{ presentation: "modal", headerShown: true, ...ANDROID_HEADER, title: "Ajustes", headerTintColor: "#e11d2e" }} />
         <Stack.Screen name="card" options={{ presentation: "modal", headerShown: true, ...ANDROID_HEADER, title: "Mi tarjeta", headerTintColor: "#e11d2e" }} />
       </Stack>
       <NewYearLayer />

@@ -3,8 +3,8 @@ import { Alert, Platform, ScrollView, Share, StyleSheet, Text, View, type Scroll
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "@/ui/Symbol";
-import { alertView, alertsFor, cableInfo, frequencyText, routeAlertViews, routeHasAlert, routesAtStop, siblingStops, upcomingAtStop, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
-import { ALERT_EFFECT_LABEL, systemFullLabel,  routeTitle, stopDoorOf, stopLabelText, type Route } from "@transmi/domain";
+import { alertView, alertsFor, arrivalNote, boardEta, boardRoutes, cableInfo, frequencyText, quietNote, quietRoutesAt, routeAlertViews, routeHasAlert, routesAtStop, siblingStops, soonestByRoute, staleBus, stationDoors, stationPlaces, upcomingAtStop, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
+import { ALERT_EFFECT_LABEL, systemFullLabel,  routeTitle, stopLabelText, type Route } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs, nowSec } from "@/clock";
 import { useNow, useTransitVersion } from "@/hooks";
@@ -48,15 +48,9 @@ export default function StopSheet() {
   const siblings = useMemo(() => (stop ? siblingStops(transit, stop).filter((x) => x.id === id || routesAtStop(transit, x.id).length).sort((a, b) => Number(b.id === entry) - Number(a.id === entry)) : []), [stop, entry, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
   // en cuánto llega cada ruta a cada vagón, para verlo sin abrirlos. Se calcula con cada dato nuevo (o cada 10 s); los minutos corren solos
   const beat = Math.floor(now / 10);
-  const board = useMemo(() => new Map(siblings.length > 1 ? siblings.map((x) => [x.id, soonest(upcomingAtStop(transit, x.id, nowSec(), 1))] as const) : []), [siblings, beat, transit.version]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // «3 vagones»: un vagón con dos puntos de parada (uno por costado) cuenta una vez
-  const places = useMemo(() => {
-    const n = new Set(siblings.map((x) => stopTag(x) || x.id)).size, tag = stopTag(siblings[0] ?? { name: "" });
-    const [one, many] = /^Plataforma/.test(tag ?? "") ? ["plataforma", "plataformas"] : /^Vagón/.test(tag ?? "") ? ["vagón", "vagones"] : ["parada", "paradas"];
-    return `${n} ${n === 1 ? one : many}`;
-  }, [siblings]);
-  // la puerta solo se dice cuando el vagón sale más de una vez: ahí es lo que los distingue
-  const doors = useMemo(() => new Map(siblings.filter((x) => siblings.some((y) => y !== x && stopTag(y) === stopTag(x))).map((x) => [x.id, stopDoorOf(x.name)] as const)), [siblings]);
+  const board = useMemo(() => new Map(siblings.length > 1 ? siblings.map((x) => [x.id, soonestByRoute(upcomingAtStop(transit, x.id, nowSec(), 1))] as const) : []), [siblings, beat, transit.version]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const places = useMemo(() => stationPlaces(transit, siblings), [siblings]);
+  const doors = useMemo(() => stationDoors(transit, siblings), [siblings]);
   const [shut, setShut] = useState(false);
   // al volver del detalle de una ruta se queda donde iba. Se guarda una sola vez: si siguiera al dedo, cada refresco pelearía con el deslizamiento
   const [backTo, setBackTo] = useState<{ x: number; y: number }>();
@@ -181,7 +175,7 @@ export default function StopSheet() {
           </Card>
         ) : null}
         <Text style={[type.body, { color: c.muted }]}>
-          {siblings.length > 1 && !cable ? (down ? downText().short : places) : `${tag ? `${tag} · ` : ""}`}{siblings.length > 1 && !cable ? "" : cable ? "Estación de TransMiCable" : rows.length ? `${rows.length} ${rows.length === 1 ? "ruta con bus en camino" : "rutas con bus en camino"}${hereCount > rows.length ? ` · ${hereCount} paran aquí` : ""}` : down ? downText().short : "Sin buses acercándose"}
+          {siblings.length > 1 && !cable ? (down ? downText().short : places.count) : `${tag ? `${tag} · ` : ""}`}{siblings.length > 1 && !cable ? "" : cable ? "Estación de TransMiCable" : rows.length ? `${rows.length} ${rows.length === 1 ? "ruta con bus en camino" : "rutas con bus en camino"}${hereCount > rows.length ? ` · ${hereCount} paran aquí` : ""}` : down ? downText().short : "Sin buses acercándose"}
         </Text>
 
         <View style={styles.actions}>
@@ -194,7 +188,7 @@ export default function StopSheet() {
         {/* en una estación, cada vagón se abre ahí mismo con sus buses: lo que cambia queda bajo el dedo y no más abajo, fuera de la pantalla */}
         {siblings.length > 1 ? (
           <>
-            <Text style={[type.eyebrow, { color: c.muted, marginTop: space[2] }]}>{/^Plataforma/.test(tag ?? "") ? "ELIGE TU PLATAFORMA" : /^Vagón/.test(tag ?? "") ? "ELIGE TU VAGÓN" : "ELIGE TU PARADA"}</Text>
+            <Text style={[type.eyebrow, { color: c.muted, marginTop: space[2] }]}>{places.pick.toUpperCase()}</Text>
             <Animated.View layout={smoothLayout} onLayout={(e) => { boardY.current = e.nativeEvent.layout.y; }} style={[styles.board, { backgroundColor: c.card }]}>
               {siblings.map((x, i) => (
                 <Wagon key={x.id} stopId={x.id} label={stopTag(x) || stopCode(x) || "Parada"} door={doors.get(x.id)} first={i === 0} open={x.id === id && !shut} next={board.get(x.id)} now={now} down={down}
@@ -215,22 +209,11 @@ export default function StopSheet() {
   );
 }
 
-/** El bus más próximo de cada ruta (el 7 puede venir por dos recorridos: cuenta el que llega antes). */
-function soonest(list: readonly UpcomingRoute[]): Map<string, UpcomingBus> {
-  const out = new Map<string, UpcomingBus>();
-  for (const u of list) { const b = u.buses[0], old = out.get(u.route.shortName); if (b && (!old || b.etaAt < old.etaAt)) out.set(u.route.shortName, b); }
-  return out;
-}
-
-/** Minutos cortos para el tablero: «4 min», «llegando» si le falta menos de uno. */
-const shortEta = (b: UpcomingBus, now: number) => (b.stopsAway === 0 ? "por salir" : b.etaAt - now < 60 ? "llegando" : `${Math.round((b.etaAt - now) / 60)} min`);
-
 /** Un vagón o plataforma en el tablero de la estación. Cerrado: sus rutas y en cuánto llega cada una. Abierto: sus buses, ahí mismo. */
 function Wagon({ stopId, label, door, first, open, next, now, down, onPress, onPlace, children }: { stopId: string; label: string; door?: string; first: boolean; open: boolean; next?: ReadonlyMap<string, UpcomingBus>; now: number; down: boolean; onPress(): void; onPlace(y: number, height: number): void; children: ReactNode }) {
   const c = useColors();
   const { reduceMotion } = useAccessibility();
-  // una ruta con dos sentidos (el 7 que llega y el que sale) se muestra una sola vez; siempre en el mismo orden, para encontrarla de un vistazo
-  const seen = new Set<string>(), rs = routesAtStop(transit, stopId).filter((r) => !seen.has(r.shortName) && !!seen.add(r.shortName)).sort((a, b) => a.shortName.localeCompare(b.shortName, "es", { numeric: true }));
+  const rs = boardRoutes(routesAtStop(transit, stopId));
   const sign = label.replace(/^(Plataforma|Vagón) /, "");
   const turn = useDerivedValue(() => (reduceMotion ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: 220 })), [open, reduceMotion]);
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }));
@@ -250,11 +233,11 @@ function Wagon({ stopId, label, door, first, open, next, now, down, onPress, onP
             {door ? <Text style={[type.caption, { color: c.muted }]}>{door}</Text> : null}
             <View style={styles.routeWrap}>
               {rs.slice(0, 12).map((r) => {
-                const b = next?.get(r.shortName), near = !!b && b.etaAt - now < 60, old = !!b?.vehicle && now - b.vehicle.reportedAt > 90;   // reporte viejo: va con «≈» y más tenue, como en la lista
+                const b = next?.get(r.shortName), near = !!b && b.etaAt - now < 60, old = staleBus(b, now);   // reporte viejo: va con «≈» y más tenue, como en la lista
                 return (
                   <View key={r.id} style={[styles.mini, { opacity: b || down ? 1 : 0.5 }]}>
                     <RouteBadge route={r} />
-                    {!b || down ? null : <Text style={[styles.miniEta, { color: near ? c.accent : c.text, opacity: old ? 0.6 : 1 }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{old ? "≈" : ""}{shortEta(b, now)}</Text>}
+                    {!b || down ? null : <Text style={[styles.miniEta, { color: near ? c.accent : c.text, opacity: old ? 0.6 : 1 }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{old ? "≈" : ""}{boardEta(b, now)}</Text>}
                   </View>
                 );
               })}
@@ -292,7 +275,7 @@ function ArrivalRow({ r, now, flat, onPress }: { r: UpcomingRoute; now: number; 
   const warn = routeHasAlert(transit, r.route.id) ? routeAlertViews(transit, r.route.id)[0]?.view.short ?? null : null;
   const say = `${first.official || first.stopsAway === 0 ? "" : "aprox. "}${stopsAwayText(first.stopsAway)}${next ? ` · luego ${next.etaAt - now < 60 ? etaText(next.etaAt, now) : `${Math.round((next.etaAt - now) / 60)}\u00a0min`}` : ""}`;   // el siguiente, sin segundos: así cabe en un renglón
   // a la vista, solo lo que ayuda a decidir; a cuántas paradas viene se ve al tocar la ruta
-  const sub = first.stopsAway === 0 ? stopsAwayText(0) : [first.official ? "" : "aprox.", next ? `luego en ${next.etaAt - now < 60 ? "menos de 1" : Math.round((next.etaAt - now) / 60)}\u00a0min` : ""].filter(Boolean).join(" · ");
+  const sub = arrivalNote(r, now);
   return (
     <Tap onPress={onPress} accessibilityRole="button" accessibilityLabel={`Ruta ${r.route.shortName}${r.headsign ? ` hacia ${r.headsign}` : ""}, ${first.stopsAway === 0 ? "en la plataforma, por salir" : `llega en ${etaText(first.etaAt, now)}`}, ${say}`}>
       <Row flat={flat}>
@@ -475,28 +458,7 @@ function OtherRoutes({ stopId, skipKeys, flat = false }: { stopId: string; skipK
   const c = useColors();
   const skip = useMemo(() => new Set(skipKeys.split(",")), [skipKeys]);
   const down = liveDown();
-  const items = useMemo(() => {
-    const day = transit.serviceEnds.dayAt(nowSec() * 1000);
-    const sched = new Map<string, number>(), more = new Map<string, number[]>();
-    if (transit.departures.size) for (const p of transit.departures.nextAt(stopId, day.type, day.secs, 3)) if (p.times[0] != null) { sched.set(`${p.routeId}|${p.direction}`, p.times[0]); more.set(`${p.routeId}|${p.direction}`, p.times.slice(0, 3)); }
-    const seen = new Set<string>(), out: { route: Route; headsign: string; key: string; state?: string; next?: number; lastStart?: number; firstStart?: number; nextFirst?: number; times?: number[]; every?: number; inMin?: number }[] = [];
-    for (const [routeId, shapes] of transit.network.shapes) {
-      const route = transit.routeById(routeId);
-      if (!route) continue;
-      for (const sh of shapes) {
-        const key = `${routeId}|${sh.direction}`;
-        if (!sh.stopIds.includes(stopId) || skip.has(key)) continue;
-        const dup = `${route.shortName}|${sh.headsign}`;
-        if (seen.has(dup)) continue;
-        seen.add(dup);
-        const st = transit.routeStatus(routeId, nowMs());
-        out.push({ route, headsign: sh.headsign, key, state: st?.state, next: sched.get(key), inMin: sched.has(key) ? Math.round((sched.get(key)! - day.secs) / 60) : undefined, times: more.get(key), every: transit.departures.headwayAt(routeId, day.type, day.secs), lastStart: st?.state === "ended" ? st.lastStart : undefined, nextFirst: st?.nextFirstStart, firstStart: st?.state === "before" ? st.firstStart : undefined });
-      }
-    }
-    const rank = (x: { state?: string }) => (x.state === "ended" || x.state === "before" ? 1 : 0);
-    // primero las que pasan antes según el horario; las que no tienen hora, por nombre
-    return out.sort((a, b) => rank(a) - rank(b) || (a.next ?? Infinity) - (b.next ?? Infinity) || a.route.shortName.localeCompare(b.route.shortName, "es", { numeric: true })).slice(0, 40);
-  }, [stopId, skip, transit.version]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const items = useMemo(() => quietRoutesAt(transit, stopId, skip, nowMs()), [stopId, skip, transit.version]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!items.length) return null;
   return (
     <>
@@ -510,7 +472,7 @@ function OtherRoutes({ stopId, skipKeys, flat = false }: { stopId: string; skipK
           : down && x.times?.length ? `Según el horario: ${x.times.map(clockOfDay).join(" · ")}${x.every ? ` · pasa cada ${Math.max(1, Math.round(x.every / 60))} min aprox.` : ""}`
           : x.next != null ? `Aún sin bus en camino · según el horario pasa a las ${(x.times ?? [x.next]).slice(0, 2).map(clockOfDay).join(" y ")}${x.inMin != null && x.inMin <= 90 ? ` (en unos ${Math.max(1, x.inMin)} min)` : ""}` : down ? "Sin horario publicado para esta ruta" : "Sin bus acercándose ahora";
         // en el tablero, lo justo: la hora según el horario o que no hay bus (VoiceOver oye la frase completa)
-        const brief = x.state === "ended" ? "Terminó por hoy" : x.state === "before" ? (x.firstStart != null ? `Primer bus ${clockOfDay(x.firstStart)}` : "Aún no empieza") : x.next != null ? `Programado · ${clockOfDay(x.next)}` : down ? "Sin horario publicado" : "Sin bus por ahora";
+        const brief = quietNote(x, down);
         return (
           <Tap key={x.key} onPress={() => router.push({ pathname: "/route/[id]", params: { id: x.route.id } })} accessibilityRole="button" accessibilityLabel={`Ruta ${x.route.shortName}${x.headsign ? ` hacia ${x.headsign}` : ""}. ${sub}`} style={{ opacity: off ? 0.55 : 1 }}>
             <Row flat={flat}>

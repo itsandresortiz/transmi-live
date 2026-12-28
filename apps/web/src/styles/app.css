@@ -276,6 +276,9 @@ button.stat:active{transform:scale(.97)}
 
 @media (min-width:700px){.view{padding-bottom:28px}}
 .view .back{position:sticky;top:-4px;z-index:3;background:var(--sheetbg);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+/* franja de lado a lado: al bajar, el título pasa por debajo sin mezclarse con «Atrás» */
+.vk>.back{display:flex;width:calc(100% + 28px);height:48px;margin:-4px -14px 0;padding:0 16px 6px;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(var(--strip) 78%,transparent)}
+:root{--strip:#fdfdfe}@media (prefers-color-scheme:dark){:root{--strip:#161618}}
 .tgt{padding:8px 12px;font-size:13.5px}
 .followbar .fm em{font-style:normal;font-size:11px;color:var(--faint);letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .followbar .fm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -296,7 +299,6 @@ button.stat:active{transform:scale(.97)}
 .btn[disabled]{opacity:.6}
 
 /* ---------- vagones y plataformas ---------- */
-.vtag{display:inline-block;padding:1px 9px;border-radius:9px;background:var(--accent);color:var(--accent-fg);font-size:12.5px;font-weight:700;letter-spacing:.01em}
 .kick{display:block;margin:0 0 2px;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
 .kindchip{padding:1px 8px;border-radius:8px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)!important;font-size:11.5px!important;font-weight:700;letter-spacing:.02em}
 
@@ -468,3 +470,17 @@ button.stat:active{transform:scale(.97)}
 .newyear.still b{font:800 clamp(30px,8vw,64px)/1.1 "TM Wide",system-ui,sans-serif;color:#ffd36b;text-align:center;padding:0 24px 20vh}
 @keyframes nyin{from{opacity:0}to{opacity:1}}
 .newyear-say{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* tablero de una estación: un vagón por renglón, el elegido se abre ahí mismo */
+.board{border-radius:20px;background:var(--surface2);overflow:hidden;margin:0 0 12px}
+.wagon{scroll-margin:48px 0 16px}.wagon+.wagon{box-shadow:inset 0 .5px 0 var(--line)}
+.whead{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:12px 14px;text-align:left}
+.whead:hover{background:var(--hover)}
+.wsign{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--bg);font-size:18px;font-weight:800;letter-spacing:-.02em;transition:background .22s,color .22s}.wsign.s3{font-size:15px}.wsign.s4{font-size:12px}
+.wagon.open .wsign{background:var(--fg);color:var(--bg)}
+.wmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.wmain b{font-size:16px;font-weight:650;letter-spacing:-.01em}.wmain b+small{margin-top:-5px}.wmain small{font-size:13px;color:var(--muted)}
+.wroutes{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
+.wmini{display:grid;justify-items:center;gap:3px}.wmini .rb{font-style:normal;height:30px;border-radius:9px}.wmini.quiet{opacity:.5}
+.wmini em{font-style:normal;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}.wmini em.soon{color:var(--ok)}.wmini em.old{opacity:.6}
+.wchev{flex:none;color:var(--faint);transform:rotate(90deg);transition:transform .22s cubic-bezier(.2,.9,.25,1)}.wagon.open .wchev{transform:rotate(-90deg)}
+.wbody{padding:0 14px 6px;animation:vin .24s cubic-bezier(.2,.9,.25,1) both}.wbody .row{margin:0;padding:8px 0;width:100%;border-bottom:0;border-top:.5px solid var(--line)}.wbody .row:hover{background:none}
+.wnote{margin:0 0 8px;font-size:13px;color:var(--muted)}.offrow{opacity:.55}
