@@ -50,8 +50,8 @@ export function StationBubble({ bubble, line, pos, width, onOpen, onGo, onClose 
       <Animated.View entering={reduceMotion ? undefined : ZoomIn.springify().damping(17).stiffness(240)} exiting={FadeOut.duration(120)}>
         {liquid ? (
           <GlassContainer spacing={10}>
-            <Animated.View pointerEvents="none" style={[styles.tip, tip]}><GlassView glassEffectStyle="regular" colorScheme={om.dark ? "dark" : "light"} style={styles.tipFill} /></Animated.View>
-            <GlassView glassEffectStyle="regular" colorScheme={om.dark ? "dark" : "light"} isInteractive style={styles.pill}>{body}</GlassView>
+            <Animated.View pointerEvents="none" style={[styles.tip, tip]}><GlassView glassEffectStyle="clear" colorScheme={om.dark ? "dark" : "light"} style={styles.tipFill} /></Animated.View>
+            <GlassView glassEffectStyle="clear" colorScheme={om.dark ? "dark" : "light"} isInteractive style={styles.pill}>{body}</GlassView>
           </GlassContainer>
         ) : (
           <>
