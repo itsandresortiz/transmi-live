@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AppState, Platform, Pressable, StyleSheet, Switch, Text, View, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { FadeInDown, LinearTransition, interpolateColor, useAnimatedStyle, useDerivedValue, useSharedValue, withRepeat, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { Easing, FadeInDown, LinearTransition, interpolateColor, useAnimatedStyle, useDerivedValue, useSharedValue, withRepeat, withSpring, withTiming } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { SymbolView, type SFSymbol } from "@/ui/Symbol";
@@ -24,6 +24,9 @@ export function tick(kind: "tap" | "select" = "tap"): void {
 export const enterRow = (i: number) => FadeInDown.duration(260).delay(Math.min(i, 6) * 40);
 /** Cuando una fila crece, se encoge o cambia de lugar, las demás se acomodan con un resorte en vez de saltar. */
 export const smoothLayout = LinearTransition.springify().damping(22).stiffness(240);
+/** Para lo que se abre y se cierra (el tablero de una estación): frena suave y no se pasa. Con el resorte, el tablero, cada parada y cada bus
+ *  rebotaban a la vez (el dueño, 2026-12-29: «rebota demasiado feo»). */
+export const foldLayout = LinearTransition.duration(260).easing(Easing.out(Easing.cubic));
 
 /** Cualquier cosa tocable se hunde un poco al presionarla y vuelve con un resorte, como en iOS. */
 export function Tap({ children, style, haptic = true, still = false, onPress, ...rest }: PressableProps & { children: ReactNode; style?: StyleProp<ViewStyle>; haptic?: boolean; /** Para tarjetas grandes con mucho texto: al tocarlas se atenúan un instante en vez de encogerse (encoger un bloque grande deja las letras borrosas un momento). */ still?: boolean }) {

@@ -22,11 +22,14 @@ export interface RouteDirection {
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
+/** «PORTAL 20 DE JULIO» → «Portal 20 de Julio»: algunos nombres vienen gritados. Una sola palabra puede ser una sigla (SENA, INPEC): se deja igual. */
+const calm = (t: string): string => (/\p{Ll}/u.test(t) || !/\p{L}{3,}.*\s/u.test(t) ? t : t.toLowerCase().replace(/\p{L}+/gu, (w, at: number) => (at && /^(?:de|del|la|las|el|los|y)$/.test(w) ? w : w[0]!.toUpperCase() + w.slice(1))));
+
 /** A dónde va un recorrido: el destino publicado o el nombre limpio (sin vagón ni plataforma) de su última parada. */
 export function shapeToward(state: TransitState, sh: RouteShape): string {
-  if (sh.headsign.trim()) return sh.headsign.trim();
+  if (sh.headsign.trim()) return calm(sh.headsign.trim());
   const last = state.stopById(sh.stopIds[sh.stopIds.length - 1]);
-  return last ? state.labelOf(last).title : "";
+  return last ? calm(state.labelOf(last).title) : "";
 }
 
 /** Los sentidos de una ruta contando su «familia» (mismo nombre y sistema; TransMilenio publica cada sentido con un código aparte en

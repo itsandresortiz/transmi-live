@@ -1,16 +1,16 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Alert, Platform, ScrollView, Share, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
+import { Alert, Image, Platform, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "@/ui/Symbol";
-import { alertView, alertsFor, arrivalNote, boardEta, boardRoutes, cableInfo, frequencyText, quietNote, quietRoutesAt, routeAlertViews, routeHasAlert, routesAtStop, siblingStops, soonestByRoute, staleBus, stationDoors, stationPlaces, upcomingAtStop, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
+import { alertView, alertsFor, arrivalNote, boardEta, BOARD_NEXT, boardNext, boardPlace, boardRoutes, type BoardPlace, cableInfo, frequencyText, quietNote, quietRoutesAt, routeAlertViews, routeHasAlert, routesAtStop, siblingStops, soonestByRoute, staleBus, stationDoors, stationPlaces, upcomingAtStop, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
 import { ALERT_EFFECT_LABEL, systemFullLabel,  routeTitle, stopLabelText, type Route } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs, nowSec } from "@/clock";
 import { useNow, useTransitVersion } from "@/hooks";
 import { etaText, stopsAwayText } from "@/format";
 import { clockOfDay, liveDown, downText, noBusSay } from "@/lastService";
-import { stopCode, stopKind, stopTag, stopText } from "@/stopname";
+import { stopKind, stopTag, stopText } from "@/stopname";
 import { useSaved } from "@/favorites";
 import { useMapFocus } from "@/map/focus";
 import { useAccessibility } from "@/accessibility";
@@ -18,7 +18,7 @@ import { usePlanner } from "@/planner/store";
 import { reportProblem } from "@/report";
 import { virtualRideId } from "@/virtualRide";
 import { useRide } from "@/ride";
-import { Card, Chip, PrimaryButton, RoundButton, Tap, enterRow, smoothLayout } from "@/ui/kit";
+import { Card, Chip, PrimaryButton, RoundButton, Tap, enterRow, foldLayout, smoothLayout } from "@/ui/kit";
 import Animated, { FadeIn, useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated";
 import { useBusWatch } from "@/busWatch";
 import { allowAlerts, cancelComing } from "@/notify";
@@ -143,7 +143,7 @@ export default function StopSheet() {
         <>
           {siblings.length > 1 ? null : <Text style={[type.eyebrow, { color: c.muted, marginTop: space[3] }]}>TOCA UNA RUTA PARA VER DE DÓNDE VIENE</Text>}
           {/* los tiempos cambian el orden de las rutas: se reacomodan deslizándose en vez de saltar */}
-          {rows.map((r, i) => <Animated.View key={r.route.id + r.direction} entering={enterRow(i)} layout={smoothLayout}><ArrivalRow r={r} now={now} flat={siblings.length > 1} onPress={() => setSel({ routeId: r.route.id, direction: r.direction })} /></Animated.View>)}
+          {rows.map((r, i) => <Animated.View key={r.route.id + r.direction} entering={siblings.length > 1 ? undefined : enterRow(i)} layout={siblings.length > 1 ? foldLayout : smoothLayout}><ArrivalRow r={r} now={now} flat={siblings.length > 1} onPress={() => setSel({ routeId: r.route.id, direction: r.direction })} /></Animated.View>)}
           <OtherRoutes stopId={id} skipKeys={rows.map((r) => `${r.route.id}|${r.direction}`).join(",")} flat={siblings.length > 1} />
         </>
       ) : siblings.length > 1 ? (
@@ -189,9 +189,9 @@ export default function StopSheet() {
         {siblings.length > 1 ? (
           <>
             <Text style={[type.eyebrow, { color: c.muted, marginTop: space[2] }]}>{places.pick.toUpperCase()}</Text>
-            <Animated.View layout={smoothLayout} onLayout={(e) => { boardY.current = e.nativeEvent.layout.y; }} style={[styles.board, { backgroundColor: c.card }]}>
-              {siblings.map((x, i) => (
-                <Wagon key={x.id} stopId={x.id} label={stopTag(x) || stopCode(x) || "Parada"} door={doors.get(x.id)} first={i === 0} open={x.id === id && !shut} next={board.get(x.id)} now={now} down={down}
+            <Animated.View layout={foldLayout} onLayout={(e) => { boardY.current = e.nativeEvent.layout.y; }} style={styles.board}>
+              {siblings.map((x) => (
+                <Wagon key={x.id} stopId={x.id} place={boardPlace(transit, x, doors.get(x.id))} open={x.id === id && !shut} next={board.get(x.id)} now={now} down={down}
                   onPress={() => { touched.current = x.id; if (x.id === id) setShut((v) => !v); else { setShut(false); router.setParams({ id: x.id }); } }}
                   onPlace={(y, h) => { if (touched.current === x.id) { touched.current = null; if (x.id === id && !shut) keepInView(boardY.current + y, h); } }}>
                   {arrivals}
@@ -209,43 +209,38 @@ export default function StopSheet() {
   );
 }
 
-/** Un vagón o plataforma en el tablero de la estación. Cerrado: sus rutas y en cuánto llega cada una. Abierto: sus buses, ahí mismo. */
-function Wagon({ stopId, label, door, first, open, next, now, down, onPress, onPlace, children }: { stopId: string; label: string; door?: string; first: boolean; open: boolean; next?: ReadonlyMap<string, UpcomingBus>; now: number; down: boolean; onPress(): void; onPlace(y: number, height: number): void; children: ReactNode }) {
-  const c = useColors();
+/** Un vagón, plataforma o paradero de la estación, en su propia tarjeta. Cerrado: sus rutas y en cuánto llega cada una (un paradero de la
+ *  calle puede tener 18: solo las que llegan primero). Abierto: sus buses, ahí mismo. */
+function Wagon({ stopId, place, open, next, now, down, onPress, onPlace, children }: { stopId: string; place: BoardPlace; open: boolean; next?: ReadonlyMap<string, UpcomingBus>; now: number; down: boolean; onPress(): void; onPlace(y: number, height: number): void; children: ReactNode }) {
+  const c = useColors(), { fontScale } = useWindowDimensions();
   const { reduceMotion } = useAccessibility();
-  const rs = boardRoutes(routesAtStop(transit, stopId));
-  const sign = label.replace(/^(Plataforma|Vagón) /, "");
+  const { sign, title, note } = place, street = sign == null;
+  const all = boardRoutes(routesAtStop(transit, stopId)), rs = street ? boardNext(all, down ? undefined : next, fontScale > 1.25 ? 3 : BOARD_NEXT) : all.slice(0, 12);
   const turn = useDerivedValue(() => (reduceMotion ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: 220 })), [open, reduceMotion]);
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }));
   const say = rs.map((r) => { const b = next?.get(r.shortName); return b ? `${r.shortName} ${b.stopsAway === 0 ? "por salir" : `en ${etaText(b.etaAt, now)}`}` : r.shortName; }).join(", ");
+  const minis = rs.map((r) => {
+    const b = down ? undefined : next?.get(r.shortName), near = !!b && b.etaAt - now < 60, old = staleBus(b, now);   // reporte viejo: va con «≈» y más tenue, como en la lista
+    return (
+      <View key={r.id} style={[styles.mini, street ? styles.column : null, { opacity: b || down ? 1 : 0.5 }]}>
+        <RouteBadge route={r} fill={street} />
+        {b ? <Text style={[styles.miniEta, { color: near ? c.accent : c.text, opacity: old ? 0.6 : 1 }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{old ? "≈" : ""}{boardEta(b, now)}</Text> : null}
+      </View>
+    );
+  });
   return (
-    <Animated.View layout={smoothLayout} onLayout={(e) => onPlace(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}>
-      {first ? null : <View style={[styles.hair, { backgroundColor: c.line }]} />}
-      <Tap still onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${label}${door ? `, ${door.toLowerCase()}` : ""}. Rutas ${say}`} style={styles.wagonRow}>
-        <View style={[styles.sign, { backgroundColor: open ? c.ink : c.bg }]}><Text style={{ fontSize: sign.length > 3 ? 12 : sign.length > 2 ? 15 : 18, fontWeight: "800", color: open ? c.onInk : c.text }} numberOfLines={1} maxFontSizeMultiplier={1.3}>{sign}</Text></View>
-        {open ? (
-          <View style={{ flex: 1 }}>
-            <Text style={[type.headline, { color: c.text }]}>{label}</Text>
-            {door ? <Text style={[type.caption, { color: c.muted }]}>{door}</Text> : null}
+    <Animated.View layout={foldLayout} style={[styles.wagon, { backgroundColor: c.card }]} onLayout={(e) => onPlace(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}>
+      <Tap still onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${title}${note ? `, ${note}` : ""}. ${street ? "Llegan primero" : "Rutas"} ${say}`} style={styles.wagonTap}>
+        <View style={styles.wagonRow}>
+          {street ? <Image source={PARADERO} style={styles.stopSign} /> : <View style={[styles.sign, { backgroundColor: open ? c.ink : c.bg }]}><Text style={{ fontSize: sign.length > 3 ? 12 : sign.length > 2 ? 15 : 18, fontWeight: "800", color: open ? c.onInk : c.text }} numberOfLines={1} maxFontSizeMultiplier={1.3}>{sign}</Text></View>}
+          <View style={{ flex: 1, gap: street || open ? 1 : 6 }}>
+            {street || open ? <Text style={[type.headline, { color: c.text }]}>{title}</Text> : null}
+            {note ? <Text style={[type.caption, { color: c.muted }]}>{note}</Text> : null}
+            {street || open ? null : <View style={styles.routeWrap}>{minis}{all.length > 12 ? <Text style={[type.caption, { color: c.muted, alignSelf: "center" }]}>+{all.length - 12}</Text> : null}</View>}
           </View>
-        ) : (
-          <View style={{ flex: 1, gap: 6 }}>
-            {door ? <Text style={[type.caption, { color: c.muted }]}>{door}</Text> : null}
-            <View style={styles.routeWrap}>
-              {rs.slice(0, 12).map((r) => {
-                const b = next?.get(r.shortName), near = !!b && b.etaAt - now < 60, old = staleBus(b, now);   // reporte viejo: va con «≈» y más tenue, como en la lista
-                return (
-                  <View key={r.id} style={[styles.mini, { opacity: b || down ? 1 : 0.5 }]}>
-                    <RouteBadge route={r} />
-                    {!b || down ? null : <Text style={[styles.miniEta, { color: near ? c.accent : c.text, opacity: old ? 0.6 : 1 }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{old ? "≈" : ""}{boardEta(b, now)}</Text>}
-                  </View>
-                );
-              })}
-              {rs.length > 12 ? <Text style={[type.caption, { color: c.muted, alignSelf: "center" }]}>+{rs.length - 12}</Text> : null}
-            </View>
-          </View>
-        )}
-        <Animated.View style={chevron}><SymbolView name="chevron.down" tintColor={c.muted} size={13} /></Animated.View>
+          <Animated.View style={chevron}><SymbolView name="chevron.down" tintColor={c.muted} size={13} /></Animated.View>
+        </View>
+        {street && !open ? <View style={styles.columns}>{minis}</View> : null}
       </Tap>
       {open ? <Animated.View entering={FadeIn.duration(220)} style={styles.wagonBody}>{children}</Animated.View> : null}
     </Animated.View>
@@ -298,6 +293,9 @@ function ArrivalRow({ r, now, flat, onPress }: { r: UpcomingRoute; now: number; 
 function ServicePill({ text, tone }: { text: string; tone: string }) {
   return <View style={[styles.pill, { borderColor: tone }]}><Text style={[type.caption, { color: tone, fontSize: 11 }]}>{text}</Text></View>;
 }
+
+/** El mismo letrero azul de los paraderos en el mapa. */
+const PARADERO = require("../../assets/paraderos/paradero.png");
 
 const LEADS = [3, 5, 10] as const;
 /** «Avísame cuando venga»: elige cuántos minutos antes y te llega un aviso cuando el bus esté por llegar (se corrige con cada dato nuevo).
@@ -560,10 +558,15 @@ const styles = StyleSheet.create({
   tlLine: { position: "absolute", width: 3, left: 7.5 },
   tlDot: { position: "absolute", top: "50%", marginTop: -7, width: 14, height: 14, borderRadius: 7, borderWidth: 3 },
   routeWrap: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
-  board: { borderRadius: radius.lg, borderCurve: "continuous", overflow: "hidden" },
+  board: { gap: space[3] },
+  wagon: { borderRadius: radius.lg, borderCurve: "continuous", overflow: "hidden" },
   hair: { height: StyleSheet.hairlineWidth, marginLeft: space[4] },
-  wagonRow: { flexDirection: "row", alignItems: "center", gap: space[3], paddingHorizontal: space[4], paddingVertical: space[3], minHeight: 68 },
+  wagonTap: { paddingHorizontal: space[4], paddingVertical: space[3], gap: space[3] },
+  wagonRow: { flexDirection: "row", alignItems: "center", gap: space[3], minHeight: 44 },
+  columns: { flexDirection: "row", gap: space[2] },
+  column: { flex: 1, minWidth: 0 },
   sign: { width: 44, height: 44, paddingHorizontal: 2, borderRadius: radius.sm, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
+  stopSign: { width: 36, height: 36, marginHorizontal: 4 },
   mini: { alignItems: "center", gap: 3, minWidth: 52 },
   miniEta: { fontSize: 12, fontWeight: "600", fontVariant: ["tabular-nums"] },
   wagonBody: { paddingBottom: space[2] },

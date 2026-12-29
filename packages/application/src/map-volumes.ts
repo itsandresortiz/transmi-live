@@ -7,6 +7,16 @@ import type { Feature, FeatureCollection, Polygon } from "geojson";
 
 /** Desde este zoom se ven los buses con volumen (más lejos, el dibujo plano de siempre: a 12 m de largo un bus con volumen se pierde). */
 export const BUS_3D_MIN_ZOOM = 16.5;
+/** Tamaño del bus plano según el acercamiento, igual en la web y en la app: [zoom, puntos por unidad del dibujo] (el cuerpo mide 11 unidades de
+ *  ancho y el articulado ~58 de largo). De lejos es más grande que en la calle, para que se vea; desde 19 mide lo que mide de verdad.
+ *  La app los pintaba al doble que la web y en una troncal llena quedaban unos encima de otros (el dueño, 2026-12-29). */
+export const BUS_FLAT_SCALE: readonly (readonly [zoom: number, scale: number])[] = [[11.8, 0.42], [13, 0.5], [15, 0.8], [17, 1], [18, 1.15], [19, 2.1], [20, 4.2]];
+export function busFlatScale(zoom: number): number {
+  const p = BUS_FLAT_SCALE, i = p.findIndex(([z]) => zoom <= z);
+  if (i <= 0) return i === 0 ? p[0]![1] : p[p.length - 1]![1];
+  const [z0, s0] = p[i - 1]!, [z1, s1] = p[i]!;
+  return s0 + ((s1 - s0) * (zoom - z0)) / (z1 - z0);
+}
 /** Hasta cuántos buses en pantalla se dibujan con todo el detalle (ruedas redondas con rin, techo curvo, ventanas con marcos, luces, espejos y letrero: ~65–100 piezas por bus).
  *  Con más, van con menos piezas (~20–30) para no cargar el teléfono. */
 export const BUS_3D_DETAIL_MAX = 14;

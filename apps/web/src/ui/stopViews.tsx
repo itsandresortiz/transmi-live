@@ -1,5 +1,6 @@
 import { routeTitle, type Stop, systemFullLabel } from "@transmi/domain";
-import { arrivalNote, boardEta, boardRoutes, cableInfo, quietNote, quietRoutesAt, soonestByRoute, staleBus, stationDoors, stationPlaces, upcomingAtStop, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
+import { arrivalNote, boardEta, boardNext, boardPlace, boardRoutes, type BoardPlace, cableInfo, quietNote, quietRoutesAt, soonestByRoute, staleBus, stationDoors, stationPlaces, upcomingAtStop, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
+import { stopSignCanvas } from "../map/stopSign";
 import { transit } from "../composition-root";
 import type { MapTheme } from "../map/theme";
 import { routeBadgeColor } from "../map/theme";
@@ -11,7 +12,7 @@ import { openPlannerTo } from "./planner";
 import { nowMs, nowSec as serverNowSec } from "../clock";
 import { FirstBadge, LastBadge, clockOfDay } from "./lastService";
 import { downText, liveDown, noBusSay } from "./liveStatus";
-import { labelOf, stopCode, stopKind, stopTag, stopText } from "./stopname";
+import { labelOf, stopKind, stopText } from "./stopname";
 import { routesAtStop, siblingStops, frequencyText } from "@transmi/application";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTransitVersion } from "./hooks";
@@ -75,7 +76,7 @@ export function StopView({ th, act }: { th: MapTheme; act: Actions }) {
               const open = x.id === stopId && !shut;
               return (
                 <div key={x.id} className={`wagon${open ? " open" : ""}`} ref={open ? openEl : undefined}>
-                  <WagonRow th={th} stopId={x.id} label={stopTag(x) || stopCode(x) || "Parada"} door={doors.get(x.id)} open={open} next={board.get(x.id)} nowSec={nowSec} down={down}
+                  <WagonRow th={th} stopId={x.id} place={boardPlace(transit, x, doors.get(x.id))} open={open} next={board.get(x.id)} nowSec={nowSec} down={down}
                     onClick={() => { touched.current = true; if (x.id === stopId) setShut((v) => !v); else { setShut(false); act.openStop(x.id); } }} />
                   {open && <div className="wbody">{arrivals}</div>}
                 </div>
@@ -109,25 +110,34 @@ function ArrivalRow({ r, th, nowSec, onClick }: { r: UpcomingRoute; th: MapTheme
   );
 }
 
-/** Un vagón del tablero. Cerrado: sus rutas y los minutos de cada una (las que no traen bus, tenues). Abierto: solo su nombre; los buses van debajo. */
-function WagonRow({ th, stopId, label, door, open, next, nowSec, down, onClick }: { th: MapTheme; stopId: string; label: string; door?: string; open: boolean; next?: ReadonlyMap<string, UpcomingBus>; nowSec: number; down: boolean; onClick(): void }) {
-  const rs = boardRoutes(routesAtStop(transit, stopId)), sign = label.replace(/^(Plataforma|Vagón) /, "");
+/** El mismo letrero azul de los paraderos en el mapa (se dibuja una vez). */
+let signUrl = "";
+const stopSignUrl = () => (signUrl ||= stopSignCanvas().toDataURL());
+
+/** Un vagón, plataforma o paradero del tablero, en su propia tarjeta. Cerrado: sus rutas y los minutos de cada una (en un paradero de la calle,
+ *  solo las que llegan primero). Abierto: solo su nombre; los buses van debajo. */
+function WagonRow({ th, stopId, place: { sign, title, note }, open, next, nowSec, down, onClick }: { th: MapTheme; stopId: string; place: BoardPlace; open: boolean; next?: ReadonlyMap<string, UpcomingBus>; nowSec: number; down: boolean; onClick(): void }) {
+  const street = sign == null, all = boardRoutes(routesAtStop(transit, stopId)), rs = street ? boardNext(all, down ? undefined : next) : all.slice(0, 12);
   const say = rs.map((r) => { const b = next?.get(r.shortName); return b && !down ? `${r.shortName} ${b.stopsAway === 0 ? "por salir" : `en ${etaText(b.etaAt, nowSec)}`}` : r.shortName; }).join(", ");
+  const minis = !open && (
+    <span className={street ? "wcols" : "wroutes"}>
+      {rs.map((r) => {
+        const b = down ? undefined : next?.get(r.shortName);
+        return <span key={r.id} className={`wmini${b || down ? "" : " quiet"}`}><i className="rb" style={{ ["--c" as string]: routeBadgeColor(th, r) }}>{r.shortName}</i>{b && <em className={`${b.etaAt - nowSec < 60 ? "soon" : ""}${staleBus(b, nowSec) ? " old" : ""}`}>{staleBus(b, nowSec) ? "≈" : ""}{boardEta(b, nowSec)}</em>}</span>;
+      })}
+      {!street && all.length > 12 && <small>+{all.length - 12}</small>}
+    </span>
+  );
   return (
-    <button className="whead" aria-expanded={open} aria-label={`${label}${door ? `, ${door.toLowerCase()}` : ""}. Rutas ${say}`} onClick={onClick}>
-      <span className={`wsign${sign.length > 3 ? " s4" : sign.length > 2 ? " s3" : ""}`}>{sign}</span>
+    <button className="whead" aria-expanded={open} aria-label={`${title}${note ? `, ${note}` : ""}. ${street ? "Llegan primero" : "Rutas"} ${say}`} onClick={onClick}>
+      {street ? <img className="wstop" src={stopSignUrl()} alt="" /> : <span className={`wsign${sign.length > 3 ? " s4" : sign.length > 2 ? " s3" : ""}`}>{sign}</span>}
       <span className="wmain">
-        {open && <b>{label}</b>}
-        {door && <small>{door}</small>}
-        {!open && <span className="wroutes">
-          {rs.slice(0, 12).map((r) => {
-            const b = down ? undefined : next?.get(r.shortName);
-            return <span key={r.id} className={`wmini${b || down ? "" : " quiet"}`}><i className="rb" style={{ ["--c" as string]: routeBadgeColor(th, r) }}>{r.shortName}</i>{b && <em className={`${b.etaAt - nowSec < 60 ? "soon" : ""}${staleBus(b, nowSec) ? " old" : ""}`}>{staleBus(b, nowSec) ? "≈" : ""}{boardEta(b, nowSec)}</em>}</span>;
-          })}
-          {rs.length > 12 && <small>+{rs.length - 12}</small>}
-        </span>}
+        {(street || open) && <b>{title}</b>}
+        {note && <small>{note}</small>}
+        {!street && minis}
       </span>
       <span className="wchev"><Chevron /></span>
+      {street && minis}
     </button>
   );
 }

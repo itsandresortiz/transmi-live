@@ -2,10 +2,10 @@ import { StyleSheet, Text, View } from "react-native";
 import type { Route } from "@transmi/domain";
 import { SYSTEM_COLOR } from "./theme";
 
-export function RouteBadge({ route }: { route: Route }) {
+export function RouteBadge({ route, fill = false }: { route: Route; /** Ocupa todo el ancho de su columna. */ fill?: boolean }) {
   return (
-    <View style={[styles.badge, { backgroundColor: SYSTEM_COLOR[route.system] }]} accessible={false}>
-      <Text style={styles.text} numberOfLines={1}>{route.shortName}</Text>
+    <View style={[styles.badge, fill ? { alignSelf: "stretch", minWidth: 0, paddingHorizontal: 2 } : null, { backgroundColor: SYSTEM_COLOR[route.system] }]} accessible={false}>
+      <Text style={styles.text} numberOfLines={1} adjustsFontSizeToFit={fill} minimumFontScale={0.8}>{route.shortName}</Text>
     </View>
   );
 }

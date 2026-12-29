@@ -9,7 +9,7 @@ import { nowMs } from "@/clock";
 import { useTransitVersion } from "@/hooks";
 import { useColors } from "@/ui/theme";
 import { useAccessibility } from "@/accessibility";
-import { litColorAt, SIGNAL_LIGHT_COLOR, signalGlowGeo, signalHeadings, signalRot, BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, deep3d, zoomKeepingTilt, STATION_3D_MIN_ZOOM, busVolumes, platformTag, BADGE_SLOTS, SIGN, SIGN_DETAIL_ZOOM, STATION_TAG, STATION_TAG_ZOOM, badgeSlot, screenFrom, signsThatFit, stopSign, type StopSign, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, fireworksDay, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
+import { litColorAt, SIGNAL_LIGHT_COLOR, signalGlowGeo, signalHeadings, signalRot, BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_FLAT_SCALE, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, deep3d, zoomKeepingTilt, STATION_3D_MIN_ZOOM, busVolumes, platformTag, BADGE_SLOTS, SIGN, SIGN_DETAIL_ZOOM, STATION_TAG, STATION_TAG_ZOOM, badgeSlot, screenFrom, signsThatFit, stopSign, type StopSign, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, fireworksDay, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
 import { TRUNK_LINES } from "@transmi/domain";
 import { useSemaforos } from "./semaforos";
 import { useTestsMode } from "@/tests";
@@ -25,6 +25,9 @@ import { SYSTEM_COLOR } from "@/ui/theme";
 import { router } from "expo-router";
 import { useRide } from "@/ride";
 import { virtualRideId } from "@/virtualRide";
+
+/** Píxeles por unidad del dibujo en las imágenes de los buses (`RATIO` en tools/bus-sprites.ts). */
+const SPRITE_RATIO = 6;
 
 /** Base de OpenStreetMap servida por OpenFreeMap (gratis, sin llave). */
 /** Mapa base claro u oscuro, según la apariencia de la app. Son los estilos de OpenFreeMap con colores propios (más contraste entre calles, parques y agua);
@@ -633,7 +636,7 @@ const BusLayer = memo(function BusLayer({ view, system, routeId, routeIds = null
     sprite: sp({
       // un bus que dejó de reportar hace rato se ve atenuado: sigue ahí, pero su dato es viejo. En 3D de cerca lo reemplaza el bus con volumen
       iconOpacity: view3d ? ["step", ["zoom"], ["get", "o"], BUS_3D_MIN_ZOOM, ["case", ["==", ["get", "v"], 1], 0, ["get", "o"]]] : ["get", "o"],
-      iconImage: ["get", "sprite"], iconSize: ["interpolate", ["linear"], ["zoom"], 11.8, 0.115, 14, 0.19, 16, 0.3, 18, 0.45],
+      iconImage: ["get", "sprite"], iconSize: ["interpolate", ["linear"], ["zoom"], ...BUS_FLAT_SCALE.flatMap(([z, k]) => [z, k / SPRITE_RATIO])],
       iconRotate: ["get", "rot"], iconRotationAlignment: "map", iconPitchAlignment: "map", iconAllowOverlap: true, iconIgnorePlacement: true,
     }),
     label: sp({
@@ -656,7 +659,7 @@ const BusLayer = memo(function BusLayer({ view, system, routeId, routeIds = null
       <Layer id="bus-hit" type="circle" {...st.hit} />
       <Layer id="bus-dot" type="circle" maxzoom={11.8} {...st.dot} />
       <Layer id="bus-sprite" type="symbol" minzoom={11.8} {...st.sprite} />
-      <Layer id="bus-label" type="symbol" minzoom={15} {...st.label} />
+      <Layer id="bus-label" type="symbol" minzoom={16} {...st.label} />
       {/* marca ámbar «!» en los buses de una ruta con aviso vigente (desvío, cierre); siempre montada, filtrada por la propiedad `al` */}
       <Layer id="bus-alert" type="circle" minzoom={13} filter={["==", ["get", "al"], 1] as never} {...st.alert} />
       <Layer id="bus-alert-mark" type="symbol" minzoom={13} filter={["==", ["get", "al"], 1] as never} {...st.alertMark} />

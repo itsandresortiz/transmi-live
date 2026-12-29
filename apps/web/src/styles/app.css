@@ -474,11 +474,13 @@ button.stat:active{transform:scale(.97)}
 @keyframes nyin{from{opacity:0}to{opacity:1}}
 .newyear-say{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* tablero de una estación: un vagón por renglón, el elegido se abre ahí mismo */
-.board{border-radius:20px;background:var(--surface2);overflow:hidden;margin:0 0 12px}
-.wagon{scroll-margin:48px 0 16px}.wagon+.wagon{box-shadow:inset 0 .5px 0 var(--line)}
-.whead{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:12px 14px;text-align:left}
+.board{display:grid;gap:10px;margin:0 0 12px}
+.wagon{scroll-margin:48px 0 16px;border-radius:20px;background:var(--surface2);overflow:hidden}
+.whead{display:flex;flex-wrap:wrap;align-items:center;gap:12px;width:100%;min-height:68px;padding:12px 14px;text-align:left}
 .whead:hover{background:var(--hover)}
 .wsign{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--bg);font-size:18px;font-weight:800;letter-spacing:-.02em;transition:background .22s,color .22s}.wsign.s3{font-size:15px}.wsign.s4{font-size:12px}
+.wstop{flex:none;width:36px;height:36px;margin:0 4px}
+.wcols{flex-basis:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.wcols .rb{width:100%;min-width:0;padding:0 2px}.wcols .wmini{justify-items:stretch;text-align:center}
 .wagon.open .wsign{background:var(--fg);color:var(--bg)}
 .wmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.wmain b{font-size:16px;font-weight:650;letter-spacing:-.01em}.wmain b+small{margin-top:-5px}.wmain small{font-size:13px;color:var(--muted)}
 .wroutes{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}

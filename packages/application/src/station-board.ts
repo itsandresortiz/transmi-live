@@ -40,11 +40,19 @@ export function boardRoutes(routes: readonly Route[]): Route[] {
   return routes.filter((r) => !seen.has(r.shortName) && !!seen.add(r.shortName)).sort((a, b) => a.shortName.localeCompare(b.shortName, "es", { numeric: true }));
 }
 
+/** Cuántas rutas se ven de un paradero cerrado: en uno con 18 rutas, todas a la vez no se leían (el dueño, 2026-12-29). */
+export const BOARD_NEXT = 4;
+/** Las que llegan primero a un paradero; si no hay tantas con bus en camino, se completa con las demás. */
+export function boardNext(routes: readonly Route[], next: ReadonlyMap<string, UpcomingBus> | undefined, n: number = BOARD_NEXT): Route[] {
+  const at = (r: Route) => next?.get(r.shortName)?.etaAt ?? Infinity;
+  return [...routes].sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b))).slice(0, n);
+}
+
 /** «3 vagones», «8 plataformas»: un vagón con dos puntos de parada (uno por costado) cuenta una vez. */
 export function stationPlaces(state: TransitState, stops: readonly Stop[]): { count: string; pick: string } {
   const tags = stops.map((s) => stopTagOf(state.labelOf(s)));
   const n = new Set(stops.map((s, i) => tags[i] || s.id)).size;
-  const [one, many, pick] = tags[0]?.startsWith("Plataforma") ? ["plataforma", "plataformas", "Elige tu plataforma"] : tags[0]?.startsWith("Vagón") ? ["vagón", "vagones", "Elige tu vagón"] : ["parada", "paradas", "Elige tu parada"];
+  const [one, many, pick] = tags[0]?.startsWith("Plataforma") ? ["plataforma", "plataformas", "Elige tu plataforma"] : tags[0]?.startsWith("Vagón") ? ["vagón", "vagones", "Elige tu vagón"] : ["paradero", "paraderos", "Elige tu paradero"];
   return { count: `${n} ${n === 1 ? one : many}`, pick };
 }
 

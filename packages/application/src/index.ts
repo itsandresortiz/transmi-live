@@ -59,3 +59,4 @@ export * from "./station-board";
 export * from "./learned-copy";
 export * from "./bus-approach";
 export * from "./recents";
+export * from "./stop-heading";

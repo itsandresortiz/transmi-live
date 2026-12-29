@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUS_3D_MIN_ZOOM, BUS_DIMENSIONS, busVolumes, deep3d, mixHex, signalVolumes, stationVolumes, zoomKeepingTilt } from "../src/map-volumes";
+import { busFlatScale, BUS_3D_MIN_ZOOM, BUS_DIMENSIONS, busVolumes, deep3d, mixHex, signalVolumes, stationVolumes, zoomKeepingTilt } from "../src/map-volumes";
 
 const M_LAT = 110_540, M_LON = 111_320 * Math.cos((4.6 * Math.PI) / 180);
 /** Extensión de un conjunto de anillos en metros (este-oeste y norte-sur). */
@@ -133,5 +133,14 @@ describe("deep3d", () => {
     expect(deep3d(true, BUS_3D_MIN_ZOOM)).toBe(true);
     expect(deep3d(true, BUS_3D_MIN_ZOOM - 0.01)).toBe(false);   // nunca inclinado con buses planos
     expect(deep3d(true, 12)).toBe(false);
+  });
+});
+describe("tamaño del bus plano", () => {
+  it("de lejos se ve más grande que en la calle y desde 19 mide lo de verdad, sin saltos", () => {
+    const real = (z: number) => 18.3 / ((78271.5 * Math.cos((4.65 * Math.PI) / 180)) / 2 ** z) / 58;      // puntos por unidad para 18,3 m
+    expect(busFlatScale(15)).toBeGreaterThan(real(15));
+    for (const z of [19, 20]) expect(busFlatScale(z) / real(z)).toBeCloseTo(1, 1);
+    for (let z = 10; z < 21; z += 0.1) expect(busFlatScale(z + 0.1)).toBeGreaterThanOrEqual(busFlatScale(z));
+    expect([busFlatScale(5), busFlatScale(22)]).toEqual([0.42, 4.2]);
   });
 });

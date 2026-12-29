@@ -1,20 +1,10 @@
+import { busFlatScale } from "@transmi/application";
 import type { Map as MLMap } from "maplibre-gl";
 import { TOP_H, TOP_LONG_H, TOP_W, busTopSprite } from "./busTop";
 
 export interface BusDraw { id: string; /** dejó de reportar hace rato: se dibuja atenuado */ stale?: boolean; lon: number; lat: number; color: string; /** color del techo si no es el del cuerpo (duales: rojo con techo gris) */ roof?: string; left: boolean; /** rumbo (grados desde el norte) o null si no se sabe */ angle?: number | null; /** vehículo articulado (troncal) */ long?: boolean; label: string; /** último servicio de su ruta */ last?: boolean; /** su ruta tiene un aviso vigente (desvío, cierre) */ alert?: boolean }
 
 const W = TOP_W;
-/** Tamaño del ícono según el zoom (igual que el que tenía la capa del mapa). */
-function iconScale(z: number): number {
-  const pts: [number, number][] = [[13, 0.5], [15, 0.8], [17, 1], [19, 1.25]];
-  if (z <= pts[0]![0]) return pts[0]![1];
-  for (let i = 1; i < pts.length; i++) {
-    const [z1, s1] = pts[i]!, [z0, s0] = pts[i - 1]!;
-    if (z <= z1) return s0 + ((s1 - s0) * (z - z0)) / (z1 - z0);
-  }
-  return pts[pts.length - 1]![1];
-}
-
 /** Dibuja los buses sobre el mapa con canvas 2D, cuadro a cuadro: así el movimiento es continuo
  *  (MapLibre tendría que reprocesar todo el GeoJSON en cada cuadro). */
 export class BusCanvas {
@@ -41,11 +31,11 @@ export class BusCanvas {
     this.cv.width = Math.round(c.clientWidth * this.dpr);
     this.cv.height = Math.round(c.clientHeight * this.dpr);
   }
-  private sprite(color: string, long: boolean, roof?: string): HTMLCanvasElement {
-    const key = `${color}|${long}|${roof ?? ""}`;
+  private sprite(color: string, long: boolean, roof: string | undefined, /** muy de cerca: con más detalle */ big: boolean): HTMLCanvasElement {
+    const ratio = big ? 6 : 2 * this.dpr > 3 ? 3 : 2, key = `${color}|${long}|${roof ?? ""}|${ratio}`;
     let s = this.sprites.get(key);
     if (!s) {
-      const img = busTopSprite(color, long, 2 * this.dpr > 3 ? 3 : 2, roof);
+      const img = busTopSprite(color, long, ratio, roof);
       s = document.createElement("canvas"); s.width = img.width; s.height = img.height;
       s.getContext("2d")!.putImageData(img, 0, 0);
       this.sprites.set(key, s);
@@ -60,7 +50,7 @@ export class BusCanvas {
   /** `solid`: los buses se ven con volumen en el mapa (vista 3D de cerca): aquí solo van el nombre, el aro y la marca «!», y el toque.
    *  `lift` (buses modelados): punto de la pantalla a `alt` m sobre el bus; el nombre y la marca van sobre el techo y el toque cubre el cuerpo. */
   draw(items: readonly BusDraw[], solid = false, lift?: (b: BusDraw, alt: number) => { x: number; y: number } | null) {
-    const ctx = this.ctx, z = this.map.getZoom(), k = iconScale(z), labels = z >= 16;
+    const ctx = this.ctx, z = this.map.getZoom(), k = busFlatScale(z), labels = z >= 16;
     const cw = this.cv.width / this.dpr, ch = this.cv.height / this.dpr;
     this.clear();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -88,7 +78,7 @@ export class BusCanvas {
       if (!solid) {
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(rad);
         if (b.stale) ctx.globalAlpha = 0.38;
-        ctx.drawImage(this.sprite(b.color, !!b.long, b.roof), -w / 2, -h / 2, w, h);
+        ctx.drawImage(this.sprite(b.color, !!b.long, b.roof, k > 1.3), -w / 2, -h / 2, w, h);
         ctx.restore();
       }
       // bus modelado: su techo en la pantalla (a 3,3 m) y su cuerpo (a 1,5 m)

@@ -4,6 +4,8 @@ Formato: **Decisión** · contexto · alternativa descartada · por qué. (Más 
 
 ## 2026-12
 
+- **Paradero cerrado: 4 rutas, no todas** (2026-12-29). Contexto: con 18 rutas por paradero no se distinguía dónde acababa uno y empezaba otro. Se muestran las que llegan primero y «14 rutas»; al tocar salen todas. Descartado: seguir con 12 y «+6» (ruido) y quitar los tiempos (es lo que la gente busca). Los vagones de TransMilenio siguen con todas (son pocas).
+- **Tamaño del bus plano** (2026-12-29): de lejos más grande que en la calle para que se vea, tamaño real desde zoom 19. Descartado: tamaño real siempre (a zoom 15 un articulado mediría 8 puntos).
 - **Burbujas de estación siempre a la vista, como mucho seis** (2026-12-29, dueño). Más lejos del zoom 14,5 siguen el punto y el nombre del mapa: hay decenas de estaciones y tantas piezas de vidrio trabarían el teléfono. Descartado: dibujar la píldora dentro del mapa (no sería vidrio de verdad y estirar la imagen deforma los bordes en el mapa nativo).
 - **Burbuja de estación: siempre roja y con campana** (2026-12-28, dueño, con una foto de referencia). Descartado: el color de la línea en el círculo y el botón «Cómo llegar». El aviso sigue siendo por bus: la campana lleva a elegir cuál se espera.
 - **Rutas de los paraderos: una capa por puesto de la fila** (2026-12-28, app). El mapa nativo no acepta imágenes dibujadas en el momento y los desplazamientos calculados por dato no se pueden comprobar aquí (un tipo distinto cierra la app, como en la 1.1.0); con siete capas fijas y `iconTranslate`/`textTranslate` constantes se va por un camino ya probado. Qué letreros caben lo decide `signsThatFit`, no el mapa, que escondería unas rutas sí y otras no.
