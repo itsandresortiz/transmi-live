@@ -53,14 +53,16 @@ export const BADGE_SLOTS = [-3, -2, -1, 0, 1, 2, 3] as const;
 
 /**
  * Cuáles letreros muestran nombre y rutas: los que caben sin montarse sobre otro letrero ni taparle el ícono a otro paradero, empezando por
- * el más cercano al centro. Los demás quedan solo con el ícono y se abren al acercarse más. `x`, `y`: puntos de pantalla.
+ * el más cercano al centro. Los demás quedan solo con el ícono y se abren al acercarse más. `x`, `y`: puntos de pantalla. `busy`: lo que tapan las burbujas de las
+ * estaciones (debajo del vidrio un nombre ensuciaba el otro).
  */
-export function signsThatFit(points: readonly { id: string; x: number; y: number; sign: StopSign }[], center: { x: number; y: number }): Set<string> {
+export function signsThatFit(points: readonly { id: string; x: number; y: number; sign: StopSign }[], center: { x: number; y: number }, busy: readonly { l: number; r: number; t: number; b: number }[] = []): Set<string> {
   const out = new Set<string>(), taken: { l: number; r: number; t: number; b: number; id: string }[] = [], half = SIGN.icon / 2;
   const d2 = (p: { x: number; y: number }) => (p.x - center.x) ** 2 + (p.y - center.y) ** 2;
   for (const p of [...points].sort((a, b) => d2(a) - d2(b) || (a.id < b.id ? -1 : 1))) {
     const w = Math.max(p.sign.name.length * 6.8, p.sign.badges.length * SIGN.pitch) / 2 + 2;
     const box = { l: p.x - w, r: p.x + w, t: p.y - half, b: p.y + SIGN.badgeY + SIGN.badgeH / 2 + 2, id: p.id };
+    if (busy.some((o) => o.l < box.r && o.r > box.l && o.t < box.b && o.b > box.t)) continue;
     if (taken.some((o) => o.l < box.r && o.r > box.l && o.t < box.b && o.b > box.t)) continue;
     if (points.some((o) => o.id !== p.id && o.x + half > box.l && o.x - half < box.r && o.y + half > box.t && o.y - half < box.b)) continue;
     taken.push(box); out.add(p.id);
@@ -68,9 +70,11 @@ export function signsThatFit(points: readonly { id: string; x: number; y: number
   return out;
 }
 
-/** Dónde queda un punto en la pantalla (mapa plano o inclinado, en puntos desde el centro). Basta para repartir letreros. */
-export function screenFrom(center: { lat: number; lon: number }, zoom: number, bearing: number, pitch = 0): (p: { lat: number; lon: number }) => { x: number; y: number } {
+/** Dónde queda un punto en la pantalla (mapa plano o inclinado, en puntos desde el centro). Con `height` (alto del mapa) cuenta también la
+ *  perspectiva del mapa inclinado, como la hace MapLibre; sin él basta para repartir letreros. */
+export function screenFrom(center: { lat: number; lon: number }, zoom: number, bearing: number, pitch = 0, height = 0): (p: { lat: number; lon: number }) => { x: number; y: number } {
   const world = 512 * 2 ** zoom, my = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
   const cy = my(center.lat), a = (-bearing * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a), squash = Math.cos((pitch * Math.PI) / 180);
-  return (p) => { const dx = ((p.lon - center.lon) / 360) * world, dy = (cy - my(p.lat)) * world; return { x: dx * cos - dy * sin, y: (dx * sin + dy * cos) * squash }; };
+  const eye = height * 1.5, lean = eye ? Math.sin((pitch * Math.PI) / 180) / eye : 0;      // la cámara de MapLibre está a 1,5 veces el alto del mapa
+  return (p) => { const dx = ((p.lon - center.lon) / 360) * world, dy = (cy - my(p.lat)) * world; const y = dx * sin + dy * cos, near = 1 / Math.max(0.05, 1 - y * lean); return { x: (dx * cos - dy * sin) * near, y: y * squash * near }; };
 }

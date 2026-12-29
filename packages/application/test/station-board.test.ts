@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TransitState, arrivalNote, boardEta, boardRoutes, quietNote, quietRoutesAt, stationBubble, soonestByRoute, staleBus, stationDoors, stationPlaces, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
+import { TransitState, arrivalNote, boardEta, boardRoutes, quietNote, quietRoutesAt, stationBubble, stationTagsThatFit, soonestByRoute, staleBus, stationDoors, stationPlaces, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
 import { TransitNetwork, type Route } from "@transmi/domain";
 
 const NOW = 1_000_000;
@@ -50,5 +50,12 @@ describe("tablero de una estación", () => {
     expect(far.at.lat).toBeCloseTo(4.6681, 5);
     expect(stationBubble(st, "a1", false)).toMatchObject({ one: true, detail: "Vagón 1 · 8, B11, B74", at: { lat: 4.668, lon: -74.06 } });
     expect(stationBubble(st, "no", true)).toBeNull();
+  });
+  it("burbujas a la vista: sin montarse, la tocada siempre y las de fuera no", () => {
+    const at = (id: string, x: number, y: number, first = false) => ({ id, x, y, w: 200, h: 52, first }), screen = { width: 390, height: 844, top: 100, bottom: 100 };
+    const ids = (l: ReturnType<typeof at>[]) => stationTagsThatFit(l, screen).map((p) => p.id);
+    expect(ids([at("lejos", 200, 700), at("cerca", 200, 420), at("encima", 210, 440), at("fuera", 500, 420)])).toEqual(["cerca", "lejos"]);
+    expect(ids([at("cerca", 200, 420), at("tocada", 210, 440, true)])).toEqual(["tocada"]);
+    expect(ids([at("arriba", 200, 120)])).toEqual([]);
   });
 });

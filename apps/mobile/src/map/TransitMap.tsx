@@ -9,7 +9,7 @@ import { nowMs } from "@/clock";
 import { useTransitVersion } from "@/hooks";
 import { useColors } from "@/ui/theme";
 import { useAccessibility } from "@/accessibility";
-import { litColorAt, SIGNAL_LIGHT_COLOR, signalGlowGeo, signalHeadings, signalRot, BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, deep3d, zoomKeepingTilt, STATION_3D_MIN_ZOOM, busVolumes, platformTag, BADGE_SLOTS, SIGN, SIGN_DETAIL_ZOOM, badgeSlot, screenFrom, signsThatFit, stopSign, type StopSign, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, fireworksDay, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
+import { litColorAt, SIGNAL_LIGHT_COLOR, signalGlowGeo, signalHeadings, signalRot, BUILDINGS_3D_FILTER, BUILDINGS_IDECA_MIN_ZOOM, buildingColorExpression, TREE_3D_MIN_ZOOM, BUS_3D_DETAIL_MAX, BUS_3D_MIN_ZOOM, SIGNAL_3D_MIN_ZOOM, deep3d, zoomKeepingTilt, STATION_3D_MIN_ZOOM, busVolumes, platformTag, BADGE_SLOTS, SIGN, SIGN_DETAIL_ZOOM, STATION_TAG, STATION_TAG_ZOOM, badgeSlot, screenFrom, signsThatFit, stopSign, type StopSign, type SignalArm, signalArms, signalVolumes, stationVolumes, plazaTrees, CORRIDORS, fireworksDay, PORTALS, type TripGeo, simulatedCabins, upcomingCablesGeo, alertStretch, buildStationGeometry, routeAlertViews, flowDashAt, hav, trafficBand, trafficSegments, trunkStations } from "@transmi/application";
 import { TRUNK_LINES } from "@transmi/domain";
 import { useSemaforos } from "./semaforos";
 import { useTestsMode } from "@/tests";
@@ -40,7 +40,7 @@ const PITCH_3D = 58, BUILD_MIN_Z = 15;
 /** Sin sombra de los cerros en la app: en MapLibre iPhone 6.31 los colores del sombreado pasaron a ser una lista y la librería de
  *  React Native aún manda un solo color: la app se cerraba al abrir el mapa (1.1.0, 2026-11-27). En Android pasa lo mismo al revés. */
 
-export interface TransitMapHandle { flyTo(lat: number, lon: number, zoom?: number): void; /** Desliza la cámara sin el «salto» de flyTo (seguir un bus). */ glideTo(lat: number, lon: number, zoom: number, ms: number): void; resetNorth(): void; fit(points: { lat: number; lon: number }[], padding?: number, bottomExtra?: number): void; /** Qué punto del mapa queda bajo ese punto de la pantalla (medido desde la esquina del mapa). */ pointAt(x: number, y: number): Promise<{ lat: number; lon: number } | null>; /** En qué punto de la pantalla queda ese sitio (medido desde la esquina del mapa). */ screenOf(lat: number, lon: number): Promise<{ x: number; y: number } | null> }
+export interface TransitMapHandle { flyTo(lat: number, lon: number, zoom?: number): void; /** Desliza la cámara sin el «salto» de flyTo (seguir un bus). */ glideTo(lat: number, lon: number, zoom: number, ms: number): void; resetNorth(): void; fit(points: { lat: number; lon: number }[], padding?: number, bottomExtra?: number): void; /** Qué punto del mapa queda bajo ese punto de la pantalla (medido desde la esquina del mapa). */ pointAt(x: number, y: number): Promise<{ lat: number; lon: number } | null>; /** En qué punto de la pantalla queda ese sitio (medido desde la esquina del mapa). */ screenOf(lat: number, lon: number): Promise<{ x: number; y: number } | null>; /** Una parada de cada estación y portal de la troncal. */ stationStops(): { stop: string; portal: boolean }[] }
 interface Props {
   /** Filtro del mapa: solo TransMilenio o solo SITP. */
   system?: ServiceGroup | null;
@@ -61,9 +61,10 @@ interface Props {
   /** Velocidad de los buses en las calles (capa de tráfico). */
   showTraffic?: boolean;
   /** Avisa dónde quedó el centro del mapa y su zoom cada vez que termina de moverse. */
-  onView?(v: { lat: number; lon: number; zoom: number; bearing: number; deep: boolean }): void;
-  /** La estación tocada: se marca con un letrero rojo, bajo su burbuja. */
-  mark?: { lat: number; lon: number } | null;
+  onView?(v: { lat: number; lon: number; zoom: number; bearing: number; pitch: number; deep: boolean }): void;
+  /** Estaciones con burbuja: se marcan con un letrero rojo bajo su punta. Si se da, los nombres de cerca los pone quien usa el mapa (con las burbujas). */
+  marks?: readonly { id: string; lat: number; lon: number; /** Ancho y alto de su burbuja. */ w: number; h: number }[];
+  onMark?(stopId: string): void;
   /** La cámara en cada momento mientras el mapa se mueve. */
   onCamera?(v: { lat: number; lon: number; zoom: number; bearing: number; pitch: number }): void;
   /** Un toque en el mapa que no cayó en nada. */
@@ -84,11 +85,13 @@ interface Props {
 
 /** El mapa de buses en vivo: base, trazado de la ruta, paradas (al acercarse), buses y tu ubicación. */
 
-export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMap({ system = null, routeId = null, focusStopId = null, highlightIds = [], trip = null, onlyRoutes = null, active = true, showSignals = true, showStations = true, showTraffic = false, view3d: want3d = false, onView, onMoveStart, onCamera, onEmpty, mark = null, compact = false, calm = false, attributionPosition = { bottom: 100, right: 8 }, onBus, onStop, children }, ref) {
+export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMap({ system = null, routeId = null, focusStopId = null, highlightIds = [], trip = null, onlyRoutes = null, active = true, showSignals = true, showStations = true, showTraffic = false, view3d: want3d = false, onView, onMoveStart, onCamera, onEmpty, marks, onMark, compact = false, calm = false, attributionPosition = { bottom: 100, right: 8 }, onBus, onStop, children }, ref) {
   const c = useColors();
   const { reduceMotion } = useAccessibility();
   const camera = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
+  const stationStops = useRef<{ stop: string; portal: boolean }[]>([]);
+  const tagged = !!marks;
   const lastCenter = useRef<[number, number]>(BOGOTA);      // el centro actual, para girar a norte sin moverse
   const [view, setView] = useState<Viewport | null>(null);
   // con el 3D encendido, el mapa solo se inclina y levanta edificios desde el acercamiento en que los buses ya tienen volumen; al alejarse
@@ -110,6 +113,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     pointAt: async (x, y) => {
       try { const p = await mapRef.current?.unproject([x, y]); return p && Number.isFinite(p[0]) && Number.isFinite(p[1]) ? { lat: p[1], lon: p[0] } : null; } catch { return null; }
     },
+    stationStops: () => stationStops.current,
     screenOf: async (lat, lon) => {
       try { const p = await mapRef.current?.project([lon, lat]); return p && Number.isFinite(p[0]) && Number.isFinite(p[1]) ? { x: p[0], y: p[1] } : null; } catch { return null; }
     },
@@ -150,7 +154,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     if (view && view.zoom >= SIGN_DETAIL_ZOOM) {
       const center = { lat: (view.south + view.north) / 2, lon: (view.west + view.east) / 2 }, at = screenFrom(center, view.zoom, view.bearing ?? 0, view.pitch ?? 0);
       const pts = stops.features.flatMap((f) => { const sign: StopSign | null = f.properties?.p === 2 ? stopSign(transit, String(f.properties.id)) : null, [lon, lat] = f.geometry.coordinates as [number, number]; return sign ? [{ id: String(f.properties!.id), lon, lat, sign, ...at({ lat, lon }) }] : []; });
-      const open = signsThatFit(pts, { x: 0, y: 0 });
+      const open = signsThatFit(pts, { x: 0, y: 0 }, (marks ?? []).map((m) => { const q = at(m); return { l: q.x - m.w / 2, r: q.x + m.w / 2, t: q.y - STATION_TAG.gap - m.h, b: q.y + SIGN.icon / 2 }; }));
       for (const p of pts) if (open.has(p.id)) {
         const geometry = { type: "Point" as const, coordinates: [p.lon, p.lat] };
         features.push({ type: "Feature", geometry, properties: { id: p.id, name: p.sign.name } });
@@ -158,7 +162,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
       }
     }
     return { type: "FeatureCollection", features };
-  }, [stops, view]);
+  }, [stops, view, marks]);
   const signsJson = useMemo(() => JSON.stringify(signs), [signs]);
 
   const line = useMemo<FeatureCollection<LineString>>(() => ({
@@ -276,6 +280,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
       }
       features.push({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { title: p.name.replace(/\s+[–-]\s+.*$/, ""), portal: true, l: p.l, letter: p.l === "X" ? "" : p.l, stop } });
     }
+    stationStops.current = features.flatMap((f) => (f.properties?.stop ? [{ stop: String(f.properties.stop), portal: !!f.properties.portal }] : []));
     return { type: "FeatureCollection", features };
   }, [geo]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -342,7 +347,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   const lineJson = useMemo(() => JSON.stringify(line), [line]);
   const stopsJson = useMemo(() => JSON.stringify(stops), [stops]);
 
-  const markJson = useMemo(() => JSON.stringify({ type: "FeatureCollection", features: mark ? [{ type: "Feature", geometry: { type: "Point", coordinates: [mark.lon, mark.lat] }, properties: {} }] : [] }), [mark]);
+  const markJson = useMemo(() => JSON.stringify({ type: "FeatureCollection", features: (marks ?? []).map((m) => ({ type: "Feature", geometry: { type: "Point", coordinates: [m.lon, m.lat] }, properties: { id: m.id } })) }), [marks]);
   const focusJson = useMemo(() => {
     const at = focusStopId ? transit.stopById(focusStopId)?.position : undefined;
     return JSON.stringify({ type: "FeatureCollection", features: at ? [{ type: "Feature", geometry: { type: "Point", coordinates: [at.lon, at.lat] }, properties: {} }] : [] });
@@ -387,7 +392,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     if (!view3dNow.current && tilt > 1) tiltTo(0, 450);
     else if (view3dNow.current && tilt < 1 && !userInteraction) tiltTo(PITCH_3D, 450);
     if (!compact) { lastView.center = lastCenter.current; lastView.zoom = zoom; lastView.pitch = pitch ?? 0; }
-    onView?.({ lat: lastCenter.current[1], lon: lastCenter.current[0], zoom, bearing: bearing ?? 0, deep: deepNow.current });
+    onView?.({ lat: lastCenter.current[1], lon: lastCenter.current[0], zoom, bearing: bearing ?? 0, pitch: tilt, deep: deepNow.current });
   }, [onView, reduceMotion]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // 3D: se inclina o se endereza la cámara sin moverla de sitio (el primer render ya sale con la inclinación guardada)
@@ -434,7 +439,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
         <Layer id="portal-dot" type="circle" minzoom={10.5} maxzoom={14.5} filter={isPortal as never} {...sp({ circleRadius: ["interpolate", ["linear"], ["zoom"], 10.5, 6, 14.5, 11], circleColor: lineColor("#e11d2e") as never, circleStrokeColor: nameHalo, circleStrokeWidth: 2 })} />
         <Layer id="station-dot" type="circle" minzoom={11.8} maxzoom={14.5} filter={["!", isPortal] as never} {...sp({ circleRadius: ["interpolate", ["linear"], ["zoom"], 11.8, 4, 14.5, 8], circleColor: lineColor("#e11d2e") as never, circleStrokeColor: nameHalo, circleStrokeWidth: 1.8 })} />
         <Layer id="station-letter" type="symbol" minzoom={12.6} maxzoom={14.5} {...sp({ textField: ["get", "letter"], textFont: ["Noto Sans Bold"], textSize: ["case", ["get", "portal"], 12, 10], textAllowOverlap: true, textIgnorePlacement: true, textColor: letterColor as never })} />
-        <Layer id="portal-label" type="symbol" minzoom={10.5} filter={isPortal as never} {...sp({ textAllowOverlap: true, textField: ["get", "title"], textFont: ["Noto Sans Bold"], textSize: ["interpolate", ["linear"], ["zoom"], 10.5, 11.5, 14.5, 15], textVariableAnchor: ["top", "bottom", "left", "right"], textRadialOffset: 1.15, textJustify: "auto", textMaxWidth: 8, textColor: nameColor, textHaloColor: nameHalo, textHaloWidth: 2.2 })} />
+        <Layer id="portal-label" type="symbol" minzoom={10.5} filter={isPortal as never} {...sp({ textOpacity: tagged ? ["step", ["zoom"], 1, STATION_TAG_ZOOM, 0] : 1, textAllowOverlap: true, textField: ["get", "title"], textFont: ["Noto Sans Bold"], textSize: ["interpolate", ["linear"], ["zoom"], 10.5, 11.5, 14.5, 15], textVariableAnchor: ["top", "bottom", "left", "right"], textRadialOffset: 1.15, textJustify: "auto", textMaxWidth: 8, textColor: nameColor, textHaloColor: nameHalo, textHaloWidth: 2.2 })} />
         <Layer id="station-label" type="symbol" minzoom={12.6} maxzoom={14.5} filter={["!", isPortal] as never} {...sp({ textField: ["get", "title"], textFont: ["Noto Sans Bold"], textSize: ["interpolate", ["linear"], ["zoom"], 12.6, 11, 14.5, 13.5], textVariableAnchor: ["top", "bottom", "left", "right"], textRadialOffset: 1.05, textJustify: "auto", textMaxWidth: 8, textColor: nameColor, textHaloColor: nameHalo, textHaloWidth: 2 })} />
       </GeoJSONSource>
       {/* TransMiCable: siempre montado (agregar capas en caliente cierra la app) */}
@@ -494,7 +499,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
             <Layer id="station-wagon-labels" type="symbol" minzoom={16.3} {...sp({ visibility: showStations ? "visible" : "none", textField: ["step", ["zoom"], ["get", "text"], 17.3, ["concat", "Vagón ", ["get", "text"]]], textFont: ["Noto Sans Regular"], textSize: ["interpolate", ["linear"], ["zoom"], 16.3, 10, 18.5, 13], textAllowOverlap: true, textIgnorePlacement: true, textColor: c.dark ? "#f4f4f5" : "#1c1c1e" })} />
           </GeoJSONSource>
           <GeoJSONSource id="station-chips" data={stationGeo.chips}>
-            <Layer id="station-chip-labels" type="symbol" minzoom={14.5} filter={["!=", ["get", "terminal"], true] as never} {...sp({ visibility: showStations ? "visible" : "none", textField: ["get", "title"], textFont: ["Noto Sans Bold"], textSize: ["interpolate", ["linear"], ["zoom"], 14.5, 13, 18, 17], textAnchor: "bottom", textOffset: [0, -0.5], textMaxWidth: 12, textColor: nameColor, textHaloColor: nameHalo, textHaloWidth: 2.4 })} />
+            <Layer id="station-chip-labels" type="symbol" minzoom={14.5} filter={["!=", ["get", "terminal"], true] as never} {...sp({ visibility: showStations && !tagged ? "visible" : "none", textField: ["get", "title"], textFont: ["Noto Sans Bold"], textSize: ["interpolate", ["linear"], ["zoom"], 14.5, 13, 18, 17], textAnchor: "bottom", textOffset: [0, -0.5], textMaxWidth: 12, textColor: nameColor, textHaloColor: nameHalo, textHaloWidth: 2.4 })} />
           </GeoJSONSource>
         </>
       )}
@@ -528,18 +533,19 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
       </GeoJSONSource>
 
       {/* nombre y rutas de los paraderos: una capa por puesto en la fila, corrida con un valor fijo (así no hay que mandarle al mapa nativo
-          desplazamientos calculados, que no se pueden comprobar aquí). Siempre montadas; vacías de lejos */}
+          desplazamientos calculados, que no se pueden comprobar aquí). El corrimiento va anclado a la pantalla («viewport»): por defecto gira con
+          el mapa y los letreros se desarmaban (captura del dueño, 2026-12-29). Siempre montadas; vacías de lejos */}
       <GeoJSONSource id="stop-signs" data={signsJson} onPress={(e) => { const id = nearestPressed(e.nativeEvent); if (id) onStop?.(id); }}>
-        <Layer id="stop-sign-name" type="symbol" filter={["has", "name"] as never} {...sp({ textField: ["get", "name"], textFont: ["Noto Sans Bold"], textSize: 12, textMaxWidth: 40, textTranslate: [0, SIGN.nameY], textAllowOverlap: true, textIgnorePlacement: true, textColor: nameColor, textHaloColor: nameHalo, textHaloWidth: 1.8 })} />
+        <Layer id="stop-sign-name" type="symbol" filter={["has", "name"] as never} {...sp({ textField: ["get", "name"], textFont: ["Noto Sans Bold"], textSize: 12, textMaxWidth: 40, textTranslate: [0, SIGN.nameY], textTranslateAnchor: "viewport", textAllowOverlap: true, textIgnorePlacement: true, textColor: nameColor, textHaloColor: nameHalo, textHaloWidth: 1.8 })} />
         {BADGE_SLOTS.map((k) => (
           <Layer key={k} id={`stop-sign-route-${k + 3}`} type="symbol" filter={["==", ["get", "k"], k] as never}
-            {...sp({ iconImage: ["get", "img"], iconSize: 0.25, iconTranslate: [(k * SIGN.pitch) / 2, SIGN.badgeY], iconAllowOverlap: true, iconIgnorePlacement: true,
-              textField: ["get", "t"], textFont: ["Noto Sans Bold"], textSize: 10.5, textMaxWidth: 40, textTranslate: [(k * SIGN.pitch) / 2, SIGN.badgeY], textAllowOverlap: true, textIgnorePlacement: true, textColor: "#ffffff" })} />
+            {...sp({ iconImage: ["get", "img"], iconSize: 0.25, iconTranslate: [(k * SIGN.pitch) / 2, SIGN.badgeY], iconTranslateAnchor: "viewport", iconAllowOverlap: true, iconIgnorePlacement: true,
+              textField: ["get", "t"], textFont: ["Noto Sans Bold"], textSize: 10.5, textMaxWidth: 40, textTranslate: [(k * SIGN.pitch) / 2, SIGN.badgeY], textTranslateAnchor: "viewport", textAllowOverlap: true, textIgnorePlacement: true, textColor: "#ffffff" })} />
         ))}
       </GeoJSONSource>
 
-      {/* la estación o el portal tocado, bajo la punta de su burbuja (siempre montada, vacía si no hay) */}
-      <GeoJSONSource id="station-mark" data={markJson}>
+      {/* las estaciones y portales con burbuja, bajo su punta (siempre montada, vacía si no hay) */}
+      <GeoJSONSource id="station-mark" data={markJson} onPress={(e) => { const id = nearestPressed(e.nativeEvent); if (id) onMark?.(id); }}>
         <Layer id="station-mark" type="symbol" {...sp({ iconImage: "estacion", iconSize: 0.25, iconAllowOverlap: true, iconIgnorePlacement: true })} />
       </GeoJSONSource>
 
@@ -621,8 +627,8 @@ const BusLayer = memo(function BusLayer({ view, system, routeId, routeIds = null
     ringEdge: sp({ circleRadius: ["interpolate", ["exponential", 2], ["zoom"], 12, 10.5, 16, 18.5, 18, 35.5], circleOpacity: 0, circleStrokeColor: "#ffffff", circleStrokeWidth: 1.2, circleStrokeOpacity: dark ? 0.55 : 0.9, circlePitchAlignment: "map" }),
     ringFilter: ["in", ["get", "id"], ["literal", highlightIds.length ? highlightIds : ["__ninguno__"]]] as never,
     hit: sp({ circleRadius: 20, circleColor: "#000000", circleOpacity: 0.01 }),
-    alert: sp({ circleRadius: ["interpolate", ["linear"], ["zoom"], 13, 4.5, 17, 7], circleColor: "#f59e0b", circleStrokeColor: "#ffffff", circleStrokeWidth: 1.5, circleTranslate: [9, -9], circleOpacity: ["get", "o"], circleStrokeOpacity: ["get", "o"] }),
-    alertMark: sp({ textField: "!", textFont: ["Noto Sans Bold"], textSize: ["interpolate", ["linear"], ["zoom"], 13, 8, 17, 11], textColor: "#ffffff", textTranslate: [9, -9], textAllowOverlap: true, textIgnorePlacement: true, textOpacity: ["get", "o"] }),
+    alert: sp({ circleRadius: ["interpolate", ["linear"], ["zoom"], 13, 4.5, 17, 7], circleColor: "#f59e0b", circleStrokeColor: "#ffffff", circleStrokeWidth: 1.5, circleTranslate: [9, -9], circleTranslateAnchor: "viewport", circleOpacity: ["get", "o"], circleStrokeOpacity: ["get", "o"] }),
+    alertMark: sp({ textField: "!", textFont: ["Noto Sans Bold"], textSize: ["interpolate", ["linear"], ["zoom"], 13, 8, 17, 11], textColor: "#ffffff", textTranslate: [9, -9], textTranslateAnchor: "viewport", textAllowOverlap: true, textIgnorePlacement: true, textOpacity: ["get", "o"] }),
     dot: sp({ circleRadius: ["interpolate", ["linear"], ["zoom"], 9, 2.6, 11.8, 4], circleColor: ["get", "color"], circleStrokeColor: "#ffffff", circleStrokeWidth: 1, circleOpacity: ["get", "o"], circleStrokeOpacity: ["get", "o"] }),
     sprite: sp({
       // un bus que dejó de reportar hace rato se ve atenuado: sigue ahí, pero su dato es viejo. En 3D de cerca lo reemplaza el bus con volumen

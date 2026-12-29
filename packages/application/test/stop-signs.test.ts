@@ -30,3 +30,21 @@ describe("letreros de los paraderos", () => {
     const r = screenFrom(c, 17, 90)(north); expect(r.x).toBeLessThan(-150); expect(Math.abs(r.y)).toBeLessThan(0.01);
   });
 });
+
+describe("screenFrom con el mapa inclinado", () => {
+  it("lo de abajo queda más cerca y se separa más que lo de arriba", () => {
+    const at = screenFrom({ lat: 4.7, lon: -74 }, 16, 0, 55, 800), up = at({ lat: 4.702, lon: -74 }), down = at({ lat: 4.698, lon: -74 });
+    expect(at({ lat: 4.7, lon: -74 }).y).toBeCloseTo(0, 6);
+    expect(down.y).toBeGreaterThan(-up.y * 1.2);
+  });
+  it("plano, la altura no cambia nada", () => {
+    const p = { lat: 4.702, lon: -74.003 }, c = { lat: 4.7, lon: -74 };
+    expect(screenFrom(c, 15, 40, 0, 800)(p).x).toBeCloseTo(screenFrom(c, 15, 40)(p).x, 9);
+  });
+});
+
+it("un letrero no muestra su nombre debajo de la burbuja de una estación", () => {
+  const p = { id: "a", x: 0, y: 0, sign: { name: "Alim. 1", badges: [] } };
+  expect(signsThatFit([p], { x: 0, y: 0 }).size).toBe(1);
+  expect(signsThatFit([p], { x: 0, y: 0 }, [{ l: -50, r: 50, t: 10, b: 40 }]).size).toBe(0);
+});

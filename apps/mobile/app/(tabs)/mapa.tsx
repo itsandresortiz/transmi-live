@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import * as Location from "expo-location";
-import Animated, { FadeIn, FadeOut, useSharedValue } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { StatusBar } from "expo-status-bar";
 import { SymbolView } from "@/ui/Symbol";
 import { router, useIsFocused, usePathname } from "expo-router";
-import { hav, rideAhead, screenFrom, stationBubble, type StationBubble as Bubble, upcomingAtStop } from "@transmi/application";
+import { hav, rideAhead, screenFrom, STATION_TAG, STATION_TAG_FULL_ZOOM, STATION_TAG_ZOOM, stationBubble, stationTagsThatFit, stationTagWidth, type StationBubble as Bubble, upcomingAtStop } from "@transmi/application";
 import { SERVICE_GROUPS, SERVICE_GROUP_LABEL, routeTitle, type ServiceGroup } from "@transmi/domain";
 import { toGeo } from "@transmi/domain";
 import { transit } from "@/composition-root";
@@ -25,7 +25,7 @@ import { locateMe, locateQuietly } from "@/location";
 import { FeedStatus } from "@/ui/FeedStatus";
 import { Glass, RoundButton, Tap, Toggle } from "@/ui/kit";
 import { useBusWatch } from "@/busWatch";
-import { StationBubble } from "@/ui/StationBubble";
+import { StationTags, type MapCam, type StationTag, type StationTagsHandle } from "@/ui/StationTags";
 import { GlassSegments } from "@/ui/GlassSegments";
 import { SYSTEM_COLOR, space, type, useColors, useOnMap } from "@/ui/theme";
 import { rideNextStop, snappedPosition } from "@/rideSnap";
@@ -37,8 +37,6 @@ import { stopNewYear, useNewYear, useNewYearShow } from "@/ui/NewYear";
 let centeredOnce = false;
 let askedPlace = false;
 const BOGOTA = { lat: 4.65, lon: -74.08 };
-/** Más de cerca que esto se ven los vagones y plataformas sueltos: la burbuja habla del que se tocó y no de toda la estación. */
-const BUBBLE_ONE_ZOOM = 15.6;
 const AWAY_METERS = 150;      // más lejos de esto, aparece el botón para volver
 
 export default function Mapa() {
@@ -156,45 +154,49 @@ export default function Mapa() {
   // el botón 3D sale cuando el propio mapa dice que es de cerca (`deep`; antes se decidía aquí otra vez y podían no coincidir): así no aparece con los buses aún planos
   // ni desaparece y vuelve a salir al acercar (antes miraba otro umbral según estuviera encendido o no)
   const [near3d, setNear3d] = useState(false);
-  const onView = useCallback((v: { lat: number; lon: number; zoom: number; bearing: number; deep: boolean }) => {
-    zoomNow.current = v.zoom; cam.current = { ...v, pitch: 0 }; setCenter(v);
+  const onView = useCallback((v: { lat: number; lon: number; zoom: number; bearing: number; pitch: number; deep: boolean }) => {
+    zoomNow.current = v.zoom; cam.current = { lat: v.lat, lon: v.lon, zoom: v.zoom, bearing: v.bearing, pitch: v.pitch }; setCenter(v);
     setNear3d(v.deep);
     // al alejarse hasta donde el mapa vuelve a plano, el 3D se apaga del todo: al acercarse otra vez el mapa sigue plano hasta que se toque
     // el botón (el dueño, 2026-12-26: «cuando hago zoom se pone 3D solo»; antes se volvía a inclinar solo al acercar)
     if (!v.deep && useMapLayers.getState().view3d) useMapLayers.getState().set3d(false);
   }, []);
-  // burbuja de la estación o el portal que se tocó
+  // las estaciones y portales a la vista llevan su nombre en una burbuja; `bubble` es la que se tocó
   const [bubble, setBubble] = useState<Bubble | null>(null);
-  const watch = useBusWatch((s) => s.w);
   const win = useWindowDimensions();
-  const bubblePos = useSharedValue({ x: 0, y: 0, on: false });
-  const cam = useRef<{ lat: number; lon: number; zoom: number; bearing: number; pitch: number } | null>(null), fix = useRef<{ x: number; y: number } | null>(null);
+  const cam = useRef<MapCam | null>(null), tagsRef = useRef<StationTagsHandle>(null);
   const closeBubble = useCallback(() => setBubble(null), []);
-  // con el mapa quieto, el propio mapa dice dónde queda la estación; mientras se mueve se calcula con la cámara, corregido con esa última medida
-  const settle = useCallback(async (b: Bubble) => {
-    const p = await map.current?.screenOf(b.at.lat, b.at.lon);
-    if (!p) return;
-    const k = cam.current, q = k ? screenFrom(k, k.zoom, k.bearing)(b.at) : null;
-    fix.current = q ? { x: p.x - q.x, y: p.y - q.y } : null;
-    bubblePos.value = { ...p, on: true };
-  }, [bubblePos]);
-  const onCamera = useCallback((v: { lat: number; lon: number; zoom: number; bearing: number; pitch: number }) => {
-    cam.current = v;
-    if (!bubble) return;
-    // inclinado, la cuenta plana no sirve: la burbuja se esconde mientras se mueve y vuelve al soltar
-    if (v.pitch > 1 || !fix.current) { bubblePos.value = { ...bubblePos.value, on: false }; return; }
-    const q = screenFrom(v, v.zoom, v.bearing)(bubble.at);
-    bubblePos.value = { x: q.x + fix.current.x, y: q.y + fix.current.y, on: true };
-  }, [bubble, bubblePos]);
-  useEffect(() => { if (bubble) void settle(bubble); }, [bubble, center, settle]);
+  const onCamera = useCallback((v: MapCam) => { cam.current = v; tagsRef.current?.move(v); }, []);
+  const picking = !!(focus.stopId || focus.routeId || focus.followBusId);
+  const tags = useMemo<StationTag[]>(() => {
+    const v = cam.current;
+    if (!v || !center) return [];
+    const at = screenFrom(v, v.zoom, v.bearing, v.pitch, win.height), full = v.zoom >= STATION_TAG_FULL_ZOOM && !picking;
+    const point = (b: Bubble, big: boolean, picked: boolean) => { const q = at(b.at); return { bubble: b, full: big, picked, first: picked, x: q.x + win.width / 2, y: q.y + win.height / 2, w: stationTagWidth(b, big), h: big ? STATION_TAG.full : STATION_TAG.short }; };
+    const points = bubble ? [point(bubble, true, true)] : [];
+    if (v.zoom >= STATION_TAG_ZOOM) for (const s of map.current?.stationStops() ?? []) {
+      const p = transit.stopById(s.stop)?.position;
+      if ((!layers.stations && !s.portal) || !p || Math.abs(p.lat - v.lat) > 0.04 || Math.abs(p.lon - v.lon) > 0.04) continue;      // ni mirar las del resto de la ciudad
+      const b = stationBubble(transit, s.stop, true);
+      if (b && !(bubble && b.stopIds.includes(bubble.stopId))) points.push(point(b, full, false));
+    }
+    return stationTagsThatFit(points, { width: win.width, height: win.height, top: insets.top + 64, bottom: insets.bottom + 70 });
+  }, [center, bubble, picking, layers.stations, transit.network, win.width, win.height, insets.top, insets.bottom]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // el letrero rojo de cada una; la lista solo cambia cuando cambian las estaciones (no cada vez que el mapa se detiene)
+  const marksKey = tags.map((t) => `${t.bubble.stopId}|${t.bubble.one}|${t.full}`).join(",");
+  const marks = useMemo(() => tags.map((t) => ({ id: t.bubble.stopId, ...t.bubble.at, w: stationTagWidth(t.bubble, t.full), h: t.full ? STATION_TAG.full : STATION_TAG.short })), [marksKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   // una selección que llega de otra pantalla (una ruta, un bus) reemplaza a la burbuja
   useEffect(() => { if (focus.stopId || focus.routeId || focus.followBusId) setBubble(null); }, [focus.stopId, focus.routeId, focus.followBusId]);
-  const openStop = (id: string) => {
-    const b = stationBubble(transit, id, zoomNow.current < BUBBLE_ONE_ZOOM);
+  const openStop = (id: string, whole = zoomNow.current < STATION_TAG_FULL_ZOOM) => {
+    const b = stationBubble(transit, id, whole);
     if (!b) { setBubble(null); router.navigate({ pathname: "/stop/[id]", params: { id } }); return; }
     void Haptics.selectionAsync();
-    bubblePos.value = { ...bubblePos.value, on: false };
     setBubble(b);
+  };
+  const openBell = (b: Bubble) => {
+    // con un aviso ya puesto en esta estación abre ese (ahí se cancela); si no, a elegir el bus que se espera
+    const w = useBusWatch.getState().w;
+    router.navigate(w && b.stopIds.includes(w.stopId) ? { pathname: "/stop/[id]", params: { id: w.stopId, route: w.routeId } } : { pathname: "/avisarme/[id]", params: { id: b.stopId, ...(b.one ? { one: "1" } : {}) } });
   };
   const rotated = !!center && Math.abs(((center.bearing + 180) % 360) - 180) > 1.5;      // la brújula solo se muestra cuando el mapa está girado
   const away = !me || !center || hav(center, me) > AWAY_METERS || center.zoom < 12.5;       // el botón solo hace falta cuando te alejaste (o aún no sabemos dónde estás)
@@ -212,15 +214,13 @@ export default function Mapa() {
       {focused ? <StatusBar style="dark" /> : null}
       {/* el mapa no se lee con VoiceOver: las pestañas Rutas y Cómo llegar dicen lo mismo con texto */}
       <View style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <TransitMap ref={map} system={system} active={focused} calm={calm || fireworks.on} showSignals={layers.signals} showStations={layers.stations} showTraffic={layers.traffic} view3d={layers.view3d} onView={onView} onCamera={bubble ? onCamera : undefined} onEmpty={bubble ? closeBubble : undefined} mark={bubble?.at ?? null} attributionPosition={{ bottom: insets.bottom + 72, right: 18 }} routeId={focus.routeId} focusStopId={focus.stopId} highlightIds={rideHighlight} trip={rideGeo}
+      <TransitMap ref={map} system={system} active={focused} calm={calm || fireworks.on} showSignals={layers.signals} showStations={layers.stations} showTraffic={layers.traffic} view3d={layers.view3d} onView={onView} onCamera={tags.length ? onCamera : undefined} onEmpty={bubble ? closeBubble : undefined} marks={marks} onMark={(id) => openStop(id, true)} attributionPosition={{ bottom: insets.bottom + 72, right: 18 }} routeId={focus.routeId} focusStopId={focus.stopId} highlightIds={rideHighlight} trip={rideGeo}
         // el bus en el que vas abre tu viaje, no la ficha con «Voy en este bus»
         onBus={(id) => { void Haptics.selectionAsync(); if (id.startsWith("comp:")) router.navigate({ pathname: "/route/[id]", params: { id: id.split(":")[1]! } }); /* bus que solo conoce quien va en él: su ruta */ else if (id === useRide.getState().busId && useRide.getState().alightId) router.navigate({ pathname: "/ride/[id]", params: { id } }); else router.navigate({ pathname: "/bus/[id]", params: { id } }); }}
-        onStop={openStop} />
+        onStop={(id) => openStop(id)} />
       </View>
-      {bubble && focused ? <StationBubble key={bubble.stopId} bubble={bubble} watching={!!watch && bubble.stopIds.includes(watch.stopId)} pos={bubblePos} width={win.width} onClose={closeBubble}
-        onOpen={() => { router.navigate({ pathname: "/stop/[id]", params: { id: bubble.stopId } }); }}
-        // la campana: con un aviso ya puesto en esta estación abre ese (ahí se cancela); si no, a elegir el bus que se espera
-        onBell={() => router.navigate(watch && bubble.stopIds.includes(watch.stopId) ? { pathname: "/stop/[id]", params: { id: watch.stopId, route: watch.routeId } } : { pathname: "/avisarme/[id]", params: { id: bubble.stopId, ...(bubble.one ? { one: "1" } : {}) } })} /> : null}
+      {focused ? <StationTags ref={tagsRef} tags={tags} map={map} cam={cam} settled={center} onClose={closeBubble} onBell={openBell}
+        onOpen={(t) => { if (t.full) router.navigate({ pathname: "/stop/[id]", params: { id: t.bubble.stopId } }); else openStop(t.bubble.stopId, true); }} /> : null}
       {/* velo bajo la hora y la batería: el mapa es claro y el texto del sistema no siempre contrasta */}
       <View pointerEvents="none" style={[styles.scrim, { height: insets.top + 6 }]}>
         {[0.3, 0.2, 0.12, 0.06].map((o, i) => <View key={i} style={{ flex: 1, backgroundColor: c.dark ? `rgba(0,0,0,${o})` : `rgba(255,255,255,${o + 0.2})` }} />)}

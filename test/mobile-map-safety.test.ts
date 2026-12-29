@@ -35,6 +35,7 @@ const VERIFIED = new Set([
   "text-allow-overlap", "text-variable-anchor", "text-radial-offset", "text-optional", "text-justify", "text-ignore-placement",
   "text-translate", "text-opacity",
   "icon-translate",      // 2026-12-28: con un valor fijo va por el mismo camino que text-translate (vector en iPhone, lista en Android)
+  "icon-translate-anchor", "text-translate-anchor", "circle-translate-anchor",      // 2026-12-29: texto fijo, como icon-rotation-alignment
   "icon-size", "icon-image", "icon-ignore-placement", "icon-allow-overlap", "icon-rotation-alignment", "icon-rotate", "icon-opacity",
   "icon-pitch-alignment", "icon-color",
   "symbol-placement", "symbol-sort-key",
