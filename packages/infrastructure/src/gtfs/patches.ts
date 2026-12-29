@@ -259,6 +259,12 @@ export const TEMP_NOTICES: readonly TempNotice[] = [
     routes: ["B23", "K23"], stops: [], from: "2026-12-28", to: "2027-01-09",
   },
   {
+    // cartel oficial (2026-12-29). TransMilenio las quitó del GTFS mientras tanto: el nombre va en el título para que salga al buscarlas en Avisos
+    title: "C73-J73, H76-J76 y B55-D55 en pausa por temporada",
+    text: "Estas rutas de TransMilenio no operan del 28 al 31 de diciembre ni del 4 al 8 de enero. Vuelven después de esa fecha.",
+    routes: ["C73", "J73", "H76", "J76", "B55", "D55"], stops: [], from: "2026-12-28", to: "2027-01-08",
+  },
+  {
     // anuncio de TransMilenio (2026-12-18); aún no vienen en el GTFS: cuando lleguen, la app las mostrará y calculará sola
     title: "Nuevas rutas D80 y M80 por la Calle 80",
     text: "Desde el 21 de diciembre, rutas duales nuevas por la Calle 80 (lunes a viernes). D80, 3 a 8 p. m.: de la Calle 90 con Av. 15, por la Carrera 7, a la Carrera 119. M80, 5 a 9 a. m.: de la Carrera 119 a la Calle 79 con Carrera 7. Paran en Polo, Boyacá y Granja - Cra. 77.",

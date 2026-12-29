@@ -42,6 +42,11 @@ describe("cierres de Calle 53 (28-dic-2026 a 11-ene-2027)", () => {
   it("la B23 y la K23 quedan sin horario solo hasta el 9 de enero", () => {
     expect(off("2026-12-27")).toEqual([]); expect(off("2027-01-09")).toEqual(["B23", "K23"]); expect(off("2027-01-10")).toEqual([]);
   });
+  it("las rutas en pausa por temporada vuelven después del 8 de enero", () => {
+    const six = ["B55", "C73", "D55", "H76", "J73", "J76"], on = (d: string) => tempNoticeAlerts(Date.parse(`${d}T12:00:00-05:00`), () => []).some((a) => /C73-J73/.test(a.title ?? ""));
+    for (const d of ["2026-12-28", "2027-01-08"]) { expect(off(d)).toEqual(expect.arrayContaining(six)); expect(on(d)).toBe(true); }
+    expect(off("2027-01-09")).not.toEqual(expect.arrayContaining(["C73"])); expect(on("2027-01-09")).toBe(false);
+  });
   it("cada aviso sale en sus fechas", () => {
     const on = (d: string) => tempNoticeAlerts(Date.parse(`${d}T12:00:00-05:00`), () => [], TEMP_NOTICES.filter((n) => /Calle 53|B23 y la K23/.test(n.title))).map((a) => a.title);
     expect(on("2026-12-27")).toEqual([]);

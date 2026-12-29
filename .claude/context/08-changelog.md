@@ -4,6 +4,7 @@ Más nuevo arriba. Cada línea: `commit` · área · qué cambió. Se generó de
 Áreas: **app** (apps/mobile), **web** (apps/web), **núcleo** (packages/*: dominio, aplicación, infraestructura), **datos/ops** (workflows, scripts, tools, supabase), **tests**, **docs**.
 
 ## Sin commit (pendiente de decisión del dueño)
+- 2026-12-29 · **Rutas en pausa por temporada** (cartel oficial): C73-J73, H76-J76 y B55-D55 no operan del 28 al 31-dic ni del 4 al 8-ene. TransMilenio ya las quitó del GTFS (no se proponen ni se buscan); se agregó el aviso (`TEMP_NOTICES`) y la suspensión preventiva (`SUSPENDED`). La B23-K23 (hasta el 9-ene) ya estaba.
 - 2026-12-29 · Aviso de Portal Suba complementado con los buses en vivo (11:22–11:23, 3 lotes, ~710 troncales y duales): ninguno troncal más allá de 21 Ángeles, solo la dual M84-C84 pasa por la avenida, y sin alimentadores en el portal. El aviso nombra Suba - Tv. 91 y La Campiña y sale en sus fichas.
 - 2026-12-29 · Aviso de Portal Suba actualizado con lo que informó el dueño: cierre temporal, los troncales retornan en 21 Ángeles, no forzar puertas ni usar los carriles. Sale también en la ficha de 21 Ángeles; vence a las 4:00 p. m.
 - 2026-12-29 · **TransMiCable San Cristóbal abrió** (confirmado por el dueño). TransMilenio ya la trae en el GTFS (`C_2`, estaciones `cable_20julio`, `cable_victoria`, `cable_altamira`, con horario y una cabina cada 60–96 s). Aviso general en `mensajes.json` (sin rutas ni paradas, para que no salga como alerta ámbar en las fichas) hasta el 4-ene. Nombre «Portal 20 de Julio · TransMiCable» en `STOP_NAMES`.

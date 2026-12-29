@@ -38,7 +38,10 @@ STOP_CHANGES = [
 
 # Rutas que no salen unos días: (ruta, primer día, último día). Siguen en la red (se pueden buscar y ver), pero sin horario: las quita
 # build_schedule.py. Mismo cartel: la B23-K23 no opera en temporada, aunque el GTFS la trae los sábados 2 y 9 de enero.
-SUSPENDED = [("B23", "2026-12-28", "2027-01-09"), ("K23", "2026-12-28", "2027-01-09")]
+# Cartel «Una pequeña pausa y volvemos» (29-dic-2026): C73-J73, H76-J76 y B55-D55 (solo días hábiles) paran del 28 al 31-dic y del 4 al 8-ene.
+# TransMilenio ya las quitó del GTFS; quedan aquí por si las vuelve a publicar antes de que salgan a la calle.
+SUSPENDED = [("B23", "2026-12-28", "2027-01-09"), ("K23", "2026-12-28", "2027-01-09"),
+             *((r, "2026-12-28", "2027-01-08") for r in ("C73", "J73", "H76", "J76", "B55", "D55"))]
 
 
 def bogota_today():
