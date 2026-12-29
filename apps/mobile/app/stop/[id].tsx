@@ -3,7 +3,7 @@ import { Alert, Image, Platform, ScrollView, Share, StyleSheet, Text, useWindowD
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "@/ui/Symbol";
-import { alertView, alertsFor, arrivalNote, boardEta, BOARD_NEXT, boardNext, boardPlace, boardRoutes, type BoardPlace, cableInfo, frequencyText, quietNote, quietRoutesAt, routeAlertViews, routeHasAlert, routesAtStop, siblingStops, soonestByRoute, staleBus, stationDoors, stationPlaces, upcomingAtStop, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
+import { alertView, alertsFor, arrivalNote, boardEta, BOARD_NEXT, boardNext, boardPlace, boardRoutes, byRouteName, type BoardPlace, cableInfo, frequencyText, quietNote, quietRoutesAt, routeAlertViews, routeHasAlert, routesAtStop, siblingStops, soonestByRoute, staleBus, stationDoors, stationPlaces, upcomingAtStop, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
 import { ALERT_EFFECT_LABEL, systemFullLabel,  routeTitle, stopLabelText, type Route } from "@transmi/domain";
 import { transit } from "@/composition-root";
 import { nowMs, nowSec } from "@/clock";
@@ -496,7 +496,7 @@ function NoBuses({ stopId, here, down, now }: { stopId: string; here: Route[]; d
   const byName = new Map<string, Route>();
   for (const r of here) if (!byName.has(r.shortName)) byName.set(r.shortName, r);
   const state = (r: Route) => transit.routeStatus(r.id, nowMs())?.state;
-  const routes = [...byName.values()].sort((a, b) => Number(state(a) === "ended") - Number(state(b) === "ended") || a.shortName.localeCompare(b.shortName, "es", { numeric: true })).slice(0, 24);
+  const routes = [...byName.values()].sort((a, b) => Number(state(a) === "ended") - Number(state(b) === "ended") || byRouteName(a.shortName, b.shortName)).slice(0, 24);
   const say = noBusSay([stopId]);
   void now;
   return (

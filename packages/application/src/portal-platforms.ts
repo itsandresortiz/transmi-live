@@ -1,4 +1,5 @@
 import type { Stop, StopLabel, TransitNetwork } from "@transmi/domain";
+import { byRouteName } from "./route-order";
 
 /** Lo que hace falta de `TransitState` (la web se lo pasa al mapa sin el estado entero). */
 export interface PlatformSource { readonly network: TransitNetwork; labelOf(stop: Stop): StopLabel }
@@ -22,7 +23,7 @@ export function platformTag(state: PlatformSource, stopId: string): string | nul
     for (const s of state.network.stops.values()) {
       const p = state.labelOf(s).platform;
       if (!p) continue;
-      const r = [...(board.get(s.id) ?? [])].sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
+      const r = [...(board.get(s.id) ?? [])].sort(byRouteName);
       m.set(s.id, r.length ? `${p} · ${r.slice(0, 3).join(" ")}${r.length > 3 ? ` +${r.length - 3}` : ""}` : p);
     }
     cache.set(state.network, m);

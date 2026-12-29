@@ -18,6 +18,7 @@
 ## Código
 - TypeScript estricto. Dominio/aplicación puros y con pruebas (Vitest, `packages/*/test` y `test/`); toda lógica de tránsito nueva va a `packages/*`, no a las pantallas.
 - Comentarios y mensajes de commit **en español**, explicando el porqué. El nombre del modelo aparece **solo** en los trailers de atribución (abajo), nunca en código, comentarios, títulos ni cuerpos de commit.
+- Ordenar nombres de ruta con `byRouteName` (o `routeRank` si son miles de listas), no con `a.localeCompare(b, "es", { numeric: true })`: en el motor de la app crea un comparador por llamada y congela la pantalla.
 - No duplicar formatos ni reglas entre web y app: compartir en `packages/*` (textos de tiempos, paradas y «Cómo llegar» en `packages/application/src/text-format.ts`; `format.ts`/`stopname.ts` de cada app solo lo reexportan).
 - App: **no usar `formSheet`** (en iOS 27.2 con listas se ve en negro); todas las ventanas son `modal` con encabezado nativo y la X nativa (`CloseToolbar`). Un `card` empujado sobre un `modal` queda detrás: toda ventana que se abra desde otra debe ser `modal`.
 - App/mapa: no cambiar `mapStyle` en caliente: el mapa se vuelve a montar con `key` al cambiar de apariencia.

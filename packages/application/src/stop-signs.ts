@@ -1,5 +1,6 @@
 import type { SystemType } from "@transmi/domain";
 import type { PlatformSource } from "./portal-platforms";
+import { routeRank } from "./route-order";
 
 /**
  * Los paraderos de la calle en el mapa: un letrero azul con el bus y, de cerca, el nombre y las rutas que paran ahí. Las estaciones y los
@@ -14,7 +15,6 @@ export const SIGN_DETAIL_ZOOM = 16.4;
 export const SIGN = { icon: 24, badgeW: 36, badgeH: 18, pitch: 38, nameY: 21, badgeY: 38, maxBadges: 4, nameMax: 24 } as const;
 
 const cache = new WeakMap<object, Map<string, StopSign>>();
-const byName = (a: string, b: string) => a.localeCompare(b, "es", { numeric: true });
 
 /** El letrero de un paradero, o `null` si es una estación, un portal, una estación del cable o una parada sin rutas. */
 export function stopSign(state: PlatformSource, stopId: string): StopSign | null {
@@ -31,6 +31,8 @@ export function stopSign(state: PlatformSource, stopId: string): StopSign | null
         (into.get(id) ?? into.set(id, new Map()).get(id)!).set(r?.shortName ?? rid, sys);
       });
     }
+    // son ~7.000 paraderos de una vez, justo al acercar el mapa: comparar textos en cada uno lo congelaba en el teléfono
+    const byName = routeRank([...board.values(), ...ends.values()].flatMap((r) => [...r.keys()]));
     for (const s of state.network.stops.values()) {
       const routes = board.get(s.id) ?? ends.get(s.id);
       if (!routes || station.has(s.id)) continue;

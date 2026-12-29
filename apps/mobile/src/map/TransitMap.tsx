@@ -65,9 +65,8 @@ interface Props {
   showTraffic?: boolean;
   /** Avisa dónde quedó el centro del mapa y su zoom cada vez que termina de moverse. */
   onView?(v: { lat: number; lon: number; zoom: number; bearing: number; pitch: number; deep: boolean }): void;
-  /** Estaciones con burbuja: se marcan con un letrero rojo bajo su punta. Si se da, los nombres de cerca los pone quien usa el mapa (con las burbujas). */
+  /** Estaciones con burbuja: debajo no se escriben nombres de paraderos. Si se da, los nombres de cerca los pone quien usa el mapa (con las burbujas). */
   marks?: readonly { id: string; lat: number; lon: number; /** Ancho y alto de su burbuja. */ w: number; h: number }[];
-  onMark?(stopId: string): void;
   /** La cámara en cada momento mientras el mapa se mueve. */
   onCamera?(v: { lat: number; lon: number; zoom: number; bearing: number; pitch: number }): void;
   /** Un toque en el mapa que no cayó en nada. */
@@ -88,7 +87,7 @@ interface Props {
 
 /** El mapa de buses en vivo: base, trazado de la ruta, paradas (al acercarse), buses y tu ubicación. */
 
-export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMap({ system = null, routeId = null, focusStopId = null, highlightIds = [], trip = null, onlyRoutes = null, active = true, showSignals = true, showStations = true, showTraffic = false, view3d: want3d = false, onView, onMoveStart, onCamera, onEmpty, marks, onMark, compact = false, calm = false, attributionPosition = { bottom: 100, right: 8 }, onBus, onStop, children }, ref) {
+export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMap({ system = null, routeId = null, focusStopId = null, highlightIds = [], trip = null, onlyRoutes = null, active = true, showSignals = true, showStations = true, showTraffic = false, view3d: want3d = false, onView, onMoveStart, onCamera, onEmpty, marks, compact = false, calm = false, attributionPosition = { bottom: 100, right: 8 }, onBus, onStop, children }, ref) {
   const c = useColors();
   const { reduceMotion } = useAccessibility();
   const camera = useRef<CameraRef>(null);
@@ -157,7 +156,7 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
     if (view && view.zoom >= SIGN_DETAIL_ZOOM) {
       const center = { lat: (view.south + view.north) / 2, lon: (view.west + view.east) / 2 }, at = screenFrom(center, view.zoom, view.bearing ?? 0, view.pitch ?? 0);
       const pts = stops.features.flatMap((f) => { const sign: StopSign | null = f.properties?.p === 2 ? stopSign(transit, String(f.properties.id)) : null, [lon, lat] = f.geometry.coordinates as [number, number]; return sign ? [{ id: String(f.properties!.id), lon, lat, sign, ...at({ lat, lon }) }] : []; });
-      const open = signsThatFit(pts, { x: 0, y: 0 }, (marks ?? []).map((m) => { const q = at(m); return { l: q.x - m.w / 2, r: q.x + m.w / 2, t: q.y - STATION_TAG.gap - m.h, b: q.y + SIGN.icon / 2 }; }));
+      const open = signsThatFit(pts, { x: 0, y: 0 }, (marks ?? []).map((m) => { const q = at(m); return { l: q.x - m.w / 2, r: q.x + m.w / 2, t: q.y - STATION_TAG.gap - m.h, b: q.y }; }));
       for (const p of pts) if (open.has(p.id)) {
         const geometry = { type: "Point" as const, coordinates: [p.lon, p.lat] };
         features.push({ type: "Feature", geometry, properties: { id: p.id, name: p.sign.name } });
@@ -350,7 +349,6 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
   const lineJson = useMemo(() => JSON.stringify(line), [line]);
   const stopsJson = useMemo(() => JSON.stringify(stops), [stops]);
 
-  const markJson = useMemo(() => JSON.stringify({ type: "FeatureCollection", features: (marks ?? []).map((m) => ({ type: "Feature", geometry: { type: "Point", coordinates: [m.lon, m.lat] }, properties: { id: m.id } })) }), [marks]);
   const focusJson = useMemo(() => {
     const at = focusStopId ? transit.stopById(focusStopId)?.position : undefined;
     return JSON.stringify({ type: "FeatureCollection", features: at ? [{ type: "Feature", geometry: { type: "Point", coordinates: [at.lon, at.lat] }, properties: {} }] : [] });
@@ -545,11 +543,6 @@ export const TransitMap = forwardRef<TransitMapHandle, Props>(function TransitMa
             {...sp({ iconImage: ["get", "img"], iconSize: 0.25, iconTranslate: [(k * SIGN.pitch) / 2, SIGN.badgeY], iconTranslateAnchor: "viewport", iconAllowOverlap: true, iconIgnorePlacement: true,
               textField: ["get", "t"], textFont: ["Noto Sans Bold"], textSize: 10.5, textMaxWidth: 40, textTranslate: [(k * SIGN.pitch) / 2, SIGN.badgeY], textTranslateAnchor: "viewport", textAllowOverlap: true, textIgnorePlacement: true, textColor: "#ffffff" })} />
         ))}
-      </GeoJSONSource>
-
-      {/* las estaciones y portales con burbuja, bajo su punta (siempre montada, vacía si no hay) */}
-      <GeoJSONSource id="station-mark" data={markJson} onPress={(e) => { const id = nearestPressed(e.nativeEvent); if (id) onMark?.(id); }}>
-        <Layer id="station-mark" type="symbol" {...sp({ iconImage: "estacion", iconSize: 0.25, iconAllowOverlap: true, iconIgnorePlacement: true })} />
       </GeoJSONSource>
 
       <GeoJSONSource id="trip-lines" data={tripLines}>

@@ -7,7 +7,7 @@ import { router } from "expo-router";
 import { transit } from "@/composition-root";
 import { useAccessibility } from "@/accessibility";
 import { useNow, useTransitVersion } from "@/hooks";
-import { dayWord, lastBusSoon, liveLevel, nearestStops, nextService, passHeadsign, savedRouteFamilies, searchAlerts, shapeToward, siblingStops, upcomingAtStop, routesAtStop } from "@transmi/application";
+import { byRouteName, dayWord, lastBusSoon, liveLevel, nearestStops, nextService, passHeadsign, savedRouteFamilies, searchAlerts, shapeToward, siblingStops, upcomingAtStop, routesAtStop } from "@transmi/application";
 import type { Route } from "@transmi/domain";
 import { clockOfDay, downText } from "@/lastService";
 import { stopKind, stopTag } from "@/stopname";
@@ -73,7 +73,7 @@ function scheduledAt(ids: readonly string[]): HeroScheduled[] {
 function routesOf(ids: readonly string[]): Route[] {
   const by = new Map<string, Route>();
   for (const id of ids) for (const r of routesAtStop(transit, id)) if (!by.has(`${r.system}|${r.shortName}`)) by.set(`${r.system}|${r.shortName}`, r);
-  return [...by.values()].sort((a, b) => a.shortName.localeCompare(b.shortName, "es", { numeric: true }));
+  return [...by.values()].sort((a, b) => byRouteName(a.shortName, b.shortName));
 }
 
 export default function Inicio() {

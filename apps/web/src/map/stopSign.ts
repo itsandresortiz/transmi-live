@@ -2,11 +2,9 @@
 export const SIGN_RATIO = 4;
 const canvas = (w: number, h: number) => { const cv = document.createElement("canvas"); cv.width = w * SIGN_RATIO; cv.height = h * SIGN_RATIO; const c = cv.getContext("2d")!; c.scale(SIGN_RATIO, SIGN_RATIO); return [cv, c] as const; };
 
-/** El de una estación o un portal tocado en la app: rojo TransMilenio, con filo oscuro. */
-const LOOK = { azul: ["#1f6fd1", "#3b8bea", "#1b63c0", "rgba(255,255,255,.9)"], rojo: ["#b62d25", "#cf3a31", "#8f2120", "rgba(30,14,14,.85)"] } as const;
 /** 28 × 28: el letrero mide 24 y deja 2 de margen para la sombra. */
-export function stopSignCanvas(look: keyof typeof LOOK = "azul"): HTMLCanvasElement {
-  const [base, top, bottom, edge] = LOOK[look];
+export function stopSignCanvas(): HTMLCanvasElement {
+  const base = "#1f6fd1", top = "#3b8bea", bottom = "#1b63c0", edge = "rgba(255,255,255,.9)";
   const [cv, c] = canvas(28, 28);
   c.save(); c.shadowColor = "rgba(0,0,0,.35)"; c.shadowBlur = 2 * SIGN_RATIO; c.shadowOffsetY = 0.7 * SIGN_RATIO;
   c.fillStyle = base; c.beginPath(); c.roundRect(2, 2, 24, 24, 7); c.fill(); c.restore();

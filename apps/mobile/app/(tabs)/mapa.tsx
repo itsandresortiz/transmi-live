@@ -182,7 +182,7 @@ export default function Mapa() {
     }
     return stationTagsThatFit(points, { width: win.width, height: win.height, top: insets.top + 64, bottom: insets.bottom + 70 });
   }, [center, bubble, picking, layers.stations, transit.network, win.width, win.height, insets.top, insets.bottom]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // el letrero rojo de cada una; la lista solo cambia cuando cambian las estaciones (no cada vez que el mapa se detiene)
+  // dónde va cada una, para que los nombres de los paraderos no queden debajo; la lista solo cambia cuando cambian las estaciones (no cada vez que el mapa se detiene)
   const marksKey = tags.map((t) => `${t.bubble.stopId}|${t.bubble.one}|${t.full}`).join(",");
   const marks = useMemo(() => tags.map((t) => ({ id: t.bubble.stopId, ...t.bubble.at, w: stationTagWidth(t.bubble, t.full), h: t.full ? STATION_TAG.full : STATION_TAG.short })), [marksKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   // una selección que llega de otra pantalla (una ruta, un bus) reemplaza a la burbuja
@@ -214,7 +214,7 @@ export default function Mapa() {
       {focused ? <StatusBar style="dark" /> : null}
       {/* el mapa no se lee con VoiceOver: las pestañas Rutas y Cómo llegar dicen lo mismo con texto */}
       <View style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <TransitMap ref={map} system={system} active={focused} calm={calm || fireworks.on} showSignals={layers.signals} showStations={layers.stations} showTraffic={layers.traffic} view3d={layers.view3d} onView={onView} onCamera={tags.length ? onCamera : undefined} onEmpty={bubble ? closeBubble : undefined} marks={marks} onMark={(id) => openStop(id, true)} attributionPosition={{ bottom: insets.bottom + 72, right: 18 }} routeId={focus.routeId} focusStopId={focus.stopId} highlightIds={rideHighlight} trip={rideGeo}
+      <TransitMap ref={map} system={system} active={focused} calm={calm || fireworks.on} showSignals={layers.signals} showStations={layers.stations} showTraffic={layers.traffic} view3d={layers.view3d} onView={onView} onCamera={tags.length ? onCamera : undefined} onEmpty={bubble ? closeBubble : undefined} marks={marks} attributionPosition={{ bottom: insets.bottom + 72, right: 18 }} routeId={focus.routeId} focusStopId={focus.stopId} highlightIds={rideHighlight} trip={rideGeo}
         // el bus en el que vas abre tu viaje, no la ficha con «Voy en este bus»
         onBus={(id) => { void Haptics.selectionAsync(); if (id.startsWith("comp:")) router.navigate({ pathname: "/route/[id]", params: { id: id.split(":")[1]! } }); /* bus que solo conoce quien va en él: su ruta */ else if (id === useRide.getState().busId && useRide.getState().alightId) router.navigate({ pathname: "/ride/[id]", params: { id } }); else router.navigate({ pathname: "/bus/[id]", params: { id } }); }}
         onStop={(id) => openStop(id)} />

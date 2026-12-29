@@ -27,8 +27,8 @@ export function stationBubble(state: TransitState, stopId: string, whole: boolea
 
 /** Desde qué acercamiento el nombre de cada estación y portal es su burbuja (más lejos hay demasiadas: su punto y su nombre en el mapa), y desde cuál va completa. */
 export const STATION_TAG_ZOOM = 14.5, STATION_TAG_FULL_ZOOM = 15.6;
-/** Medidas de la burbuja en puntos: completa y corta (solo el nombre). `gap`: de su borde de abajo al centro de la estación. */
-export const STATION_TAG = { full: 52, short: 40, gap: 31, max: 6, maxWidth: 330 } as const;
+/** Medidas de la burbuja en puntos: completa y corta (solo el nombre). `gap`: de su borde de abajo al centro de la estación (la punta baja 8 y casi lo toca). */
+export const STATION_TAG = { full: 52, short: 40, gap: 14, max: 6, maxWidth: 330 } as const;
 
 /** Ancho aproximado, para repartirlas antes de dibujarlas. */
 export const stationTagWidth = (b: Pick<StationBubble, "title" | "detail">, full: boolean): number =>
@@ -36,7 +36,7 @@ export const stationTagWidth = (b: Pick<StationBubble, "title" | "detail">, full
 
 /**
  * Cuáles burbujas se muestran sin montarse unas sobre otras, empezando por la que está más cerca del centro. `x`, `y`: sitio de la estación
- * en la pantalla; `first`: la que se tocó, que siempre va. Las demás conservan su letrero y salen al acercarse.
+ * en la pantalla; `first`: la que se tocó, que siempre va. Las demás salen al acercarse.
  */
 export function stationTagsThatFit<T extends { x: number; y: number; w: number; h: number; first?: boolean }>(points: readonly T[], screen: { width: number; height: number; top: number; bottom: number }): T[] {
   const out: T[] = [], taken: { l: number; r: number; t: number; b: number }[] = [], cx = screen.width / 2, cy = screen.height / 2;
@@ -44,7 +44,7 @@ export function stationTagsThatFit<T extends { x: number; y: number; w: number; 
   for (const p of [...points].sort((a, b) => far(a) - far(b))) {
     if (out.length >= STATION_TAG.max) break;
     const l = Math.max(12, Math.min(screen.width - 12 - p.w, p.x - p.w / 2)), t = p.y - STATION_TAG.gap - p.h;
-    const box = { l: l - 6, r: l + p.w + 6, t: t - 6, b: p.y + 14 };
+    const box = { l: l - 6, r: l + p.w + 6, t: t - 6, b: p.y + 4 };
     if (!p.first) {
       if (p.x < 0 || p.x > screen.width || t < screen.top || p.y > screen.height - screen.bottom) continue;
       if (taken.some((o) => o.l < box.r && o.r > box.l && o.t < box.b && o.b > box.t)) continue;

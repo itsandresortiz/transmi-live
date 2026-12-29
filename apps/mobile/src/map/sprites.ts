@@ -24,7 +24,6 @@ export const BUS_SPRITES: Record<string, number> = {
   "calzada-g": require("../../assets/semaforos/calzada-g.png"),
   // paraderos: el letrero azul y el fondo de cada ruta (npx tsx tools/stop-sprites.ts)
   paradero: require("../../assets/paraderos/paradero.png"),
-  estacion: require("../../assets/paraderos/estacion.png"),      // la estación tocada, bajo su burbuja
   "ruta-zonal": require("../../assets/paraderos/ruta-zonal.png"),
   "ruta-alimentador": require("../../assets/paraderos/ruta-alimentador.png"),
   "ruta-dual": require("../../assets/paraderos/ruta-dual.png"),

@@ -1,6 +1,7 @@
 import { type Route, type Stop, stopDoorOf } from "@transmi/domain";
 import type { UpcomingBus, UpcomingRoute } from "./queries";
 import { clockOfDay } from "./next-service";
+import { byRouteName } from "./route-order";
 import { stopTagOf } from "./text-format";
 import type { TransitState } from "./transit-state";
 
@@ -37,7 +38,7 @@ export function arrivalNote(r: UpcomingRoute, nowSec: number): string {
 /** Las rutas de un vagón, cada nombre una sola vez y siempre en el mismo orden (para encontrarlas de un vistazo). */
 export function boardRoutes(routes: readonly Route[]): Route[] {
   const seen = new Set<string>();
-  return routes.filter((r) => !seen.has(r.shortName) && !!seen.add(r.shortName)).sort((a, b) => a.shortName.localeCompare(b.shortName, "es", { numeric: true }));
+  return routes.filter((r) => !seen.has(r.shortName) && !!seen.add(r.shortName)).sort((a, b) => byRouteName(a.shortName, b.shortName));
 }
 
 /** Cuántas rutas se ven de un paradero cerrado: en uno con 18 rutas, todas a la vez no se leían (el dueño, 2026-12-29). */
@@ -95,7 +96,7 @@ export function quietRoutesAt(state: TransitState, stopId: string, skip: Readonl
     }
   }
   const rank = (x: QuietRoute) => (x.state === "ended" || x.state === "before" ? 1 : 0);
-  return out.sort((a, b) => rank(a) - rank(b) || (a.next ?? Infinity) - (b.next ?? Infinity) || a.route.shortName.localeCompare(b.route.shortName, "es", { numeric: true })).slice(0, 40);
+  return out.sort((a, b) => rank(a) - rank(b) || (a.next ?? Infinity) - (b.next ?? Infinity) || byRouteName(a.route.shortName, b.route.shortName)).slice(0, 40);
 }
 
 /** Lo justo de una ruta sin bus: la hora según el horario, o que no hay. */

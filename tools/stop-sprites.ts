@@ -13,7 +13,6 @@ async function main() {
   await page.addScriptTag({ content: js });
   const save = async (name: string, call: string) => { const url = await page.evaluate(`SS.${call}.toDataURL("image/png")`) as string; writeFileSync(`${OUT}/${name}.png`, Buffer.from(url.split(",")[1]!, "base64")); };
   await save("paradero", "stopSignCanvas()");
-  await save("estacion", 'stopSignCanvas("rojo")');
   for (const k of ["zonal", "alimentador", "dual", "otro", "mas"]) await save(`ruta-${k}`, `routeBadgeCanvas("${k}")`);
   await browser.close();
 }
