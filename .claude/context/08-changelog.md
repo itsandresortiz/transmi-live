@@ -4,6 +4,7 @@ Más nuevo arriba. Cada línea: `commit` · área · qué cambió. Se generó de
 Áreas: **app** (apps/mobile), **web** (apps/web), **núcleo** (packages/*: dominio, aplicación, infraestructura), **datos/ops** (workflows, scripts, tools, supabase), **tests**, **docs**.
 
 ## Sin commit (pendiente de decisión del dueño)
+- 2026-12-29 · Aviso de Portal Suba actualizado con lo que informó el dueño: cierre temporal, los troncales retornan en 21 Ángeles, no forzar puertas ni usar los carriles. Sale también en la ficha de 21 Ángeles; vence a las 4:00 p. m.
 - 2026-12-29 · **TransMiCable San Cristóbal abrió** (confirmado por el dueño). TransMilenio ya la trae en el GTFS (`C_2`, estaciones `cable_20julio`, `cable_victoria`, `cable_altamira`, con horario y una cabina cada 60–96 s). Aviso general en `mensajes.json` (sin rutas ni paradas, para que no salga como alerta ámbar en las fichas) hasta el 4-ene. Nombre «Portal 20 de Julio · TransMiCable» en `STOP_NAMES`.
 - 2026-12-29 · Web: la barra de arriba usa el ícono nuevo de la app (seguía con un dibujo del bus viejo sobre rojo).
 - 2026-12-29 · Web, Ajustes: siempre salen las dos tiendas (App Store y Google Play), primero la del teléfono en uso; antes en iPhone solo salía la de Apple.

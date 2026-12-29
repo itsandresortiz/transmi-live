@@ -1,12 +1,12 @@
 {
   "mensajes": [
     {
-      "titulo": "Portal Suba cerrado por precaución",
-      "texto": "Portal Suba está cerrado por precaución mientras las autoridades hacen una revisión de seguridad. Las rutas que salen o llegan allí pueden tener demoras o cambios. Sigue las indicaciones del personal en la estación.",
-      "hasta": "2026-12-29 13:00",
+      "titulo": "Portal Suba cerrado temporalmente",
+      "texto": "Portal Suba está cerrado temporalmente por un procedimiento de la Policía. Los buses troncales dan la vuelta en la estación 21 Ángeles. Por tu seguridad, no fuerces las puertas ni camines por los carriles de los buses.",
+      "hasta": "2026-12-29 16:00",
       "tipo": "aviso",
       "rutas": ["7", "B50", "C50", "C15", "H15", "C17", "H17", "C19", "F19", "C25", "L25", "C30", "G30", "J73", "C73", "C104", "11-2", "11-3", "11-4", "11-5", "11-6", "11-7", "11-8", "11-9", "11-10"],
-      "paradas": ["3000", "61430", "61431", "61432", "61433", "74350", "74351", "74352", "74450", "74451", "74452", "74453"]
+      "paradas": ["3000", "61430", "61431", "61432", "61433", "74350", "74351", "74352", "74450", "74451", "74452", "74453", "3003", "61410", "61411", "61412", "61413"]
     },
     {
       "titulo": "TransMiCable San Cristóbal",
