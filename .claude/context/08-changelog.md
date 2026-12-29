@@ -4,6 +4,7 @@ Más nuevo arriba. Cada línea: `commit` · área · qué cambió. Se generó de
 Áreas: **app** (apps/mobile), **web** (apps/web), **núcleo** (packages/*: dominio, aplicación, infraestructura), **datos/ops** (workflows, scripts, tools, supabase), **tests**, **docs**.
 
 ## Sin commit (pendiente de decisión del dueño)
+- 2026-12-29 · **TransMiCable San Cristóbal abrió** (confirmado por el dueño). TransMilenio ya la trae en el GTFS (`C_2`, estaciones `cable_20julio`, `cable_victoria`, `cable_altamira`, con horario y una cabina cada 60–96 s). Aviso general en `mensajes.json` (sin rutas ni paradas, para que no salga como alerta ámbar en las fichas) hasta el 4-ene. Nombre «Portal 20 de Julio · TransMiCable» en `STOP_NAMES`.
 - 2026-12-29 · Web: la barra de arriba usa el ícono nuevo de la app (seguía con un dibujo del bus viejo sobre rojo).
 - 2026-12-29 · Web, Ajustes: siempre salen las dos tiendas (App Store y Google Play), primero la del teléfono en uso; antes en iPhone solo salía la de Apple.
 - 2026-12-29 · **Avisos en el viaje que sigues** (pregunta del dueño): los cierres y novedades que tocan lo que falta del viaje salen en su pantalla (app 1.1.4) y en la barra del viaje (web), aunque se publiquen con el viaje ya empezado (`tripNotices`).
