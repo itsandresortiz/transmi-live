@@ -73,8 +73,10 @@ export function Settings({ th }: { th: MapTheme }) {
           </div>
         )}
         <div className="grp"><h3>App para iPhone y Android</h3>
-          {platform() !== "android" && <a className="btn primary" href={APP_STORE_URL} target="_blank" rel="noopener">Descargar en el App Store</a>}
-          {platform() !== "ios" && <a className={`btn${platform() === "android" ? " primary" : ""}`} href={PLAY_STORE_URL} target="_blank" rel="noopener">Descargar en Google Play</a>}
+          {/* las dos siempre a la vista (sirve para recomendarla); primero la del teléfono en el que estás */}
+          <div className="stores">
+            {(platform() === "android" ? ["play", "ios"] : ["ios", "play"]).map((s, i) => <a key={s} className={`btn${i === 0 ? " primary" : ""}`} href={s === "ios" ? APP_STORE_URL : PLAY_STORE_URL} target="_blank" rel="noopener" aria-label={s === "ios" ? "Descargar para iPhone en el App Store" : "Descargar para Android en Google Play"}>{s === "ios" ? "App Store" : "Google Play"}</a>)}
+          </div>
           <p className="hint">Con saldo de tu TuLlave, avisos de tu viaje y tu parada en la pantalla de inicio. Gratis.</p>
         </div>
         <div className="grp"><h3>Ayuda</h3>

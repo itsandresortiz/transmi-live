@@ -22,7 +22,7 @@ import { Marquee } from "./ui/Marquee";
 import { NewYear, NewYearButton } from "./ui/NewYear";
 import { useActiveMessages, useMessagesPolling } from "./ui/messages";
 import { Sheet } from "./ui/Sheet";
-import { Bell, Compass, Locate, Mark, Sliders } from "./ui/icons";
+import { Bell, Compass, Locate, Sliders } from "./ui/icons";
 import { PlannerView, tripGeo } from "./ui/planner";
 import { sortedResults, usePlanner } from "./ui/plannerStore";
 import { reverse } from "./ui/geocode";
@@ -462,7 +462,7 @@ export function App() {
       <NewYear />
       <header className="top">
         <div className="brand glass">
-          <div className="mark"><Mark /></div>
+          <div className="mark"><img src="apple-touch-icon.png" alt="" width="34" height="34" /></div>
           <div className="bt"><b>TransMi <i>LIVE</i></b><Status /></div>
         </div>
         <div className="tools">

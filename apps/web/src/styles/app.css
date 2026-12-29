@@ -47,8 +47,9 @@ b,strong{font-weight:650}
 .top{position:fixed;z-index:40;top:calc(env(safe-area-inset-top,0px) + 10px);left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));display:flex;gap:10px;align-items:center;justify-content:space-between;pointer-events:none}
 .top>*{pointer-events:auto}
 .brand{display:flex;align-items:center;gap:10px;min-width:0;height:48px;padding:0 16px 0 7px;border-radius:24px}
-.mark{width:34px;height:34px;border-radius:11px;background:linear-gradient(145deg,var(--accent2),var(--accent));display:grid;place-items:center;flex:none;box-shadow:0 2px 8px rgba(225,29,46,.4)}
-.mark svg{width:20px;height:20px;stroke:#fff}
+/* el ícono de la app, apenas acercado para que el bus se lea en pequeño; el borde fino lo separa de la barra oscura */
+.mark{width:34px;height:34px;border-radius:10px;overflow:hidden;flex:none;box-shadow:0 0 0 .75px rgba(255,255,255,.22),0 2px 8px rgba(0,0,0,.22)}
+.mark img{display:block;width:100%;height:100%;transform:scale(1.28)}
 .bt{min-width:0;display:flex;flex-direction:column;line-height:1.1}
 .bt b{font-size:15.5px;letter-spacing:-.015em;font-weight:760}
 .bt b i{font-style:normal;color:var(--accent)}
@@ -145,7 +146,9 @@ button.stat:active{transform:scale(.97)}
 .card .rbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .card .btn{margin-top:12px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 18px;border-radius:13px;background:var(--hover);font-weight:650;font-size:14.5px}
-.btn.primary{background:var(--accent);color:var(--accent-fg)}
+a.btn{text-decoration:none;color:inherit}
+.stores{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn.primary,a.btn.primary{background:var(--accent);color:var(--accent-fg)}
 .btn:active{filter:brightness(.92)}
 
 /* ---------- ajustes ---------- */
