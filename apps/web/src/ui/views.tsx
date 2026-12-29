@@ -445,6 +445,8 @@ export function BusPopup({ v, th, onFollow, onRoute, following }: { v: Vehicle; 
         <span className="rb big" style={{ ["--c" as string]: color }}>{r?.shortName ?? v.routeId}</span>
         <div><h4 title={r ? routeOfficialName(r) : undefined}>{r?.longName ? routeTitle(r) : SYSTEM_LABEL[v.system]}</h4><small>{systemFullLabel(v.system)} · <span className="plate-s">{v.plate || v.label || v.id}</span></small>{(mark?.isLast || mark?.isFirst) && <div style={{ marginTop: 6 }}><LastBadge mark={mark} long /><FirstBadge mark={mark} /></div>}</div>
       </div>
+      {/* un cierre o novedad anunciada en su ruta (los desvíos sueltos ya se ven en «Ver ruta») */}
+      {routeAlertViews(transit, v.routeId, nowSec).filter((x) => x.alert.title).slice(0, 1).map(({ alert, view }) => <button key={alert.id} className="pill warn" style={{ border: 0, font: "inherit", fontSize: 12, fontWeight: 600, textAlign: "left", whiteSpace: "normal", height: "auto", margin: "8px 0 2px" }} onClick={onRoute}>{view.title}</button>)}
       {target && toTarget && (
         <div className="tgt">Llega {toTarget.official ? "en" : "en aprox."} <b>{etaText(toTarget.etaAt, nowSec)}</b> a <b>{stopText(transit.stopById(target))}</b>
           <small>{toTarget.stopsAway <= 0 ? "está en la plataforma, por salir" : toTarget.stopsAway <= 1 ? "es su próxima parada" : `le faltan ${toTarget.stopsAway - 1} ${toTarget.stopsAway - 1 === 1 ? "parada" : "paradas"} antes`}</small></div>
