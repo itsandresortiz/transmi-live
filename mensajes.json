@@ -1,9 +1,9 @@
 {
   "mensajes": [
     {
-      "titulo": "Portal Suba cerrado temporalmente",
-      "texto": "Portal Suba está cerrado temporalmente por un procedimiento de la Policía. Los troncales dan la vuelta en 21 Ángeles y no llegan a Suba - Tv. 91, La Campiña ni al portal. Los alimentadores pueden cambiar. No fuerces las puertas ni camines por los carriles: es peligroso.",
-      "hasta": "2026-12-29 16:00",
+      "titulo": "Portal Suba ya está abierto",
+      "texto": "Portal Suba ya está abierto: terminó el procedimiento de la Policía y los buses troncales retoman sus recorridos habituales. Puede haber demoras mientras se normaliza el servicio.",
+      "hasta": "2026-12-29 13:00",
       "tipo": "aviso",
       "rutas": ["7", "B50", "C50", "C15", "H15", "C17", "H17", "C19", "F19", "C25", "L25", "C30", "G30", "J73", "C73", "C104", "11-2", "11-3", "11-4", "11-5", "11-6", "11-7", "11-8", "11-9", "11-10"],
       "paradas": ["3000", "61430", "61431", "61432", "61433", "74350", "74351", "74352", "74450", "74451", "74452", "74453", "3003", "61410", "61411", "61412", "61413", "3001", "61422", "61423", "61424", "61425", "74119", "74120", "61454", "61455", "61456", "61457", "73574", "73575"]
