@@ -4,6 +4,7 @@ Más nuevo arriba. Cada línea: `commit` · área · qué cambió. Se generó de
 Áreas: **app** (apps/mobile), **web** (apps/web), **núcleo** (packages/*: dominio, aplicación, infraestructura), **datos/ops** (workflows, scripts, tools, supabase), **tests**, **docs**.
 
 ## Sin commit (pendiente de decisión del dueño)
+- 2026-12-29 · **Avisos en el viaje que sigues** (pregunta del dueño): los cierres y novedades que tocan lo que falta del viaje salen en su pantalla (app 1.1.4) y en la barra del viaje (web), aunque se publiquen con el viaje ya empezado (`tripNotices`).
 - 2026-12-29 · Web: el globo de un bus dice el cierre o novedad anunciada de su ruta (p. ej. «Portal Suba cerrado por precaución»); al tocarlo se abre la ruta.
 - 2026-12-29 · **Aviso de Portal Suba cerrado por precaución** (pedido del dueño, en tono sereno, sin nombrar la amenaza; vence a la 1 p. m.). `mensajes.json` acepta ahora `titulo`, `rutas` y `paradas`: el mensaje sale también en la ficha de esas rutas y paradas (web ya; app desde la 1.1.4; la 1.1.3 solo muestra el mensaje general). La web muestra en la ficha de la estación sus cierres.
 - 2026-12-29 · **1.1.3 publicada en las tiendas** (confirmado por el dueño). Los cambios de la app van ahora en la 1.1.4.

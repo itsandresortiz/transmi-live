@@ -18,6 +18,7 @@ import { useMapFocus } from "@/map/focus";
 import { usePlanner } from "@/planner/store";
 import { Card, PrimaryButton, RoundButton, SecondaryButton, Tap } from "@/ui/kit";
 import { CloseToolbar } from "@/ui/CloseToolbar";
+import { TripAlerts } from "@/ui/RouteAlerts";
 import { RouteBadge } from "@/ui/RouteBadge";
 import { SYSTEM_COLOR, radius, space, type, useColors } from "@/ui/theme";
 import { Eta } from "@/ui/Eta";
@@ -192,6 +193,9 @@ export default function Trip() {
             );
           })}
         </View>
+
+        {/* un cierre o novedad en lo que falta del viaje: aparece aunque se publique cuando ya vas en camino */}
+        <TripAlerts it={it} leg={guide.leg} />
 
         {/* AHORA: lo único que hay que hacer en este momento, con la cuenta regresiva en grande. Si ya vas en el bus, el tablero de a bordo */}
         {riding && leg?.kind === "ride" ? (

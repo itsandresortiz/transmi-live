@@ -118,3 +118,4 @@ No se muestra nada si falta el dato, pasa de una hora, es más viejo que 10 min 
 - Paso a paso: «Bájate en» es un paso propio (`AlightStep` en la app, `.step.alight` en la web), con `stopParts` y `transferNext` de `text-format.ts`.
 
 - **Mensajes propios con rutas y paradas** (`mensajes.json`, 2026-12-29): campos opcionales `titulo`, `rutas` (nombres, «L25») y `paradas` (códigos). `TransitState.setOwnMessages` los convierte en avisos (`own: true`) para las fichas de ruta y parada; no se repiten en la lista de avisos. Si hay paradas, solo cuentan las rutas que paran en alguna (hay nombres de ruta repetidos).
+- **Avisos del viaje** (`tripNotices`, 2026-12-29): en «Seguir este viaje» (`TripAlerts` en la app, `.tripwarn` en la barra de la web), solo cierres y novedades con título de los tramos que faltan.

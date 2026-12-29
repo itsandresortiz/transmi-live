@@ -3,6 +3,7 @@
 Estado al 2026-11-10 (último commit de código: `5f6a0fa`). Marcar con ✅ y mover a `08-changelog.md` cuando se resuelva.
 
 ## Por probar con el dueño (no verificado en dispositivo)
+- **Avisos en «Seguir este viaje»** (2026-12-29, sin ver en teléfono; 1.1.4): con un aviso de prueba, la tarjeta ámbar debe salir encima de «Ahora» y quitarse al pasar ese tramo. Sin construir: que suene una notificación cuando sale un aviso nuevo de tu viaje.
 - **Aviso de Portal Suba** (2026-12-29): quitarlo de `mensajes.json` si el portal reabre antes de la 1 p. m., o alargar `hasta` si sigue cerrado. «Cómo llegar» sigue proponiendo el portal (solo avisa). En la 1.1.4, ver el mensaje en la ficha de una ruta y del portal (app sin ver en teléfono).
 - ✅ (2026-12-29) **1.1.3 en las tiendas** (confirmado por el dueño), a tiempo para los fuegos artificiales de Año Nuevo. Lo marcado abajo como «1.1.3» ya se puede probar en la app publicada; lo de «1.1.4» necesita compilar.
 - **Paraderos en tarjetas, ficha del bus y buses más pequeños** (2026-12-29; tarjetas y mapa vistos en la web real y en navegador; app sin ver en teléfono, 1.1.4): abrir y cerrar paraderos sin rebote (iPhone y Android); que «Hacia el …» cuadre con la calle; la escena del bus en su ficha, fluida y sin calentar; tamaño de los buses en 2D (¿se ven bien de lejos?, si quedan pequeños, subir `BUS_FLAT_SCALE`). El globo del bus en la web sigue como antes.

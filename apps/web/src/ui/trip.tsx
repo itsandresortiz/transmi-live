@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { safeStorage } from "../storage";
-import { type GuideState, type Itinerary, type StopRef, advanceGuide, busForLeg, guideNow, liveShift, nextDepartures, startGuide } from "@transmi/application";
+import { type GuideState, type Itinerary, type StopRef, advanceGuide, busForLeg, guideNow, liveShift, nextDepartures, startGuide, tripNotices } from "@transmi/application";
 import { transit } from "../composition-root";
 import { nowMs } from "../clock";
 import type { MapTheme } from "../map/theme";
@@ -85,12 +85,15 @@ export function TripBar({ th }: { th: MapTheme }) {
     ? nextDepartures(transit, { ...leg, departAt: leg.departAt + shift }, now, 2) : [];
   const missedText = missed.length && leg?.kind === "ride" ? ` ¿Se te pasó? El próximo ${leg.shortName} llega en ${etaText(missed[0]!.at, now / 1000)}${missed[0]!.kind === "live" ? " (en vivo)" : missed[0]!.kind === "schedule" ? " (según horario)" : " (aprox.)"}${missed[1] ? ` y el siguiente en ${etaText(missed[1].at, now / 1000)}` : ""}.` : "";
   const depText = dep && nextLeg?.kind === "ride" ? ` El próximo ${nextLeg.shortName} llega en ${etaText(dep.at, now / 1000)}${dep.kind === "live" ? " (en vivo)" : dep.kind === "schedule" ? " (según horario)" : " (aprox.)"}.` : "";
+  // un cierre o novedad en lo que falta del viaje: aparece aunque se publique cuando ya vas en camino
+  const notice = tripNotices(transit, it, guide.leg)[0];
   return (
     <div className="followbar ridebar glass" role="status" aria-live="polite">
       <span className="rb sm" style={{ ["--c" as string]: leg?.kind === "ride" ? routeBadgeColor(th, r, leg.system) : "var(--accent)" }}>{leg?.kind === "ride" ? leg.shortName : "A pie"}</span>
       <div className="fm">
         <b>{nowDo.title}</b>
         <span>{nowDo.body}{key && key > now / 1000 ? ` ${guide.phase === "wait" ? "Llega en" : "Te bajas en"} ${etaText(key, now / 1000)}${busId ? " (en vivo)" : " (aprox.)"}.` : ""}{depText}{missedText}</span>
+        {notice && <button className="tripwarn" onClick={() => { useUi.getState().setTab("avisos"); useUi.getState().setSheet("full"); }}>{notice.title}</button>}
         <em>Paso {guide.leg + 1} de {it.legs.length}{dest ? ` · hacia ${dest}` : ""}</em>
       </div>
       <button className="fab sm" aria-label="Terminar el viaje" onClick={() => { haptic(); if (window.confirm("¿Terminar el viaje? Dejaremos de guiarte paso a paso.")) stop(); }}><Close /></button>

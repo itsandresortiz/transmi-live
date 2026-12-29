@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseOwnerMessages, TransitNetwork, type ServiceAlert, type VehicleReport } from "@transmi/domain";
-import { HopProfile, TransitState, alertRouteName, alertView, alertsFor, buildHopProfile, hopTag, rawArrival, searchAlerts } from "../src";
+import { tripNotices, HopProfile, TransitState, alertRouteName, alertView, alertsFor, buildHopProfile, hopTag, rawArrival, searchAlerts } from "../src";
 
 const LAT0 = 4.70, LON = -74.08, M = 1 / 111_000;
 const at = (m: number) => ({ lat: LAT0 + m * M, lon: LON });
@@ -75,6 +75,24 @@ describe("avisos que se entienden", () => {
     s.setNetwork(s.network);                        // la red puede llegar después del mensaje
     s.applyAlerts([], T + 601_000);
     expect(s.alerts).toHaveLength(0);
+  });
+});
+
+describe("avisos del viaje que sigues", () => {
+  const T = 1_800_000_000_000, ref = (id: string) => ({ id, name: id, lat: 0, lon: 0 });
+  const ride = (board: string, between: string[], alight: string) => ({ kind: "ride", routeId: "14001", board: ref(board), between: between.map(ref), alight: ref(alight) });
+  const it2 = { legs: [ride("A", ["B"], "C"), { kind: "walk" }] } as unknown as Parameters<typeof tripNotices>[1];
+  it("salen los mensajes propios de la ruta y los cierres por donde pasas; al bajarte, ya no", () => {
+    const s = world(), name = s.routeById("14001")!.shortName;
+    s.setOwnMessages(parseOwnerMessages([{ titulo: "Portal cerrado", texto: "x", rutas: [name], hasta: T / 1000 + 600 }]), T);
+    expect(tripNotices(s, it2).map((a) => a.title)).toEqual(["Portal cerrado"]);
+    expect(tripNotices(s, it2, 1)).toEqual([]);
+  });
+  it("un cierre de otra estación de la misma ruta no sale", () => {
+    const s = world(), n = (stop: string) => ({ id: -1, headline: "", description: "", effect: "modified" as const, title: `Cierre ${stop}`, text: "x", routeIds: ["14001"], stopIds: [stop] });
+    s.network.notices = [n("Z"), n("B")];
+    s.applyAlerts([], T);
+    expect(tripNotices(s, it2).map((a) => a.title)).toEqual(["Cierre B"]);
   });
 });
 

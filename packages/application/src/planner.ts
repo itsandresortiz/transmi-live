@@ -1132,3 +1132,13 @@ export function destinationNotices(state: TransitState, dest: PlanPlace | null |
   if (!ids.size) return [];
   return alertsFor(state, new Set(), ids).filter(({ alert }) => alert.stopIds.some((s) => ids.has(s))).slice(0, 2);
 }
+
+/** Cierres y novedades anunciadas que tocan lo que falta del viaje que sigues (desde el tramo `leg`): los mensajes propios, por ruta o por parada;
+ *  los de estaciones, solo si pasas por ellas (un cierre en Calle 53 no le sirve a quien va en la 8 por otro lado). Los desvíos sueltos no van aquí. */
+export function tripNotices(state: TransitState, it: Pick<Itinerary, "legs">, leg = 0): ServiceAlert[] {
+  const rides = it.legs.slice(leg).filter((l): l is RideLeg => l.kind === "ride");
+  const routes = new Set(rides.flatMap((l) => state.routeFamily(l.routeId))), stops = new Set(rides.flatMap((l) => [l.board.id, ...l.between.map((s) => s.id), l.alight.id]));
+  const at = (a: ServiceAlert) => a.stopIds.some((s) => stops.has(s)), on = (a: ServiceAlert) => a.routeIds.some((id) => routes.has(id));
+  return state.alerts.filter((a) => a.title && (at(a) || (on(a) && (a.own || !a.stopIds.length))))
+    .sort((x, y) => Number(at(y)) - Number(at(x)) || Number(!!y.own) - Number(!!x.own)).slice(0, 2);
+}
