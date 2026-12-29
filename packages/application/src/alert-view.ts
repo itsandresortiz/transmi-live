@@ -34,7 +34,7 @@ export function alertView(state: TransitState, a: ServiceAlert, nowSec = Date.no
   const when = alertValidity(a, nowSec);
   const until = alertUntil(a), untilText = until == null ? null : untilLabel(until, nowSec);
   let routes = alertRoutes(state, a);
-  if (a.title || a.text) return { tag: "Anuncio de TransMilenio", short: "Cambio temporal", title: a.title ?? NOUN[a.effect], body: a.text ?? "", reason: null, when, routes, until, untilText };
+  if (a.title || a.text) return { tag: a.own ? "Aviso de TransMi LIVE" : "Anuncio de TransMilenio", short: a.own ? "Aviso" : "Cambio temporal", title: a.title ?? NOUN[a.effect], body: a.text ?? "", reason: null, when, routes, until, untilText };
   const code = alertRouteCode(a), name = alertRouteName(state, code, a), maybe = alertRouteCandidates(state, code, a);
   const noun = NOUN[a.effect];
   if (!routes.length && maybe.length) routes = maybe.map((n) => [...state.network.routes.values()].find((r) => r.shortName === n)).filter((r): r is Route => !!r);

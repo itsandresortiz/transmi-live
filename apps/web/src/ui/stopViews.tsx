@@ -1,5 +1,5 @@
 import { routeTitle, type Stop, systemFullLabel } from "@transmi/domain";
-import { arrivalNote, boardEta, boardNext, boardPlace, boardRoutes, type BoardPlace, cableInfo, quietNote, quietRoutesAt, soonestByRoute, staleBus, stationDoors, stationPlaces, upcomingAtStop, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
+import { alertView, alertsFor, arrivalNote, boardEta, boardNext, boardPlace, boardRoutes, type BoardPlace, cableInfo, quietNote, quietRoutesAt, soonestByRoute, staleBus, stationDoors, stationPlaces, upcomingAtStop, type UpcomingBus, type UpcomingRoute } from "@transmi/application";
 import { stopSignCanvas } from "../map/stopSign";
 import { transit } from "../composition-root";
 import type { MapTheme } from "../map/theme";
@@ -61,6 +61,10 @@ export function StopView({ th, act }: { th: MapTheme; act: Actions }) {
         {stop && <button className="star" aria-label={many ? "Cómo llegar a esta estación" : "Cómo llegar a esta parada"} onClick={() => openPlannerTo({ name: title, position: stop.position })}><Directions /></button>}
         {stopId ? <ShareButton target={{ kind: "parada", id: stopId }} title={title} /> : <ShareButton target={{ kind: "estacion", ids: stops.map((x) => x.id) }} title={title} />}
         {stopId && <StarButton kind="stop" id={stopId} />}</div>
+      {/* cierres y novedades de esta parada o estación (no los desvíos de cada ruta, que salen en la ruta) */}
+      {alertsFor(transit, new Set(), new Set(stops.map((x) => x.id))).filter(({ alert }) => alert.title).slice(0, 2).map(({ alert }) => { const v = alertView(transit, alert); return (
+        <div key={alert.id} className="card"><span className="pill warn">{v.tag}{v.untilText ? ` · ${v.untilText}` : ""}</span><div className="ct" style={{ marginTop: 8 }}>{v.title}</div><div className="cs">{v.body}</div></div>
+      ); })}
       {cable.length ? (
         // TransMiCable: sus cabinas no reportan posición, así que se dice lo del horario oficial (nunca «en vivo»)
         <div className="card">

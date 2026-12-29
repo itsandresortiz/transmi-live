@@ -258,6 +258,10 @@ export function routesAtStop(state: TransitState, stopId: string): Route[] {
 }
 
 export function searchAlerts(state: TransitState, query = ""): { alert: ServiceAlert; index: number }[] {
+  // los mensajes propios no van en la lista: las pantallas de avisos ya los muestran arriba, aparte
+  return allAlerts(state, query).filter(({ alert }) => !alert.own);
+}
+function allAlerts(state: TransitState, query = ""): { alert: ServiceAlert; index: number }[] {
   const q = normalize(query.trim());
   const seen = new Set<string>();
   return state.alerts
@@ -267,7 +271,7 @@ export function searchAlerts(state: TransitState, query = ""): { alert: ServiceA
     .filter(({ alert }) => { const k = alertDedupKey(state, alert); if (seen.has(k)) return false; seen.add(k); return true; })
     .filter(({ alert }) => { if (!q) return true; const v = alertView(state, alert); return normalize([alert.headline, alert.description, v.title, v.body, ...v.routes.map((r) => r.shortName)].join(" ")).includes(q); })
     // primero los cierres de estaciones anunciados (escritos aquí; afectan a la troncal), luego los más graves y los más recientes
-    .sort((x, y) => Number(!!y.alert.title) - Number(!!x.alert.title) || alertSeverity(x.alert.effect) - alertSeverity(y.alert.effect) || (y.alert.startsAt ?? 0) - (x.alert.startsAt ?? 0));
+    .sort((x, y) => Number(!!y.alert.own) - Number(!!x.alert.own) || Number(!!y.alert.title) - Number(!!x.alert.title) || alertSeverity(x.alert.effect) - alertSeverity(y.alert.effect) || (y.alert.startsAt ?? 0) - (x.alert.startsAt ?? 0));
 }
 
 export interface RouteDetail {
@@ -370,7 +374,7 @@ export function alertsFor(state: TransitState, routeIds: ReadonlySet<string>, st
   // en `alertsByRoute`. Se buscan por ahí, incluido el otro sentido de cada ruta (antes solo por el número del aviso y casi no salía ninguno)
   const byRoute = new Set<number>();
   for (const id of routeIds) for (const f of state.routeFamily(id)) for (const i of state.alertsByRoute.get(f) ?? []) byRoute.add(i);
-  return searchAlerts(state).filter(({ alert, index }) => byRoute.has(index) || alert.routeIds.some((r) => routeIds.has(r)) || alert.stopIds.some((s) => stopIds.has(s)));
+  return allAlerts(state).filter(({ alert, index }) => byRoute.has(index) || alert.routeIds.some((r) => routeIds.has(r)) || alert.stopIds.some((s) => stopIds.has(s)));
 }
 
 /** Rutas que pasan por alguna de estas paradas. */

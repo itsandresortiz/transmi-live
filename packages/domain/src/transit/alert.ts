@@ -23,6 +23,8 @@ export interface ServiceAlert {
   /** Solo en avisos escritos aquí (no vienen de TransMilenio), p. ej. cierres de vagones anunciados en sus redes: título y texto ya legibles. */
   readonly title?: string;
   readonly text?: string;
+  /** Lo escribió el dueño de la app en `mensajes.json` (no es un anuncio de TransMilenio). */
+  readonly own?: boolean;
 }
 
 /** «Novedad en la operacion en linea HF615\416A11_Br. X\064A09_Br. Y» → «La ruta HF615 se desvía entre Br. X y Br. Y». */

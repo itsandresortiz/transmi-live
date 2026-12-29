@@ -4,6 +4,11 @@ Formato: **Decisión** · contexto · alternativa descartada · por qué. (Más 
 
 ## 2026-12
 
+### Emergencias de unas horas: por `mensajes.json`, no por la red (2026-12-29)
+- **Contexto**: cierre repentino de Portal Suba; el dueño quería el aviso también en las rutas.
+- **Decisión**: `mensajes.json` con `titulo`/`rutas`/`paradas` y hora de fin; llega en minutos y se quita solo.
+- **Descartado**: `TEMP_NOTICES` en la red: dura días completos y el teléfono la guarda hasta 12 h, así que el «cerrado» seguiría puesto después de reabrir.
+
 - **Paradero cerrado: 4 rutas, no todas** (2026-12-29). Contexto: con 18 rutas por paradero no se distinguía dónde acababa uno y empezaba otro. Se muestran las que llegan primero y «14 rutas»; al tocar salen todas. Descartado: seguir con 12 y «+6» (ruido) y quitar los tiempos (es lo que la gente busca). Los vagones de TransMilenio siguen con todas (son pocas).
 - **Tamaño del bus plano** (2026-12-29): de lejos más grande que en la calle para que se vea, tamaño real desde zoom 19. Descartado: tamaño real siempre (a zoom 15 un articulado mediría 8 puntos).
 - **Burbujas de estación siempre a la vista, como mucho seis** (2026-12-29, dueño). Más lejos del zoom 14,5 siguen el punto y el nombre del mapa: hay decenas de estaciones y tantas piezas de vidrio trabarían el teléfono. Descartado: dibujar la píldora dentro del mapa (no sería vidrio de verdad y estirar la imagen deforma los bordes en el mapa nativo).

@@ -1,7 +1,7 @@
 import { SharedRides } from "./shared-rides";
 import { SignalWaits } from "./signal-eta";
 import { EtaHold } from "./eta-hold";
-import {
+import { type OwnerMessage,
   Fleet, type DepartureDelay, type Route, type ServiceAlert, type Stop, type SystemType, type TripUpdate, type Vehicle, type RouteShape,
   type VehicleReport, type StopLabel, TransitNetwork, departureDelay, inferSystemFromReport, isAlertActive, parseStopName, MAX_REPORT_AGE_S,
 } from "@transmi/domain";
@@ -26,6 +26,8 @@ export class TransitState {
   alerts: ServiceAlert[] = [];
   /** Los últimos avisos recibidos de TransMilenio (sin los de la red), para volver a armar la lista si cambia la red. */
   private feedAlerts: readonly ServiceAlert[] = [];
+  /** Mensajes del dueño de la app que afectan a rutas o paradas concretas: salen en sus fichas mientras estén vigentes. */
+  private ownMessages: readonly OwnerMessage[] = [];
   alertsByRoute = new Map<string, number[]>();
   alertsByStop = new Map<string, number[]>();
   /** Hora del último lote de posiciones (segundos desde 1970). */
@@ -280,15 +282,38 @@ export class TransitState {
     if (nowMs - this.alertsCheckedAt < 60_000) return;
     this.alertsCheckedAt = nowMs;
     const t = nowMs / 1000;
-    const active = this.network.notices.filter((a) => isAlertActive(a, t)).length + this.feedAlerts.filter((a) => isAlertActive(a, t)).length;
-    if (active !== this.alerts.length || this.alerts.some((a) => !isAlertActive(a, t))) this.applyAlerts(this.feedAlerts, nowMs);
+    if (this.activeAlerts(t).length !== this.alerts.length || this.alerts.some((a) => !isAlertActive(a, t))) this.applyAlerts(this.feedAlerts, nowMs);
+  }
+
+  /** Los mensajes de `mensajes.json` con rutas o paradas. Se llama en cada lectura: si no cambiaron, no repinta nada. */
+  setOwnMessages(all: readonly OwnerMessage[], nowMs: number = Date.now()): void {
+    const list = all.filter((m) => m.routes.length || m.stops.length), key = (l: readonly OwnerMessage[]) => JSON.stringify(l);
+    if (key(list) === key(this.ownMessages)) return;
+    this.ownMessages = list;
+    this.applyAlerts(this.feedAlerts, nowMs);
+  }
+
+  /** Las rutas del mensaje. Hay nombres repetidos (la «7» del portal y otra «7» zonal): con paradas escritas, solo las que paran en alguna. */
+  private ownRouteIds(m: OwnerMessage): string[] {
+    const all = [...this.network.routes.values()].filter((r) => m.routes.includes(r.shortName)), at = new Set(m.stops);
+    const touch = all.filter((r) => this.network.shapesOf(r.id).some((s) => s.stopIds.some((id) => at.has(id))));
+    return (touch.length ? touch : all).map((r) => r.id);
+  }
+
+  private activeAlerts(t: number): ServiceAlert[] {
+    const own = this.ownMessages.filter((m) => m.startsAt == null || m.startsAt <= t).map((m): ServiceAlert => ({
+      id: -1000 - parseInt(m.id, 36), own: true, headline: m.title ?? m.text, description: "", effect: "modified", title: m.title ?? "Novedad en el servicio", text: m.text,
+      routeIds: this.ownRouteIds(m), stopIds: m.stops,
+      startsAt: m.startsAt, endsAt: m.endsAt,
+    }));
+    return [...own, ...this.network.notices, ...this.feedAlerts].filter((a) => isAlertActive(a, t));
   }
 
   applyAlerts(alerts: readonly ServiceAlert[], nowMs: number = Date.now()): void {
     // solo los avisos vigentes: los vencidos (o que aún no empiezan) no le sirven a nadie
     this.feedAlerts = alerts;
     this.alertsCheckedAt = nowMs;
-    this.alerts = [...this.network.notices, ...alerts].filter((a) => isAlertActive(a, nowMs / 1000));
+    this.alerts = this.activeAlerts(nowMs / 1000);
     this.alertsByRoute = new Map();
     this.alertsByStop = new Map();
     this.alerts.forEach((a, i) => {

@@ -16,7 +16,7 @@ export async function refreshMessages(): Promise<void> {
   try {
     const r = await fetch(`${CONFIG.messagesUrl}?t=${Math.floor(Date.now() / 60_000)}`, { cache: "no-store" });
     // si falla la consulta se deja lo que había: los que ya vencieron se dejan de mostrar solos por su hora
-    if (r.ok) useMessages.setState({ all: parseOwnerMessages(await r.json()) });
+    if (r.ok) { const all = parseOwnerMessages(await r.json()); useMessages.setState({ all }); transit.setOwnMessages(all); }
   } catch { /* sin conexión: se intenta en la próxima */ } finally { busy = false; }
 }
 

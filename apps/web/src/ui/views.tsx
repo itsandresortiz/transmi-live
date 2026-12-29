@@ -288,12 +288,12 @@ export function AlertsView({ th, act }: Props) {
   const mine = useMemo(() => {
     if (!favStops.length && !favRoutes.length) return [];
     const routes = new Set([...favRoutes, ...routeIdsAtStops(transit, favStops)]);
-    return alertsFor(transit, routes, new Set(favStops));
+    return alertsFor(transit, routes, new Set(favStops)).filter((x) => !x.alert.own);      // los propios ya salen arriba
   }, [favStops, favRoutes, transit.alerts, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
   const near = useMemo(() => {
     if (!me) return [];
     const ids = nearestStops(transit, me, 12, 800).map((n) => n.stop.id);
-    return alertsFor(transit, routeIdsAtStops(transit, ids), new Set(ids));
+    return alertsFor(transit, routeIdsAtStops(transit, ids), new Set(ids)).filter((x) => !x.alert.own);      // los propios ya salen arriba
   }, [me, transit.alerts, transit.network]);   // eslint-disable-line react-hooks/exhaustive-deps
   const hasMine = favStops.length + favRoutes.length > 0;
   const setTab = useUi((u) => u.setTab);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { TransitNetwork, type ServiceAlert, type VehicleReport } from "@transmi/domain";
-import { HopProfile, TransitState, alertRouteName, alertView, buildHopProfile, hopTag, rawArrival, searchAlerts } from "../src";
+import { parseOwnerMessages, TransitNetwork, type ServiceAlert, type VehicleReport } from "@transmi/domain";
+import { HopProfile, TransitState, alertRouteName, alertView, alertsFor, buildHopProfile, hopTag, rawArrival, searchAlerts } from "../src";
 
 const LAT0 = 4.70, LON = -74.08, M = 1 / 111_000;
 const at = (m: number) => ({ lat: LAT0 + m * M, lon: LON });
@@ -59,6 +59,22 @@ describe("avisos que se entienden", () => {
     const l = searchAlerts(s);
     expect(alertView(s, l[0]!.alert)).toMatchObject({ tag: "Anuncio de TransMilenio", title: "Vagón cerrado", body: "Texto claro." });
     expect(s.alertsByStop.get("C")).toBeDefined();
+  });
+  it("un mensaje propio con rutas y paradas sale en sus fichas, no en la lista, y se quita a su hora", () => {
+    const s = world(), T = 1_800_000_000_000, name = s.routeById("14001")!.shortName;
+    const m = parseOwnerMessages([{ titulo: "Portal cerrado", texto: "Por precaución.", rutas: [name], paradas: ["C"], hasta: T / 1000 + 600 }, { texto: "Sin rutas" }]);
+    s.setOwnMessages(m, T);
+    expect(s.alerts).toHaveLength(1);
+    expect(alertView(s, s.alerts[0]!)).toMatchObject({ tag: "Aviso de TransMi LIVE", title: "Portal cerrado", body: "Por precaución." });
+    expect(s.alertsByRoute.get("14001")).toEqual([0]);
+    expect(alertsFor(s, new Set(), new Set(["C"]))).toHaveLength(1);
+    expect(searchAlerts(s)).toHaveLength(0);
+    // si hay otra ruta con el mismo nombre que no pasa por ahí, no se marca
+    s.setOwnMessages(parseOwnerMessages([{ texto: "x", rutas: [name], paradas: ["ninguna"], hasta: T / 1000 + 600 }]), T);
+    expect(s.alerts[0]!.routeIds).toContain("14001");
+    s.setNetwork(s.network);                        // la red puede llegar después del mensaje
+    s.applyAlerts([], T + 601_000);
+    expect(s.alerts).toHaveLength(0);
   });
 });
 

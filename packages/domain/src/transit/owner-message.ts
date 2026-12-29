@@ -8,7 +8,14 @@ export interface OwnerMessage {
   readonly endsAt?: number;
   /** «importante» se pinta en rojo; lo demás, en ámbar. */
   readonly important: boolean;
+  /** Título corto para la ficha de las rutas y paradas afectadas. */
+  readonly title?: string;
+  /** Rutas (como las conoce la gente: «L25») y códigos de parada a los que afecta: el mensaje sale también en sus fichas. */
+  readonly routes: readonly string[];
+  readonly stops: readonly string[];
 }
+
+const names = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string" || typeof x === "number").map((x) => String(x).trim()).filter(Boolean))] : []);
 
 const MAX_TEXT = 280, MAX_MESSAGES = 5, MAX_READ = 50;
 
@@ -42,7 +49,8 @@ export function parseOwnerMessages(raw: unknown): OwnerMessage[] {
     for (let i = 0; i < key.length; i++) h = ((h << 5) + h + key.charCodeAt(i)) | 0;
     const id = (h >>> 0).toString(36);
     if (out.some((x) => x.id === id)) continue;   // el mismo mensaje escrito dos veces
-    out.push({ id, text, startsAt, endsAt, important: typeof o.tipo === "string" && /importante|urgente|alerta/i.test(o.tipo) });
+    out.push({ id, text, startsAt, endsAt, important: typeof o.tipo === "string" && /importante|urgente|alerta/i.test(o.tipo),
+      ...(typeof o.titulo === "string" && o.titulo.trim() ? { title: o.titulo.trim().slice(0, 80) } : {}), routes: names(o.rutas), stops: names(o.paradas) });
     if (out.length >= MAX_READ) break;
   }
   return out;

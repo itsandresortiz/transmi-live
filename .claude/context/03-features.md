@@ -116,3 +116,5 @@ No se muestra nada si falta el dato, pasa de una hora, es más viejo que 10 min 
 - En «Cómo llegar» y en el buscador general: estaciones y paradas, luego «Lugares» (oficiales, barrios y negocios; en el teléfono, sin señal) y al final «Direcciones y más lugares» (Catastro y Photon, con red). Cada fila: nombre, dirección o clase y la estación de TransMilenio más cercana. Orden: parecido del nombre, zona pedida, cercanía y confianza.
 - Mapa: nombres de parques (verde) y centros comerciales (café) desde el zoom 14.
 - Paso a paso: «Bájate en» es un paso propio (`AlightStep` en la app, `.step.alight` en la web), con `stopParts` y `transferNext` de `text-format.ts`.
+
+- **Mensajes propios con rutas y paradas** (`mensajes.json`, 2026-12-29): campos opcionales `titulo`, `rutas` (nombres, «L25») y `paradas` (códigos). `TransitState.setOwnMessages` los convierte en avisos (`own: true`) para las fichas de ruta y parada; no se repiten en la lista de avisos. Si hay paradas, solo cuentan las rutas que paran en alguna (hay nombres de ruta repetidos).

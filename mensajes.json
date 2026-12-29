@@ -1,12 +1,15 @@
 {
   "mensajes": [
     {
+      "titulo": "Portal Suba cerrado por precaución",
       "texto": "Portal Suba está cerrado por precaución mientras las autoridades hacen una revisión de seguridad. Las rutas que salen o llegan allí pueden tener demoras o cambios. Sigue las indicaciones del personal en la estación.",
       "hasta": "2026-12-29 13:00",
-      "tipo": "aviso"
+      "tipo": "aviso",
+      "rutas": ["7", "B50", "C50", "C15", "H15", "C17", "H17", "C19", "F19", "C25", "L25", "C30", "G30", "J73", "C73", "C104", "11-2", "11-3", "11-4", "11-5", "11-6", "11-7", "11-8", "11-9", "11-10"],
+      "paradas": ["3000", "61430", "61431", "61432", "61433", "74350", "74351", "74352", "74450", "74451", "74452", "74453"]
     }
   ],
-  "como_usarlo": "Para mostrar un mensaje en la app y en la web, copia el bloque de 'ejemplo' dentro de los corchetes de 'mensajes', cambia el texto y las fechas, y guarda. Tarda unos 5 minutos en aparecer. Para quitarlo antes de tiempo, deja 'mensajes' vacio: []. Las fechas van en hora de Bogota, asi: 2026-11-12 14:30. 'desde' y 'hasta' son opcionales (sin 'hasta' se muestra hasta que lo borres). 'tipo' puede ser 'aviso' (ambar) o 'importante' (rojo). Maximo 5 mensajes y 280 letras cada uno. Si pones varios, van separados por coma.",
+  "como_usarlo": "Para mostrar un mensaje en la app y en la web, copia el bloque de 'ejemplo' dentro de los corchetes de 'mensajes', cambia el texto y las fechas, y guarda. Tarda unos 5 minutos en aparecer. Para quitarlo antes de tiempo, deja 'mensajes' vacio: []. Las fechas van en hora de Bogota, asi: 2026-11-12 14:30. 'desde' y 'hasta' son opcionales (sin 'hasta' se muestra hasta que lo borres). 'tipo' puede ser 'aviso' (ambar) o 'importante' (rojo). 'titulo', 'rutas' y 'paradas' son opcionales: con ellos el mensaje sale tambien en la ficha de esas rutas (L25) y paradas (codigo). Maximo 5 mensajes y 280 letras cada uno. Si pones varios, van separados por coma.",
   "ejemplo": {
     "texto": "Manifestacion en la Av. Caracas con Calle 26: las troncales tienen desvios.",
     "desde": "2026-11-12 06:00",
