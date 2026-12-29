@@ -50,7 +50,7 @@ Notas:
 - **Local del dueño**: Mac con Xcode; compila con `apps/mobile/scripts/testflight-local.sh` o corre en simulador con `npx expo run:ios` + `npx expo start --dev-client`.
 - **Contenedor de Claude** (Linux): sin Xcode ni red hacia transmilive.com (el 2026-11-24 sí respondió `gtfs.transmilenio.gov.co` **(?)**); sí GitHub (API y `git`) y npm. Puede lanzar Playwright (Chromium) para generar imágenes.
 - **GitHub Actions**: descarga los feeds y el GTFS, despliega la web, mide la calidad de los datos.
-- **Producción web**: GitHub Pages. **Producción app**: **publicada en App Store y Google Play** (confirmado por el dueño el 2026-12-16); TestFlight y la prueba interna de Play quedan para probar antes de cada versión.
+- **Producción web**: GitHub Pages. **Producción app**: **publicada en App Store y Google Play** (versión 1.1.3, confirmada por el dueño el 2026-12-29); TestFlight y la prueba interna de Play quedan para probar antes de cada versión.
 
 ## Roles
 - **Dueño** (único humano): decide qué se publica, compila y sube a TestFlight, despliega a mano la función de Supabase, tiene la cuenta de Apple para publicar. Prueba en un iPhone real y en el simulador.
