@@ -1,0 +1,21 @@
+[
+  {"name": "Colmédica Country Park", "alt": "centro médico", "category": "Hospital o clínica", "weight": 1.2, "address": "Cra. 18 #84-11", "lat": 4.669877, "lon": -74.057464, "replaces": "colmedica"},
+  {"name": "Colmédica Calle 84", "alt": "centro de diagnóstico y odontológico", "category": "Hospital o clínica", "weight": 1.2, "address": "Cra. 18 #84-06", "lat": 4.66973, "lon": -74.057396, "replaces": "colmedica"},
+  {"name": "Colmédica Centro Internacional", "alt": "centro médico atrio", "category": "Hospital o clínica", "weight": 1.2, "address": "Cl. 28 #13A-75", "lat": 4.61669, "lon": -74.071473, "replaces": "colmedica"},
+  {"name": "Colmédica Chapinero", "alt": "centro médico", "category": "Hospital o clínica", "weight": 1.2, "address": "Av. Cra. 7 #52-53", "lat": 4.638809, "lon": -74.063198, "replaces": "colmedica"},
+  {"name": "Colmédica Suba", "alt": "centro médico alpaso plaza", "category": "Hospital o clínica", "weight": 1.2, "address": "Av. Calle 145 #103B-69", "lat": 4.745684, "lon": -74.095963, "replaces": "colmedica"},
+  {"name": "Colmédica Plaza Central", "alt": "centro médico", "category": "Hospital o clínica", "weight": 1.2, "address": "Cra. 65 #11-50", "lat": 4.632402, "lon": -74.116274, "replaces": "colmedica"},
+  {"name": "Colmédica Bulevar Niza", "alt": "centro médico", "category": "Hospital o clínica", "weight": 1.2, "address": "Av. Cra. 58 #127-59", "lat": 4.711715, "lon": -74.070666, "replaces": "colmedica"},
+  {"name": "Colmédica Colina", "alt": "centro médico sendero de la colina", "category": "Hospital o clínica", "weight": 1.2, "address": "Cl. 151 #54-15", "lat": 4.734092, "lon": -74.056115, "replaces": "colmedica"},
+  {"name": "Colmédica Metrópolis", "alt": "centro médico", "category": "Hospital o clínica", "weight": 1.2, "address": "Av. Cra. 68 #75A-50", "lat": 4.680747, "lon": -74.082524, "replaces": "colmedica"},
+  {"name": "Colmédica Unicentro de Occidente", "alt": "centro médico", "category": "Hospital o clínica", "weight": 1.2, "address": "Cra. 111C #86-05", "lat": 4.722981, "lon": -74.113536, "replaces": "colmedica"},
+  {"name": "Colmédica Calle 185", "alt": "centro médico santafé", "category": "Hospital o clínica", "weight": 1.2, "address": "Cl. 185 #45-03", "lat": 4.76322, "lon": -74.045452, "replaces": "colmedica"},
+  {"name": "Colmédica Bella Suiza", "alt": "centro de diagnóstico", "category": "Hospital o clínica", "weight": 1.2, "address": "Cl. 127A #7-19", "lat": 4.703515, "lon": -74.028947, "replaces": "colmedica"},
+  {"name": "Colmédica Salitre Capital", "alt": "centro médico capital center", "category": "Hospital o clínica", "weight": 1.2, "address": "Av. Calle 26 #69C-03", "lat": 4.660021, "lon": -74.108361, "replaces": "colmedica"},
+  {"name": "Colmédica Cedritos", "alt": "centro médico", "category": "Hospital o clínica", "weight": 1.2, "address": "Cl. 140 #11-45", "lat": 4.719039, "lon": -74.035913, "replaces": "colmedica"},
+  {"name": "Colmédica Santa Bárbara", "alt": "centro médico torre santa bárbara autopista norte", "category": "Hospital o clínica", "weight": 1.2, "address": "Av. Cra. 45 #122-96", "lat": 4.704047, "lon": -74.053873, "replaces": "colmedica"},
+  {"name": "Colmédica Belaire", "alt": "centro médico", "category": "Hospital o clínica", "weight": 1.2, "address": "Cl. 153 #6-65", "lat": 4.727463, "lon": -74.024132, "replaces": "colmedica"},
+  {"name": "Colmédica Zafiro Usaquén", "alt": "centro médico usaquén plaza", "category": "Hospital o clínica", "weight": 1.2, "address": "Av. Cra. 7 #120-20", "lat": 4.696976, "lon": -74.031093, "replaces": "colmedica"},
+  {"name": "Teatro Republik", "alt": "bar discoteca calle 85", "category": "Teatro o sala de conciertos", "weight": 1.2, "lat": 4.668946, "lon": -74.055092, "replaces": "republik"},
+  {"name": "Centro Comercial Plaza Prestigio", "alt": "calle 85 zona t", "category": "Centro comercial", "weight": 2.4, "address": "Cra. 13 #82-49", "lat": 4.667437, "lon": -74.054734, "replaces": "plaza prestigio"}
+]

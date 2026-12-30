@@ -50,8 +50,15 @@ export function cleanName(raw: string): string | null {
   let s = raw.normalize("NFKC").replace(/[^\p{L}\p{N}\p{P}\s+&°´`$]/gu, "").replace(/\s+/g, " ").trim();
   s = s.replace(/\bc\.?\s?c\.?(?=\s)/i, "Centro Comercial")
     .replace(/\s*[,|-]\s*(bogot[aá]|colombia)(\s*,?\s*(d\.?\s?c\.?|colombia))?\.?$/i, "").replace(/(?<=\S\s\S.*)(?<!\s(?:de|en|del|la|el|y))\s+(bogot[aá]|colombia)(\s+d\.?\s?c\.?)?\.?$/i, "").replace(/[\s,.|:-]+$/, "").trim();
+  s = s.replace(/[`´]/g, "'").replace(/["“”]/g, "").replace(/\s*\(+\s*(bogot[aá]|colombia|col\.?)\s*\)*$/i, "").replace(/\s+/g, " ").trim();
+  // «- Centro Médico y Odontológico», «- Restaurante Bar»: lo que es ya lo dice la clase; y la razón social no es el nombre
+  s = s.replace(/(?<=\S{4})\s+[-–|]\s*(centro m[eé]dico( y odontol[oó]gico)?|restaurante( bar)?|bar( restaurante)?|p[aá]gina oficial|sitio oficial|caf[eé]|gimnasio|oficial)$/i, "");
+  s = s.replace(/(?<=\S{3})[\s,.-]+(s\.?\s?a\.?\s?s|ltda|s\.\s?a)\.?$/i, "").replace(/[\s,.|:-]+$/, "").trim();
+  s = s.replace(/(?<=\p{Ll})[ÁÉÍÓÚÑ]\p{Lu}?(?=\p{Ll}|\s|$)/gu, (m) => m.toLowerCase());      // «MuÑOz», «BarberÍA»
   if (s === s.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{5}/.test(s)) s = s.toLowerCase().replace(/(^|[\s(&-])\p{L}/gu, (m) => m.toUpperCase());
   else if (/^\p{Ll}/u.test(s)) s = s[0]!.toUpperCase() + s.slice(1);
+  // «Smart fit multiplaza» → «Smart Fit Multiplaza»: solo si todo lo demás va en minúscula
+  if (/^\p{Lu}[\p{L}']*( [\p{Ll}&']+)+$/u.test(s)) s = s.replace(/ (\p{Ll}[\p{L}']*)/gu, (m, w: string) => (/^(de|del|la|las|los|el|y|e|en|al|con|para|por|a|and|of|the|di|da|do|no)$/.test(w) ? m : ` ${w[0]!.toUpperCase()}${w.slice(1)}`));
   if (s.length < 3 || s.length > 60 || !/\p{L}{2}/u.test(s) || /https?:|www\.|\.com|@|\d{7}/i.test(s)) return null;
   if (/[^\u0000-\u024f\u2010-\u2027´]/.test(s)) return null;                   // otros alfabetos
   return /^(mi casa|casa|home|hogar|oficina|bogota|colombia|soacha|apartamento|en casa|mi trabajo)$/.test(normalizePlace(s)) ? null : s;
@@ -69,13 +76,20 @@ export function cleanAddress(raw: string): string | undefined {
 
 export function cleanBusinesses(rows: readonly RawBusiness[]): { list: Place[]; moved: number } {
   const all: Place[] = [];
+  // un centro comercial un poco dudoso entra si dos locales de ahí al lado lo nombran en su dirección («Plaza Prestigio, Cra. 13 #82-49 Local 112»)
+  const backed = (raw: string, lon: number, lat: number) => {
+    const c = normalizePlace(raw).replace(/\b(centro comercial|c c|cc|bogota)\b/g, "").replace(/\s+/g, " ").trim();
+    return c.length >= 5 && rows.filter((r) => dist({ lat, lon }, { lat: r[3], lon: r[2] }) < 200 && ` ${normalizePlace(r[5])} `.includes(` ${c} `) && r[0] !== raw).length >= 2;
+  };
   for (const [rawName, cls, lon, lat, conf, addr] of rows) {
     const k = BY_CLASS.get(cls);
-    if (!k || conf < k.min) continue;
+    if (!k || (conf < k.min && !(cls === "shopping_mall" && conf >= 0.5 && backed(rawName, lon, lat)))) continue;
     const name = cleanName(rawName);
     if (!name) continue;
     const { label, weight } = /^centro comercial( \S+){1,3}$/i.test(name) ? MALL : k;      // a veces viene como café o tienda
-    all.push({ name, category: label, weight, position: { lat, lon }, address: cleanAddress(addr), trust: Math.min(9, Math.floor(conf * 10)) });
+    // el nombre de la marca; si venía escrito de otra forma («BBC», «Hamburguesas El Corral»), también se encuentra así
+    const brand = BRAND.get(normalizePlace(name)), alt = brand && normalizePlace(brand) !== normalizePlace(name) ? { alt: name } : {};
+    all.push({ name: brand ?? name, ...alt, category: label, weight, position: { lat, lon }, address: cleanAddress(addr), trust: Math.min(9, Math.floor(conf * 10)) });
   }
   // la dirección contra el punto: si dice «Cl. 145» y ninguno de los que están en la Calle 145 queda cerca, uno de los dos está mal
   const streets = new Map<string, GeoPoint[]>(), key = (p: Place) => (p.address ? streetIn(normalizePlace(p.address))?.key : undefined);
@@ -90,6 +104,90 @@ export function cleanBusinesses(rows: readonly RawBusiness[]): { list: Place[]; 
   // repetidos: el mismo nombre a pocos metros; queda el más seguro (y se le presta la dirección si no la tenía)
   ok.sort((a, b) => b.trust! - a.trust! || Number(!!b.address) - Number(!!a.address) || a.name.length - b.name.length);
   return { list: unrepeated([], ok), moved };
+}
+
+const BUILDING = /\b(edificio|edif?\.|ed\.|centro empresarial|torre empresarial)\s+([^,;|()/#-]{3,60})/i;
+/** Los edificios de oficinas y consultorios, que Overture no trae como sitio pero sí escritos en la dirección de quienes están ahí («Edificio
+ *  Country Park, Cra. 18 #84-11 Consultorio 803»). Solo entran si al menos dos negocios dicen el mismo nombre con la misma placa y quedan juntos. */
+export function buildings(rows: readonly RawBusiness[]): Place[] {
+  const groups = new Map<string, { name: string; address: string; at: GeoPoint }[]>();
+  for (const [, , lon, lat, , addr] of rows) {
+    const m = BUILDING.exec(addr), address = m ? cleanAddress(addr) : undefined;
+    if (!m || !address) continue;
+    // hasta donde empieza la torre, la oficina o la vía
+    const words = m[2]!.trim().split(/\s+/), end = words.findIndex((w, i) => i > 0 && (/^(oficina|ofi|of|ofc|piso|consultorios?|cons|local|torre\S*|t\d|int|interior|apto|bogot[aá]|d\.?c\.?|calle|cll?|carrera|cra|cr|kr|ac|ak|av|avenida|autopista|barrio|cerca|frente)\.?$/i.test(w) || (/^\d{3,}/.test(w))));
+    const own = cleanName(words.slice(0, end < 0 ? undefined : end).join(" ").replace(/\s+(de|del|la|el|y|en)$/i, ""));
+    if (!own || normalizePlace(own).length < 4 || !/[a-z]{3}/i.test(normalizePlace(own)) || /^(centro|torre|edificio|empresarial|oficina|parque|business center|esquina)\b.{0,12}$/.test(normalizePlace(own))) continue;
+    const type = /empresarial/i.test(m[1]!) ? "Centro Empresarial" : "Edificio", v = streetIn(normalizePlace(address));
+    const k = `${normalizePlace(own)}|${v?.key}|${/#(\d+)/.exec(address)?.[1]}`;      // «Av. Cra. 45 #108» y «Cra. 45 #108» son la misma cuadra
+    (groups.get(k) ?? groups.set(k, []).get(k)!).push({ name: `${type} ${own[0]!.toUpperCase()}${own.slice(1)}`, address, at: { lat, lon } });
+  }
+  const mode = (l: string[]) => { const n = new Map<string, number>(); for (const x of l) n.set(x, (n.get(x) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]![0]; };
+  const out: Place[] = [];
+  for (const g of groups.values()) {
+    const mid = (f: (p: GeoPoint) => number) => { const l = g.map((x) => f(x.at)).sort((a, b) => a - b); return l[(l.length - 1) >> 1]!; };
+    const c = { lat: mid((p) => p.lat), lon: mid((p) => p.lon) };
+    if (g.filter((x) => dist(x.at, c) < 120).length < 2) continue;
+    out.push({ name: mode(g.map((x) => x.name)), category: "Edificio", weight: 0.4, position: c, address: mode(g.map((x) => x.address)), trust: 9 });
+  }
+  return out;
+}
+
+export interface ExtraPlace { name: string; alt?: string; category: string; weight: number; address?: string; lat: number; lon: number; replaces?: string }
+/** Sitios con el nombre que ellos mismos usan, puestos a mano (`tools/data/lugares-extra.json`): los que ninguna fuente trae o traen mal escritos. */
+export function extraPlaces(rows: readonly ExtraPlace[]): Place[] {
+  return rows.map(({ lat, lon, replaces: _, ...p }) => ({ ...p, position: { lat, lon }, trust: 10 }));
+}
+/** Quita las copias de esos sitios: las que llevan la misma marca (`replaces`) a menos de 250 m. */
+export function withoutReplaced(rows: readonly ExtraPlace[], list: readonly Place[]): Place[] {
+  const by = rows.filter((r) => r.replaces);
+  return list.filter((p) => { const n = ` ${normalizePlace(p.name)} `; return !by.some((r) => n.includes(` ${r.replaces} `) && dist(r, p.position) < 250); });
+}
+
+/** Marcas que cada quien escribe distinto: quedan como las escribe la marca. La clave es el nombre completo ya normalizado, no una parte. */
+const BRANDS: [string, string][] = [
+  ["Juan Valdez Café", "juan valdez|juan valdez cafe|juan valdez coffee"], ["Tostao Café y Pan", "tostao|tostao cafe pan|tostao cafe y pan|tostao cafe and pan"],
+  ["Droguería Colsubsidio", "drogueria colsubsidio|droguerias colsubsidio"], ["Dunkin'", "dunkin|dunkin donuts"], ["Sonría", "sonria"], ["Farmatodo", "farmatodo|farmatodo colombia"],
+  ["Lili Pink y Yoi", "lili pink yoi|lili pink y yoi"], ["Yoi", "yoi"], ["El Corral", "hamburguesas el corral|el corral|hamburguesas el corral pagina oficial"],
+  ["Bogotá Beer Company", "bogota beer company|bbc|bbc cerveceria|bogota beer company bbc"], ["Bancolombia", "sucursal bancolombia|bancolombia"],
+  ["Banco de Bogotá", "banco de bogota"], ["Banco de Occidente", "banco de occidente"], ["Pan Pa' Ya!", "pan pa ya"], ["Sándwich Qbano", "sandwich qbano"], ["Domino's Pizza", "domino s|domino s pizza|dominos pizza"],
+];
+const BRAND = new Map(BRANDS.flatMap(([name, keys]) => keys.split("|").map((k) => [k, name] as const)));
+
+const MALL_IN = /\b(?:centro comercial|c\.?\s?c\.?)\s+([^,;|()/#]{3,40})/i;
+const MALL_AS: Record<string, string> = { "santa fe": "Santafé", "parque colina": "Parque La Colina" };
+const NOT_MALL = new Set("portal|plaza|centro|punto|paseo|av|de alta tecnologia|lo nuestro|portal de la|local|calle|carrera|bogota|parque|la|el|los|las".split("|"));
+/** «Smart Fit» en Gran Estación → «Smart Fit Gran Estación», para distinguir las sedes de una misma cadena. Solo cadenas (el mismo nombre
+ *  cuatro veces o más) y solo si la dirección que trae el propio negocio dice el centro comercial. */
+export function withMall(list: readonly Place[], rows: readonly RawBusiness[]): Place[] {
+  const spelled = new Map<string, Map<string, number>>(), said: { text: string; at: GeoPoint }[] = [];
+  for (const [, , lon, lat, , addr] of rows) {
+    const t = MALL_IN.exec(addr)?.[1]?.replace(/\s+/g, " ").trim();
+    if (!t) continue;
+    said.push({ text: t, at: { lat, lon } });
+    const k = normalizePlace(t), m = spelled.get(k) ?? spelled.set(k, new Map()).get(k)!;
+    if (!NOT_MALL.has(k) && !/\d|\b(local|loc|piso|av|calle|cra|carrera|bogota|de|la|el)$/.test(k)) m.set(t, (m.get(t) ?? 0) + 1);
+  }
+  const malls = [...spelled].map(([k, m]) => ({ k, n: [...m.values()].reduce((a, b) => a + b, 0), name: [...m].sort((a, b) => Number(/[áéíóú]/i.test(b[0])) - Number(/[áéíóú]/i.test(a[0])) || b[1] - a[1])[0]?.[0] ?? "" }))
+    .filter((m) => m.n >= 5).sort((a, b) => b.k.length - a.k.length);
+  const mallOf = (t: string) => { const k = normalizePlace(t); return malls.find((m) => k === m.k || k.startsWith(`${m.k} `)); };
+  const spots = new Map<string, GeoPoint[]>();
+  const near = new Map<string, { mall: string; at: GeoPoint }[]>();
+  for (const { text, at } of said) { const m = mallOf(text); if (m) (spots.get(m.name) ?? spots.set(m.name, []).get(m.name)!).push(at); }
+  for (const [name, , lon, lat, , addr] of rows) {
+    const t = MALL_IN.exec(addr)?.[1], m = t ? mallOf(t) : undefined, own = m && cleanName(name), n = own && (BRAND.get(normalizePlace(own)) ?? own);
+    if (!m || !n) continue;
+    // si nadie más del mismo centro comercial queda cerca, la dirección o el punto están mal
+    if (spots.get(m.name)!.filter((x) => dist(x, { lat, lon }) < 300).length < 3) continue;
+    (near.get(n) ?? near.set(n, []).get(n)!).push({ mall: MALL_AS[m.k] ?? m.name.replace(/(^|\s)\p{Ll}(?=\p{L}{3})/gu, (x) => x.toUpperCase()), at: { lat, lon } });
+  }
+  const count = new Map<string, number>();
+  for (const p of list) count.set(p.name, (count.get(p.name) ?? 0) + 1);
+  return list.map((p) => {
+    if (count.get(p.name)! < 4) return p;
+    const m = near.get(p.name)?.find((x) => dist(x.at, p.position) < 60)?.mall;
+    return m && !normalizePlace(p.name).includes(normalizePlace(m)) ? { ...p, name: `${p.name} ${m}` } : p;
+  });
 }
 
 /** Agrega a `base` los de `more` que no estén ya. */

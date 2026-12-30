@@ -9,7 +9,7 @@ import { trunkStations } from "./queries";
  * app lo bajan una vez y buscan en el teléfono: al instante, sin señal, sin importar tildes ni mayúsculas, y entendiendo abreviaturas
  * («CC Andino», «U Nacional», «Hosp San Ignacio»). Los más cercanos a la persona pesan un poco más.
  *
- * Desde 2026-12-28 la lista trae además negocios y sitios de Overture Maps (abierta; `tools/negocios.ts`), con su dirección. Con miles de
+ * Desde 2026-12-28 la lista trae además negocios y sitios de Overture Maps (abierta; `tools/negocios.py`), con su dirección. Con miles de
  * sedes de la misma marca, el buscador entiende la zona («smart fit calle 100», «crepes gran estación»), palabras pegadas o separadas
  * («smartfit», «home center»), una letra equivocada, y la palabra de tipo es una ayuda, no una condición («teatro republik»).
  */
@@ -312,6 +312,15 @@ export class PlaceIndex {
     if (!best.size && zoned) put(this.match(zoned));
     // una letra equivocada
     if (!best.size) { put(this.match(q, true)); if (!best.size && bare.length && bare.length < q.length) put(this.match(bare, true)); }
+
+    // «colmedica sede tal», y esa sede no está: las demás de la marca, en vez de nada. Solo si lo primero que escribió es un nombre propio
+    // que existe completo y no una palabra que llevan cientos de lugares
+    for (let k = q.length - 1; !best.size && k >= 1; k--) {
+      const name = q.slice(0, k);
+      if (name.every((t) => KIND_WORDS.has(t) || t.length < 4) || !name.every((t) => this.posts.has(t))) continue;
+      const h = this.match(name);
+      if (h.size <= 150) put(h);
+    }
 
     const found = [...best].map(([i, s]) => { const p = this.places[i]!; return { p, s: near ? s - Math.min(3, meters(near, p.position) / 3500) : s }; });
     found.sort((a, b) => b.s - a.s);

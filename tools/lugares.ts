@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { encodePlaces, type Place } from "@transmi/application";
-import { cleanBusinesses, officialForV2, unrepeated, withoutStrays, type RawBusiness } from "./lugares-mezcla";
+import { buildings, cleanBusinesses, extraPlaces, withMall, withoutReplaced, type ExtraPlace, officialForV2, unrepeated, withoutStrays, type RawBusiness } from "./lugares-mezcla";
 
 const OUT = process.argv[2] ?? "dist-lugares";
 const GIS = "https://serviciosgis.catastrobogota.gov.co/arcgis/rest/services", LAYER = `${GIS}/Mapa_Referencia/Mapa_Referencia/MapServer/2`;
@@ -88,10 +88,11 @@ async function main() {
   if (!process.argv[3]) return;
   const raw = JSON.parse(readFileSync(process.argv[3], "utf8")) as { version: string; l: RawBusiness[] };
   const { list, moved } = cleanBusinesses(raw.l), official = officialForV2(places), zones = await areas();
-  const merged = [...zones, ...unrepeated(official, withoutStrays(official, list))];
+  const byHand = JSON.parse(readFileSync(new URL("./data/lugares-extra.json", import.meta.url), "utf8")) as ExtraPlace[], extra = extraPlaces(byHand), blocks = buildings(raw.l);
+  const merged = [...zones, ...unrepeated([...extra, ...official], [...withoutReplaced(byHand, withMall(withoutStrays(official, list), raw.l)), ...blocks])];
   const gz = gzipSync(JSON.stringify({ ...encodePlaces(merged, undefined, 2), fuente: `${PLACES_ATTRIBUTION} · Overture Maps Foundation ${raw.version}` }), { level: 9 });
   writeFileSync(join(OUT, "lugares2.json.gz"), gz);
-  console.log(`versión 2: ${merged.length} (${zones.length} barrios, ${list.length} negocios limpios, ${moved} descartados porque la dirección no cuadra) ${(gz.length / 1e6).toFixed(2)} MB`);
+  console.log(`versión 2: ${merged.length} (${zones.length} barrios, ${list.length} negocios limpios, ${blocks.length} edificios, ${extra.length} a mano, ${moved} descartados porque la dirección no cuadra) ${(gz.length / 1e6).toFixed(2)} MB`);
 }
 
 if (process.argv[1]?.endsWith("lugares.ts")) main().catch((e) => { console.error(e); process.exit(1); });

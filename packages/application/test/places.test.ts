@@ -73,6 +73,10 @@ describe("negocios: nombre + zona, sedes y errores al escribir", () => {
     const b = await PlaceIndex.build(city, 3);
     for (const q of ["smartfit calle 100", "exito suba", "andino"]) expect(b.search(q, center)).toEqual(ix.search(q, center));
   });
+  it("una sede que no está: las demás de la marca, en vez de nada; con palabras comunes, nada", () => {
+    expect(ix.search("smart fit xyzw", center).some((p) => /smart fit/i.test(p.name))).toBe(true);
+    expect(ix.search("centro comercial xyzw", center)).toEqual([]);
+  });
   it("la versión 2 del archivo conserva clase, dirección y confianza", () => {
     const back = decodePlaces(JSON.parse(JSON.stringify(encodePlaces(city, undefined, 2))));
     expect(back).toHaveLength(city.length);
